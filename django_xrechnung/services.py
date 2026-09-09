@@ -1,0 +1,224 @@
+"""Calculations and the transaction that turns a draft into a finished invoice."""
+
+import re
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
+
+from django.core.exceptions import ValidationError
+from django.db import models, router, transaction
+from django.utils import timezone
+
+CENT = Decimal("0.01")
+MAX_AMOUNT = Decimal("9999999999.99")
+
+
+def money(value):
+    try:
+        with localcontext() as context:
+            context.prec = 40
+            amount = Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+        if not amount.is_finite() or abs(amount) > MAX_AMOUNT:
+            raise ValueError
+        return amount
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValidationError("Amount exceeds the supported invoice range.") from exc
+
+
+def line_amount(line):
+    try:
+        with localcontext() as context:
+            context.prec = 40
+            return money(Decimal(line.quantity) * Decimal(line.unit_price))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValidationError(
+            "Quantity and unit price must be finite decimal numbers."
+        ) from exc
+
+
+@dataclass(frozen=True)
+class Totals:
+    net: Decimal
+    tax: Decimal
+    payable: Decimal
+    # (category, rate, taxable amount, VAT amount)
+    breakdown: tuple
+
+
+def calculate_totals(lines):
+    with localcontext() as context:
+        context.prec = 40
+        groups = {}
+        for line in lines:
+            key = (line.tax_category, Decimal(line.tax_rate))
+            groups[key] = groups.get(key, Decimal("0")) + line_amount(line)
+        breakdown = tuple(
+            (category, rate, money(amount), money(amount * rate / Decimal("100")))
+            for (category, rate), amount in sorted(groups.items())
+        )
+        net = money(sum((row[2] for row in breakdown), Decimal("0")))
+        tax = money(sum((row[3] for row in breakdown), Decimal("0")))
+        return Totals(net, tax, money(net + tax), breakdown)
+
+
+def apply_totals(invoice, totals):
+    invoice.net_amount = totals.net
+    invoice.tax_amount = totals.tax
+    invoice.total_amount = totals.payable
+
+
+def recalculate_invoice(invoice, using):
+    """Caller must hold the parent invoice lock."""
+    apply_totals(invoice, calculate_totals(invoice.line_items.using(using).all()))
+    updated = models.QuerySet.update(
+        type(invoice).objects.using(using).filter(pk=invoice.pk, status="draft"),
+        net_amount=invoice.net_amount,
+        tax_amount=invoice.tax_amount,
+        total_amount=invoice.total_amount,
+        updated_at=timezone.now(),
+    )
+    if not updated:
+        raise ValidationError("Finalized invoices cannot be recalculated.")
+
+
+def validate_invoice(invoice, lines):
+    """Validate the deliberately narrow supported business scenario."""
+    invoice.full_clean()
+    errors = {}
+    if invoice.service_date is None:
+        errors["service_date"] = "Supply the actual delivery or service date."
+    if not invoice.supplier_vat_id.strip() and not invoice.supplier_identifier.strip():
+        errors["supplier_identifier"] = (
+            "A seller identifier is required when no VAT ID is supplied (BR-CO-26)."
+        )
+    for instance in [invoice, *lines]:
+        for field in instance._meta.fields:
+            value = getattr(instance, field.attname)
+            if (
+                field.editable
+                and isinstance(value, str)
+                and re.search(
+                    r"[^\x09\x0A\x0D\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]",
+                    value,
+                )
+            ):
+                errors[field.name] = (
+                    "Remove characters that cannot be represented in XML."
+                )
+    required = [
+        "buyer_reference",
+        "supplier_name",
+        "supplier_street",
+        "supplier_city",
+        "supplier_postcode",
+        "supplier_contact_name",
+        "supplier_contact_phone",
+        "supplier_contact_email",
+        "supplier_endpoint",
+        "buyer_name",
+        "buyer_street",
+        "buyer_city",
+        "buyer_postcode",
+        "buyer_endpoint",
+        "payment_account",
+    ]
+    for field in required:
+        if not getattr(invoice, field).strip():
+            errors[field] = "Required to finalize an XRechnung invoice."
+    if not (invoice.supplier_vat_id.strip() or invoice.supplier_tax_id.strip()):
+        errors["supplier_vat_id"] = (
+            "Supply a seller VAT ID or national tax registration number."
+        )
+    for field in ("supplier_vat_id", "buyer_vat_id"):
+        value = getattr(invoice, field)
+        if value and not re.fullmatch(r"DE[0-9]{9}", value):
+            errors[field] = "Enter a German VAT ID: DE followed by nine digits."
+    for field in ("supplier_postcode", "buyer_postcode"):
+        if not re.fullmatch(r"[0-9]{5}", getattr(invoice, field)):
+            errors[field] = "Enter a five-digit German postal code."
+    if not invoice.due_date and not invoice.payment_terms.strip():
+        errors["due_date"] = "Supply a due date or payment terms."
+    if invoice.due_date and invoice.due_date < invoice.invoice_date:
+        errors["due_date"] = "Due date must not precede the invoice date."
+    # First release supports domestic SEPA payments with German IBANs.
+    iban = invoice.payment_account
+    if (
+        not re.fullmatch(r"DE[0-9]{20}", iban)
+        or int(iban[4:] + "1314" + iban[2:4]) % 97 != 1
+    ):
+        errors["payment_account"] = "Enter a valid German IBAN without spaces."
+    if not lines:
+        errors["line_items"] = "At least one invoice line is required."
+    for line in lines:
+        try:
+            line.full_clean()
+        except ValidationError as exc:
+            errors[f"line_{line.position}"] = exc.messages
+        if line.tax_category != "S" or line.tax_rate not in {
+            Decimal("7"),
+            Decimal("19"),
+        }:
+            errors[f"line_{line.position}_tax"] = (
+                "Only standard-rated German VAT at 7% or 19% is supported."
+            )
+        if not line.description.strip():
+            errors[f"line_{line.position}_description"] = (
+                "An item or service name is required."
+            )
+        if line.line_total != line_amount(line):
+            errors[f"line_{line.position}_total"] = (
+                "Stored line total is inconsistent; save the line again."
+            )
+    if len({line.tax_rate for line in lines}) > 1:
+        errors["line_items"] = "Mixed VAT rates are not yet supported."
+    totals = calculate_totals(lines)
+    if (invoice.net_amount, invoice.tax_amount, invoice.total_amount) != (
+        totals.net,
+        totals.tax,
+        totals.payable,
+    ):
+        errors["total_amount"] = (
+            "Stored totals do not reconcile with the invoice lines."
+        )
+    if totals.payable <= 0:
+        errors["total_amount"] = "The invoice payable amount must be positive."
+    if errors:
+        raise ValidationError(errors)
+    return totals
+
+
+def finalize_invoice(invoice):
+    """Validate and store XML/PDF atomically. Repeated calls return the same artifacts.
+
+    Permissions belong to the caller (admin/view); trusted Python integrations can
+    call this service directly. No remote service receives invoice data.
+    """
+    from .models import XRechnungInvoice
+    from .pdf import render_pdf
+    from .ubl import render_ubl
+    from .validation import VALIDATOR_LABEL, validate_xml
+
+    using = invoice._state.db or router.db_for_write(XRechnungInvoice, instance=invoice)
+    with transaction.atomic(using=using):
+        current = (
+            XRechnungInvoice.objects.using(using).select_for_update().get(pk=invoice.pk)
+        )
+        if current.status == XRechnungInvoice.Status.FINALIZED:
+            return current
+        lines = list(current.line_items.using(using).order_by("position"))
+        totals = validate_invoice(current, lines)
+        xml = render_ubl(current, lines, totals)
+        report = validate_xml(xml)
+        pdf = render_pdf(current, lines, totals)
+        now = timezone.now()
+        models.QuerySet.update(
+            XRechnungInvoice.objects.using(using).filter(pk=current.pk),
+            status=XRechnungInvoice.Status.FINALIZED,
+            xml_content=xml.decode("utf-8"),
+            pdf_content=pdf,
+            validation_report=report,
+            validator_version=VALIDATOR_LABEL,
+            finalized_at=now,
+            updated_at=now,
+        )
+        current.refresh_from_db()
+        return current

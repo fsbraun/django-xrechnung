@@ -1,279 +1,283 @@
+from decimal import Decimal, localcontext
+
 import pytest
-from decimal import Decimal
-from django.test import TestCase
 from django.core.exceptions import ValidationError
-from django.urls import reverse
-from django.contrib.auth.models import User
-from datetime import date, timedelta
+from django.db import IntegrityError, models, transaction
+
 from django_xrechnung.models import XRechnungInvoice, XRechnungLineItem
+from django_xrechnung.services import (
+    finalize_invoice,
+    validate_invoice,
+)
+
+pytestmark = pytest.mark.django_db
 
 
-@pytest.mark.django_db
-class TestXRechnungInvoiceModel:
-    """Test cases for XRechnungInvoice model."""
+def test_totals_are_derived_from_lines(invoice):
+    assert (invoice.net_amount, invoice.tax_amount, invoice.total_amount) == (
+        Decimal("100"),
+        Decimal("19"),
+        Decimal("119"),
+    )
+    invoice.total_amount = Decimal("999")
+    invoice.save()
+    invoice.refresh_from_db()
+    assert invoice.total_amount == Decimal("119")
+    assert str(invoice).startswith("Invoice INV-")
 
-    def test_create_invoice(self):
-        """Test creating a basic invoice."""
-        invoice = XRechnungInvoice.objects.create(
-            invoice_number="INV-2024-001",
-            invoice_date=date.today(),
-            supplier_name="Test Supplier Ltd.",
-            supplier_tax_id="DE123456789",
-            buyer_name="Test Buyer Inc.",
-            buyer_tax_id="DE987654321",
-            total_amount=Decimal("119.00"),
-            tax_amount=Decimal("19.00"),
-            net_amount=Decimal("100.00"),
-            currency="EUR"
+
+def test_edit_and_delete_recalculate(invoice):
+    line = invoice.line_items.get()
+    line.quantity = Decimal("3")
+    line.save()
+    invoice.refresh_from_db()
+    assert invoice.total_amount == Decimal("178.50")
+    assert line.line_total == Decimal("150")
+    invoice.line_items.all().delete()
+    invoice.refresh_from_db()
+    assert invoice.net_amount == invoice.tax_amount == invoice.total_amount == 0
+
+
+def test_partial_line_update_uses_persisted_values(invoice):
+    line = invoice.line_items.get()
+    line.quantity = Decimal("3")
+    line.unit_price = Decimal("999")  # Not part of this update.
+    line.save(update_fields=["quantity"])
+    line.refresh_from_db()
+    assert line.unit_price == Decimal("50")
+    assert line.line_total == Decimal("150")
+
+
+def test_zero_tax_draft_has_net_total(invoice):
+    line = invoice.line_items.get()
+    line.tax_rate = Decimal("0")
+    line.save()
+    invoice.refresh_from_db()
+    assert invoice.net_amount == invoice.total_amount == Decimal("100")
+    with pytest.raises(ValidationError, match="Only standard-rated"):
+        validate_invoice(invoice, list(invoice.line_items.all()))
+
+
+def test_rounding_at_line_and_vat_group_level(invoice):
+    line = invoice.line_items.get()
+    line.quantity = Decimal("1")
+    line.unit_price = Decimal("0.025")
+    line.save()
+    XRechnungLineItem.objects.create(
+        invoice=invoice,
+        position=2,
+        description="Second",
+        quantity=1,
+        unit_price=Decimal("0.025"),
+    )
+    invoice.refresh_from_db()
+    assert line.line_total == Decimal("0.03")
+    assert invoice.net_amount == Decimal("0.06")
+    assert invoice.tax_amount == Decimal(
+        "0.01"
+    )  # Group VAT; not two rounded line taxes.
+    assert invoice.total_amount == Decimal("0.07")
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("quantity", "0"),
+        ("quantity", "-1"),
+        ("unit_price", "-1"),
+        ("tax_rate", "101"),
+        ("unit_price", "NaN"),
+    ],
+)
+def test_invalid_line_numbers_rejected(invoice, field, value):
+    line = invoice.line_items.get()
+    setattr(line, field, Decimal(value))
+    with pytest.raises(ValidationError):
+        line.save()
+
+
+def test_overflow_rejected_without_partial_writes(invoice):
+    line = invoice.line_items.get()
+    line.unit_price = Decimal("999999999999")
+    with pytest.raises(ValidationError):
+        line.save()
+    invoice.refresh_from_db()
+    assert invoice.total_amount == Decimal("119")
+
+
+def test_unique_invoice_number(invoice):
+    with transaction.atomic(), pytest.raises(IntegrityError):
+        XRechnungInvoice.objects.create(
+            invoice_number=invoice.invoice_number, invoice_date=invoice.invoice_date
         )
 
-        assert invoice.invoice_number == "INV-2024-001"
-        assert invoice.supplier_name == "Test Supplier Ltd."
-        assert invoice.total_amount == Decimal("119.00")
-        assert str(invoice) == "Invoice INV-2024-001 - Test Supplier Ltd."
 
-    def test_auto_calculate_net_amount(self):
-        """Test that net amount is calculated automatically if not provided."""
-        invoice = XRechnungInvoice.objects.create(
-            invoice_number="INV-2024-002",
-            invoice_date=date.today(),
-            supplier_name="Test Supplier",
-            buyer_name="Test Buyer",
-            total_amount=Decimal("119.00"),
-            tax_amount=Decimal("19.00"),
-            # net_amount not provided - should be calculated
-            currency="EUR"
+def test_unique_line_position(invoice):
+    with pytest.raises(ValidationError):
+        XRechnungLineItem.objects.create(
+            invoice=invoice, position=1, description="Duplicate", unit_price=1
         )
 
-        assert invoice.net_amount == Decimal("100.00")
 
-    def test_currency_validation(self):
-        """Test that currency field validates 3-letter ISO codes."""
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("buyer_reference", ""),
+        ("supplier_contact_name", " "),
+        ("supplier_endpoint", "not-email"),
+        ("supplier_postcode", "bad"),
+        ("payment_account", "DE00370400440532013000"),
+        ("supplier_vat_id", "DE123"),
+        ("currency", "USD"),
+        ("supplier_country", "FR"),
+        ("invoice_type", "381"),
+        ("buyer_endpoint_scheme", "0204"),
+    ],
+)
+def test_missing_or_unsupported_fields_rejected(invoice, field, value):
+    setattr(invoice, field, value)
+    with pytest.raises(ValidationError):
+        validate_invoice(invoice, list(invoice.line_items.all()))
+
+
+def test_mixed_rates_rejected(invoice):
+    XRechnungLineItem.objects.create(
+        invoice=invoice, position=2, description="Reduced", unit_price=1, tax_rate=7
+    )
+    invoice.refresh_from_db()
+    with pytest.raises(ValidationError, match="Mixed VAT"):
+        validate_invoice(invoice, list(invoice.line_items.all()))
+
+
+def test_missing_lines_and_payment_deadline_rejected(invoice):
+    invoice.due_date = None
+    with pytest.raises(ValidationError) as error:
+        validate_invoice(invoice, [])
+    assert "due_date" in error.value.message_dict
+    assert "line_items" in error.value.message_dict
+
+
+def test_inconsistent_persisted_totals_rejected(invoice):
+    # Simulate a legacy record or direct SQL write bypassing the supported API.
+    models.QuerySet.update(
+        XRechnungInvoice.objects.filter(pk=invoice.pk), total_amount=Decimal("999")
+    )
+    invoice.refresh_from_db()
+    with pytest.raises(ValidationError, match="reconcile"):
+        validate_invoice(invoice, list(invoice.line_items.all()))
+
+
+def test_empty_draft_and_unchecked_xml(invoice):
+    invoice.xml_content = "<Invoice>unchecked</Invoice>"
+    with pytest.raises(ValidationError, match="artifacts"):
+        invoice.save()
+    with pytest.raises(ValidationError, match="artifacts"):
+        XRechnungInvoice.objects.create(
+            invoice_number="bad", invoice_date=invoice.invoice_date, status="finalized"
+        )
+
+
+def test_orm_bulk_mutations_rejected(invoice):
+    for queryset in [XRechnungInvoice.objects.all(), XRechnungLineItem.objects.all()]:
         with pytest.raises(ValidationError):
-            invoice = XRechnungInvoice(
-                invoice_number="INV-2024-003",
-                invoice_date=date.today(),
-                supplier_name="Test Supplier",
-                buyer_name="Test Buyer",
-                total_amount=Decimal("100.00"),
-                currency="EURO"  # Invalid - too long
-            )
-            invoice.full_clean()
-
-    def test_unique_invoice_number(self):
-        """Test that invoice numbers must be unique."""
-        XRechnungInvoice.objects.create(
-            invoice_number="INV-2024-004",
-            invoice_date=date.today(),
-            supplier_name="Test Supplier 1",
-            buyer_name="Test Buyer 1",
-            total_amount=Decimal("100.00"),
-        )
-
-        # Try to create another invoice with same number
-        with pytest.raises(Exception):  # Should raise IntegrityError
-            XRechnungInvoice.objects.create(
-                invoice_number="INV-2024-004",  # Duplicate
-                invoice_date=date.today(),
-                supplier_name="Test Supplier 2",
-                buyer_name="Test Buyer 2",
-                total_amount=Decimal("200.00"),
-            )
+            queryset.update()
+        with pytest.raises(ValidationError):
+            queryset.bulk_create([])
+        with pytest.raises(ValidationError):
+            queryset.bulk_update([], [])
 
 
-@pytest.mark.django_db
-class TestXRechnungLineItemModel:
-    """Test cases for XRechnungLineItem model."""
-
-    def test_create_line_item(self):
-        """Test creating a line item."""
-        invoice = XRechnungInvoice.objects.create(
-            invoice_number="INV-2024-005",
-            invoice_date=date.today(),
-            supplier_name="Test Supplier",
-            buyer_name="Test Buyer",
-            total_amount=Decimal("119.00"),
-        )
-
-        line_item = XRechnungLineItem.objects.create(
-            invoice=invoice,
-            position=1,
-            description="Test Product",
-            quantity=Decimal("2.0"),
-            unit_price=Decimal("50.00"),
-            line_total=Decimal("100.00"),
-            tax_rate=Decimal("19.00")
-        )
-
-        assert line_item.position == 1
-        assert line_item.description == "Test Product"
-        assert line_item.line_total == Decimal("100.00")
-        assert str(line_item) == "Line 1: Test Product"
-
-    def test_auto_calculate_line_total(self):
-        """Test that line total is calculated automatically if not provided."""
-        invoice = XRechnungInvoice.objects.create(
-            invoice_number="INV-2024-006",
-            invoice_date=date.today(),
-            supplier_name="Test Supplier",
-            buyer_name="Test Buyer",
-            total_amount=Decimal("119.00"),
-        )
-
-        line_item = XRechnungLineItem.objects.create(
-            invoice=invoice,
-            position=1,
-            description="Test Product",
-            quantity=Decimal("3.0"),
-            unit_price=Decimal("25.00"),
-            # line_total not provided - should be calculated
-            tax_rate=Decimal("19.00")
-        )
-
-        assert line_item.line_total == Decimal("75.00")
-
-    def test_unique_position_per_invoice(self):
-        """Test that position numbers must be unique within an invoice."""
-        invoice = XRechnungInvoice.objects.create(
-            invoice_number="INV-2024-007",
-            invoice_date=date.today(),
-            supplier_name="Test Supplier",
-            buyer_name="Test Buyer",
-            total_amount=Decimal("119.00"),
-        )
-
+def test_finalize_stores_both_artifacts_and_is_idempotent(invoice, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        "django_xrechnung.validation.validate_xml",
+        lambda xml: calls.append(xml) or "accepted-report",
+    )
+    finished = finalize_invoice(invoice)
+    assert finished.status == "finalized"
+    assert finished.pdf_content.startswith(b"%PDF-")
+    assert "CustomizationID" in finished.xml_content
+    again = finalize_invoice(invoice)
+    assert len(calls) == 1
+    assert bytes(again.pdf_content) == bytes(finished.pdf_content)
+    assert again.xml_content == finished.xml_content
+    assert again.finalized_at == finished.finalized_at
+    invoice.supplier_name = "Stale draft update"
+    with pytest.raises(ValidationError, match="cannot be edited"):
+        invoice.save()
+    with pytest.raises(ValidationError):
+        finished.delete()
+    with pytest.raises(ValidationError):
+        finished.line_items.get().delete()
+    line = finished.line_items.get()
+    line.quantity = Decimal("10")
+    with pytest.raises(ValidationError):
+        line.save()
+    with pytest.raises(ValidationError):
         XRechnungLineItem.objects.create(
-            invoice=invoice,
-            position=1,
-            description="Test Product 1",
-            quantity=Decimal("1.0"),
-            unit_price=Decimal("50.00"),
-            line_total=Decimal("50.00"),
+            invoice=finished, position=2, description="New", unit_price=1
         )
 
-        # Try to create another line item with same position
-        with pytest.raises(Exception):  # Should raise IntegrityError
-            XRechnungLineItem.objects.create(
-                invoice=invoice,
-                position=1,  # Duplicate position
-                description="Test Product 2",
-                quantity=Decimal("1.0"),
-                unit_price=Decimal("60.00"),
-                line_total=Decimal("60.00"),
-            )
+
+def test_failed_finalization_is_atomic(invoice, monkeypatch):
+    monkeypatch.setattr(
+        "django_xrechnung.validation.validate_xml", lambda xml: "accepted-report"
+    )
+
+    def fail(*args):
+        raise RuntimeError("PDF failed")
+
+    monkeypatch.setattr("django_xrechnung.pdf.render_pdf", fail)
+    with pytest.raises(RuntimeError, match="PDF failed"):
+        finalize_invoice(invoice)
+    invoice.refresh_from_db()
+    assert invoice.status == "draft"
+    assert (
+        not invoice.xml_content and not invoice.pdf_content and not invoice.finalized_at
+    )
 
 
-class TestXRechnungViews(TestCase):
-    """Test cases for XRechnung views."""
+def test_validator_rejection_keeps_draft(invoice, monkeypatch):
+    def reject(xml):
+        raise ValidationError("BR-test: rejected")
 
-    def setUp(self):
-        """Set up test data."""
-        self.user = User.objects.create_user(
-            username="testuser",
-            password="testpass123"
-        )
+    monkeypatch.setattr("django_xrechnung.validation.validate_xml", reject)
+    with pytest.raises(ValidationError, match="BR-test"):
+        finalize_invoice(invoice)
+    invoice.refresh_from_db()
+    assert invoice.status == "draft" and not invoice.pdf_content
 
-        self.invoice = XRechnungInvoice.objects.create(
-            invoice_number="INV-TEST-001",
-            invoice_date=date.today(),
-            supplier_name="Test Supplier Ltd.",
-            buyer_name="Test Buyer Inc.",
-            total_amount=Decimal("119.00"),
-            tax_amount=Decimal("19.00"),
-            net_amount=Decimal("100.00"),
-        )
 
-        XRechnungLineItem.objects.create(
-            invoice=self.invoice,
-            position=1,
-            description="Test Product",
-            quantity=Decimal("1.0"),
-            unit_price=Decimal("100.00"),
-            line_total=Decimal("100.00"),
-            tax_rate=Decimal("19.00")
-        )
+def test_line_cannot_move_between_invoices(invoice, invoice_factory):
+    line = invoice.line_items.get()
+    line.invoice = invoice_factory()
+    with pytest.raises(ValidationError, match="cannot be moved"):
+        line.save()
 
-    def test_invoice_list_view(self):
-        """Test the invoice list view."""
-        url = reverse("django_xrechnung:invoice_list")
-        response = self.client.get(url)
 
-        assert response.status_code == 200
-        assert "INV-TEST-001" in response.content.decode()
-        assert "Test Supplier Ltd." in response.content.decode()
+def test_totals_do_not_depend_on_global_decimal_precision(invoice):
+    from django_xrechnung.services import calculate_totals
 
-    def test_invoice_detail_view(self):
-        """Test the invoice detail view."""
-        url = reverse("django_xrechnung:invoice_detail", kwargs={"pk": self.invoice.pk})
-        response = self.client.get(url)
+    lines = list(invoice.line_items.all())
+    lines[0].quantity = Decimal("123.456")
+    lines[0].unit_price = Decimal("12.345678")
+    expected = calculate_totals(lines)
+    with localcontext() as context:
+        context.prec = 5
+        assert calculate_totals(lines) == expected
 
-        assert response.status_code == 200
-        assert "INV-TEST-001" in response.content.decode()
-        assert "Test Product" in response.content.decode()
 
-    def test_api_invoice_list_requires_auth(self):
-        """Test that API endpoints require authentication."""
-        url = reverse("django_xrechnung:api_invoice_list")
-        response = self.client.get(url)
+def test_xml_control_characters_rejected(invoice):
+    invoice.supplier_name = "Invalid\x01Company"
+    with pytest.raises(ValidationError, match="represented in XML"):
+        validate_invoice(invoice, list(invoice.line_items.all()))
 
-        # Should return 401 Unauthorized
-        assert response.status_code == 401
 
-    def test_api_invoice_list_authenticated(self):
-        """Test API invoice list with authentication."""
-        self.client.login(username="testuser", password="testpass123")
-
-        url = reverse("django_xrechnung:api_invoice_list")
-        response = self.client.get(url)
-
-        assert response.status_code == 200
-        assert response["Content-Type"] == "application/json"
-
-        data = response.json()
-        assert "invoices" in data
-        assert len(data["invoices"]) == 1
-        assert data["invoices"][0]["invoice_number"] == "INV-TEST-001"
-
-    def test_api_invoice_detail_authenticated(self):
-        """Test API invoice detail with authentication."""
-        self.client.login(username="testuser", password="testpass123")
-
-        url = reverse("django_xrechnung:api_invoice_detail", kwargs={"pk": self.invoice.pk})
-        response = self.client.get(url)
-
-        assert response.status_code == 200
-        assert response["Content-Type"] == "application/json"
-
-        data = response.json()
-        assert data["invoice_number"] == "INV-TEST-001"
-        assert data["supplier_name"] == "Test Supplier Ltd."
-        assert len(data["line_items"]) == 1
-
-    def test_xml_export(self):
-        """Test XML export functionality."""
-        url = reverse("django_xrechnung:api_invoice_xml", kwargs={"pk": self.invoice.pk})
-        response = self.client.get(url)
-
-        assert response.status_code == 200
-        assert response["Content-Type"] == "application/xml"
-        assert "INV-TEST-001" in response.content.decode()
-
-    def test_invoice_list_filtering(self):
-        """Test filtering in invoice list view."""
-        # Create another invoice with different supplier
-        XRechnungInvoice.objects.create(
-            invoice_number="INV-TEST-002",
-            invoice_date=date.today(),
-            supplier_name="Another Supplier",
-            buyer_name="Test Buyer Inc.",
-            total_amount=Decimal("200.00"),
-        )
-
-        # Test filtering by supplier
-        url = reverse("django_xrechnung:invoice_list")
-        response = self.client.get(url, {"supplier": "Test Supplier"})
-
-        assert response.status_code == 200
-        content = response.content.decode()
-        assert "INV-TEST-001" in content
-        assert "INV-TEST-002" not in content
+def test_service_date_and_seller_identifier_required(invoice):
+    invoice.service_date = None
+    invoice.supplier_vat_id = ""
+    invoice.supplier_tax_id = "12/345/67890"
+    with pytest.raises(ValidationError) as error:
+        validate_invoice(invoice, list(invoice.line_items.all()))
+    assert "service_date" in error.value.message_dict
+    assert "supplier_identifier" in error.value.message_dict

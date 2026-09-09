@@ -1,150 +1,94 @@
 import pytest
-from django.test import TestCase
-from django.contrib.admin.sites import AdminSite
-from django.contrib.auth.models import User
-from decimal import Decimal
-from datetime import date
-from django_xrechnung.models import XRechnungInvoice, XRechnungLineItem
-from django_xrechnung.admin import XRechnungInvoiceAdmin, XRechnungLineItemAdmin
+from django.urls import reverse
+
+from django_xrechnung.models import XRechnungInvoice
+
+pytestmark = pytest.mark.django_db
 
 
-@pytest.mark.django_db
-class TestXRechnungAdmin:
-    """Test cases for XRechnung admin interface."""
-
-    def test_invoice_admin_registration(self):
-        """Test that admin classes are properly configured."""
-        site = AdminSite()
-        admin = XRechnungInvoiceAdmin(XRechnungInvoice, site)
-
-        # Test list display
-        expected_list_display = [
-            "invoice_number",
-            "invoice_date",
-            "supplier_name",
-            "buyer_name",
-            "total_amount",
-            "currency",
-            "created_at",
-        ]
-        assert admin.list_display == expected_list_display
-
-        # Test list filters
-        expected_list_filter = [
-            "invoice_date",
-            "currency",
-            "created_at",
-        ]
-        assert admin.list_filter == expected_list_filter
-
-        # Test search fields
-        expected_search_fields = [
-            "invoice_number",
-            "supplier_name",
-            "buyer_name",
-            "supplier_tax_id",
-            "buyer_tax_id",
-        ]
-        assert admin.search_fields == expected_search_fields
-
-    def test_line_item_admin_registration(self):
-        """Test that line item admin is properly configured."""
-        site = AdminSite()
-        admin = XRechnungLineItemAdmin(XRechnungLineItem, site)
-
-        # Test list display
-        expected_list_display = [
-            "invoice",
-            "position",
-            "description",
-            "quantity",
-            "unit_price",
-            "line_total",
-            "tax_rate",
-        ]
-        assert admin.list_display == expected_list_display
-
-    def test_invoice_admin_readonly_fields_new(self):
-        """Test readonly fields for new invoice."""
-        site = AdminSite()
-        admin = XRechnungInvoiceAdmin(XRechnungInvoice, site)
-
-        # For new objects, only metadata fields should be readonly
-        readonly_fields = admin.get_readonly_fields(None, None)
-        expected_readonly = [
-            "created_at",
-            "updated_at",
-            "net_amount",
-        ]
-        assert readonly_fields == expected_readonly
-
-    def test_invoice_admin_readonly_fields_existing(self):
-        """Test readonly fields for existing invoice."""
-        invoice = XRechnungInvoice(
-            invoice_number="INV-TEST-001",
-            invoice_date=date.today(),
-            supplier_name="Test Supplier",
-            buyer_name="Test Buyer",
-            total_amount=Decimal("100.00"),
-        )
-
-        site = AdminSite()
-        admin = XRechnungInvoiceAdmin(XRechnungInvoice, site)
-
-        # For existing objects, invoice_number should also be readonly
-        readonly_fields = admin.get_readonly_fields(None, invoice)
-        expected_readonly = [
-            "created_at",
-            "updated_at",
-            "net_amount",
-            "invoice_number",
-        ]
-        assert readonly_fields == expected_readonly
+def admin_url(action, invoice=None):
+    return reverse(
+        f"admin:django_xrechnung_xrechnunginvoice_{action}",
+        args=[invoice.pk] if invoice else [],
+    )
 
 
-class TestAdminIntegration(TestCase):
-    """Integration tests for admin interface."""
+def test_admin_views_and_owner_filter(client, accountant, invoice, invoice_factory):
+    other = invoice_factory()
+    client.force_login(accountant)
+    response = client.get(admin_url("changelist"))
+    assert response.status_code == 200
+    assert invoice.invoice_number in response.content.decode()
+    assert other.invoice_number not in response.content.decode()
+    assert client.get(admin_url("change", invoice)).status_code == 200
+    assert client.get(admin_url("add")).status_code == 200
+    response = client.get(admin_url("change", other))
+    assert response.status_code in (302, 404)
+    assert other.supplier_name not in response.content.decode()
 
-    def setUp(self):
-        """Set up test data."""
-        self.superuser = User.objects.create_superuser(
-            username="admin",
-            email="admin@test.com",
-            password="adminpass123"
-        )
 
-        self.invoice = XRechnungInvoice.objects.create(
-            invoice_number="INV-ADMIN-001",
-            invoice_date=date.today(),
-            supplier_name="Admin Test Supplier",
-            buyer_name="Admin Test Buyer",
-            total_amount=Decimal("119.00"),
-            tax_amount=Decimal("19.00"),
-            net_amount=Decimal("100.00"),
-        )
+def form_data(invoice):
+    data = {
+        f.name: getattr(invoice, f.attname)
+        for f in invoice._meta.fields
+        if f.editable and not f.primary_key and getattr(invoice, f.attname) is not None
+    }
+    data.pop("owner", None)
+    data.update(
+        {
+            "invoice_date": "2026-09-09",
+            "service_date": "2026-09-09",
+            "due_date": "2026-10-09",
+            "line_items-TOTAL_FORMS": "1",
+            "line_items-INITIAL_FORMS": "0",
+            "line_items-MIN_NUM_FORMS": "0",
+            "line_items-MAX_NUM_FORMS": "1000",
+            "line_items-0-position": "1",
+            "line_items-0-description": "Admin service",
+            "line_items-0-quantity": "3",
+            "line_items-0-unit_code": "HUR",
+            "line_items-0-unit_price": "25",
+            "line_items-0-tax_category": "S",
+            "line_items-0-tax_rate": "19",
+            "_save": "Save",
+        }
+    )
+    return data
 
-    def test_admin_invoice_changelist(self):
-        """Test admin changelist view for invoices."""
-        self.client.login(username="admin", password="adminpass123")
 
-        response = self.client.get("/admin/django_xrechnung/xrechnunginvoice/")
-        assert response.status_code == 200
-        assert "INV-ADMIN-001" in response.content.decode()
-        assert "Admin Test Supplier" in response.content.decode()
+def test_admin_creation_with_inline_calculates_totals_and_assigns_owner(
+    client, accountant, invoice
+):
+    client.force_login(accountant)
+    data = form_data(invoice)
+    data["invoice_number"] = "ADMIN-NEW"
+    response = client.post(admin_url("add"), data)
+    assert response.status_code == 302, (
+        response.context and response.context["adminform"].form.errors
+    )
+    created = XRechnungInvoice.objects.get(invoice_number="ADMIN-NEW")
+    assert created.owner == accountant
+    assert created.net_amount == 75
+    assert str(created.total_amount) == "89.25"
 
-    def test_admin_invoice_change(self):
-        """Test admin change view for invoice."""
-        self.client.login(username="admin", password="adminpass123")
 
-        url = f"/admin/django_xrechnung/xrechnunginvoice/{self.invoice.pk}/change/"
-        response = self.client.get(url)
-        assert response.status_code == 200
-        assert "INV-ADMIN-001" in response.content.decode()
-
-    def test_admin_invoice_add(self):
-        """Test admin add view for invoice."""
-        self.client.login(username="admin", password="adminpass123")
-
-        response = self.client.get("/admin/django_xrechnung/xrechnunginvoice/add/")
-        assert response.status_code == 200
-        assert "Add XRechnung Invoice" in response.content.decode()
+def test_admin_finalization_action_and_readonly_finalized_invoice(
+    client, accountant, invoice, monkeypatch
+):
+    monkeypatch.setattr(
+        "django_xrechnung.validation.validate_xml", lambda xml: "accepted-report"
+    )
+    client.force_login(accountant)
+    response = client.post(
+        admin_url("changelist"),
+        {"action": "finalize_selected", "_selected_action": [invoice.pk]},
+    )
+    assert response.status_code == 302
+    invoice.refresh_from_db()
+    assert invoice.status == "finalized"
+    response = client.get(admin_url("change", invoice))
+    assert response.status_code == 200
+    assert "Download PDF" in response.content.decode()
+    assert 'name="supplier_name"' not in response.content.decode()
+    assert client.post(admin_url("change", invoice), {}).status_code == 403
+    assert client.post(admin_url("delete", invoice), {"post": "yes"}).status_code == 403

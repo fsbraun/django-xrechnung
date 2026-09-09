@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <title>Rechnung {{ invoice.invoice_number }}</title>
+    <meta name="author" content="{{ invoice.supplier_name }}">
+    <style>
+        @page {
+            size: A4;
+            margin: 18mm 18mm 20mm;
+            @bottom-right { content: "Seite " counter(page) " / " counter(pages); font-size: 8pt; }
+        }
+        body { font-family: "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.45; color: #17212c; }
+        h1 { font-size: 20pt; line-height: 1.2; margin: 0 0 8mm; overflow-wrap: anywhere; }
+        h2 { font-size: 10pt; margin: 0 0 2mm; }
+        p { margin: 0 0 1.5mm; overflow-wrap: anywhere; }
+        .parties { display: table; width: 100%; margin-bottom: 6mm; }
+        .party { display: table-cell; width: 50%; padding-right: 5mm; vertical-align: top; }
+        .details { margin-bottom: 6mm; }
+        table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+        thead { display: table-header-group; }
+        tr { break-inside: avoid; }
+        th, td { text-align: left; vertical-align: top; padding: 2.5mm 1.5mm; overflow-wrap: anywhere; }
+        th { background: #edf1f5; border-bottom: 0.3mm solid #526276; font-size: 8pt; }
+        td { border-bottom: 0.15mm solid #d5dce3; }
+        .numeric { text-align: right; font-size: 8pt; }
+        .summary { margin: 5mm 0; break-inside: avoid; }
+        .summary td { border: 0; padding: 1mm 1.5mm; }
+        .payable { font-weight: bold; font-size: 11pt; }
+        .payment { break-inside: avoid; margin-top: 5mm; }
+        .terms { white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <h1>Rechnung {{ invoice.invoice_number }}</h1>
+    <div class="parties">
+        <section class="party">
+            <h2>Rechnungssteller</h2>
+            <p>{{ invoice.supplier_name }}<br>{{ invoice.supplier_street }}<br>{{ invoice.supplier_postcode }} {{ invoice.supplier_city }}<br>Deutschland</p>
+            {% if invoice.supplier_vat_id %}<p>USt-IdNr.: {{ invoice.supplier_vat_id }}</p>{% endif %}
+            {% if invoice.supplier_identifier %}<p>Verkäuferkennung: {{ invoice.supplier_identifier }}</p>{% endif %}
+            {% if invoice.supplier_tax_id %}<p>Steuernummer: {{ invoice.supplier_tax_id }}</p>{% endif %}
+        </section>
+        <section class="party">
+            <h2>Rechnungsempfänger</h2>
+            <p>{{ invoice.buyer_name }}<br>{{ invoice.buyer_street }}<br>{{ invoice.buyer_postcode }} {{ invoice.buyer_city }}<br>Deutschland</p>
+            {% if invoice.buyer_vat_id %}<p>USt-IdNr.: {{ invoice.buyer_vat_id }}</p>{% endif %}
+        </section>
+    </div>
+    <div class="details">
+        <p>Liefer-/Leistungsdatum: {{ invoice.service_date|date:"d.m.Y" }}</p>
+        <p>Rechnungsdatum: {{ invoice.invoice_date|date:"d.m.Y" }}</p>
+        <p>Käuferreferenz / Leitweg-ID: {{ invoice.buyer_reference }}</p>
+        <p>Kontakt: {{ invoice.supplier_contact_name }} · {{ invoice.supplier_contact_phone }} · {{ invoice.supplier_contact_email }}</p>
+        <p>Elektronische Adresse Rechnungssteller: {{ invoice.supplier_endpoint }}</p>
+        <p>Elektronische Adresse Empfänger: {{ invoice.buyer_endpoint }}</p>
+    </div>
+    <table>
+        <colgroup>
+            <col style="width: 7%"><col style="width: 35%"><col style="width: 14%">
+            <col style="width: 17%"><col style="width: 11%"><col style="width: 16%">
+        </colgroup>
+        <thead><tr>
+            <th>Pos.</th><th>Leistung</th><th class="numeric">Menge</th>
+            <th class="numeric">Einzelpreis EUR</th><th class="numeric">USt.</th><th class="numeric">Netto EUR</th>
+        </tr></thead>
+        <tbody>
+            {% for line in lines %}
+            <tr>
+                <td>{{ line.position }}</td><td>{{ line.description }}</td>
+                <td class="numeric">{{ line.quantity }}<br>{{ line.unit_code }}</td>
+                <td class="numeric">{{ line.unit_price }}</td><td class="numeric">{{ line.tax_rate }}%</td>
+                <td class="numeric">{{ line.net }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <table class="summary">
+        <colgroup><col style="width: 72%"><col style="width: 28%"></colgroup>
+        <tr><td>Nettobetrag</td><td class="numeric">{{ net }} EUR</td></tr>
+        {% for tax in taxes %}
+        <tr><td>Umsatzsteuer {{ tax.rate }}% auf {{ tax.taxable }} EUR</td><td class="numeric">{{ tax.amount }} EUR</td></tr>
+        {% endfor %}
+        <tr class="payable"><td>Zahlbetrag</td><td class="numeric">{{ payable }} EUR</td></tr>
+    </table>
+    <section class="payment">
+        <h2>Zahlung per SEPA-Überweisung</h2>
+        <p>IBAN: {{ invoice.payment_account }}</p>
+        {% if invoice.payment_account_name %}<p>Kontoinhaber: {{ invoice.payment_account_name }}</p>{% endif %}
+        <p>Verwendungszweck: {{ invoice.invoice_number }}</p>
+        {% if invoice.due_date %}<p>Fällig am: {{ invoice.due_date|date:"d.m.Y" }}</p>{% endif %}
+        {% if invoice.payment_terms %}<p class="terms">{{ invoice.payment_terms }}</p>{% endif %}
+    </section>
+</body>
+</html>

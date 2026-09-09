@@ -1,0 +1,135 @@
+import pytest
+from django.contrib.auth.models import Permission
+from django.test import Client
+from django.urls import reverse
+
+pytestmark = pytest.mark.django_db
+
+
+def url(name, invoice=None):
+    return reverse(
+        "django_xrechnung:" + name, kwargs={"pk": invoice.pk} if invoice else {}
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["invoice_detail", "api_invoice_detail", "api_invoice_xml", "api_invoice_pdf"],
+)
+def test_anonymous_cannot_read_invoice(client, invoice, name):
+    response = client.get(url(name, invoice))
+    assert response.status_code == (302 if name == "invoice_detail" else 401)
+    assert invoice.supplier_name not in response.content.decode()
+
+
+def test_anonymous_lists_protected(client):
+    assert client.get(url("invoice_list")).status_code == 302
+    assert client.get(url("api_invoice_list")).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "invoice_detail",
+        "api_invoice_detail",
+        "api_invoice_xml",
+        "api_invoice_pdf",
+        "invoice_finalize",
+    ],
+)
+def test_other_owner_cannot_access(client, accountant, invoice_factory, name):
+    invoice = invoice_factory()  # Unassigned: only manage-all users have access.
+    client.force_login(accountant)
+    method = client.post if name == "invoice_finalize" else client.get
+    assert method(url(name, invoice)).status_code == 404
+
+
+def test_login_without_permission_is_insufficient(client, django_user_model, invoice):
+    user = django_user_model.objects.create_user("outsider")
+    client.force_login(user)
+    assert client.get(url("api_invoice_xml", invoice)).status_code == 403
+    assert client.get(url("invoice_detail", invoice)).status_code == 403
+
+
+def test_lists_only_contain_owned_invoices(
+    client, accountant, invoice, invoice_factory
+):
+    other = invoice_factory()
+    client.force_login(accountant)
+    response = client.get(url("api_invoice_list"))
+    assert [item["id"] for item in response.json()["invoices"]] == [invoice.pk]
+    response = client.get(url("invoice_list"))
+    assert invoice.invoice_number in response.content.decode()
+    assert other.invoice_number not in response.content.decode()
+    assert "no-store" in response["Cache-Control"]
+    response = client.get(url("invoice_list"), {"start_date": "not-a-date"})
+    assert response.status_code == 200
+    assert invoice.invoice_number not in response.content.decode()
+
+
+def test_manage_all_permission_grants_shared_access(
+    client, accountant, invoice_factory
+):
+    invoice = invoice_factory()
+    accountant.user_permissions.add(
+        Permission.objects.get(codename="manage_all_invoices")
+    )
+    client.force_login(accountant)
+    assert client.get(url("invoice_detail", invoice)).status_code == 200
+
+
+def test_draft_downloads_rejected(client, accountant, invoice):
+    client.force_login(accountant)
+    for name in ["api_invoice_xml", "api_invoice_pdf"]:
+        assert client.get(url(name, invoice)).status_code == 409
+
+
+def test_finalize_and_both_downloads(client, accountant, invoice, monkeypatch):
+    monkeypatch.setattr(
+        "django_xrechnung.validation.validate_xml", lambda xml: "accepted-report"
+    )
+    client.force_login(accountant)
+    assert client.get(url("invoice_finalize", invoice)).status_code == 405
+    assert client.post(url("invoice_finalize", invoice)).status_code == 302
+    invoice.refresh_from_db()
+    for name, content, mime in [
+        ("api_invoice_xml", invoice.xml_content.encode(), "application/xml"),
+        ("api_invoice_pdf", bytes(invoice.pdf_content), "application/pdf"),
+    ]:
+        response = client.get(url(name, invoice))
+        assert response.status_code == 200
+        assert response.content == content
+        assert response["Content-Type"] == mime
+        assert response["Content-Disposition"].startswith("attachment;")
+    content = client.get(url("invoice_detail", invoice)).content.decode()
+    assert "Download PDF" in content and "Download XML" in content
+    assert "Validate and finalize" not in content
+
+
+def test_finalize_requires_permission_and_csrf(client, accountant, invoice):
+    csrf_client = Client(enforce_csrf_checks=True)
+    csrf_client.force_login(accountant)
+    assert csrf_client.post(url("invoice_finalize", invoice)).status_code == 403
+    accountant.user_permissions.remove(
+        Permission.objects.get(codename="finalize_xrechnunginvoice")
+    )
+    client.force_login(accountant)
+    assert client.post(url("invoice_finalize", invoice)).status_code == 403
+
+
+def test_invalid_invoice_errors_visible(client, accountant, invoice):
+    invoice.buyer_reference = ""
+    invoice.save()
+    client.force_login(accountant)
+    response = client.post(url("invoice_finalize", invoice))
+    assert response.status_code == 422
+    assert "buyer_reference" in response.content.decode()
+
+
+def test_unconfigured_validator_is_unavailable(client, accountant, invoice, settings):
+    settings.DJANGO_XRECHNUNG = {}
+    client.force_login(accountant)
+    response = client.post(url("invoice_finalize", invoice))
+    assert response.status_code == 503
+    invoice.refresh_from_db()
+    assert invoice.status == "draft"

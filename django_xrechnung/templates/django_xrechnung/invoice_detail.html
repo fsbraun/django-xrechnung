@@ -38,10 +38,22 @@
         </div>
     </div>
 
+    <p><strong>Status:</strong> {{ invoice.get_status_display }}</p>
+    {% if errors %}
+    <div role="alert" class="invoice-section">
+        <h3>Invoice could not be finalized</h3>
+        <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    <p><strong>Delivery/service date:</strong> {{ invoice.service_date }}</p>
+    <p><strong>Buyer reference:</strong> {{ invoice.buyer_reference }}</p>
     <div class="info-grid">
         <div class="invoice-section">
             <h3>Supplier Information</h3>
             <p><strong>Name:</strong> {{ invoice.supplier_name }}</p>
+            <p>{{ invoice.supplier_street }}<br>{{ invoice.supplier_postcode }} {{ invoice.supplier_city }}<br>{{ invoice.supplier_country }}</p>
+            <p><strong>VAT ID:</strong> {{ invoice.supplier_vat_id }}</p>
+            <p>{{ invoice.supplier_contact_name }} · {{ invoice.supplier_contact_phone }} · {{ invoice.supplier_contact_email }}</p>
             {% if invoice.supplier_tax_id %}
                 <p><strong>Tax ID:</strong> {{ invoice.supplier_tax_id }}</p>
             {% endif %}
@@ -50,6 +62,8 @@
         <div class="invoice-section">
             <h3>Buyer Information</h3>
             <p><strong>Name:</strong> {{ invoice.buyer_name }}</p>
+            <p>{{ invoice.buyer_street }}<br>{{ invoice.buyer_postcode }} {{ invoice.buyer_city }}<br>{{ invoice.buyer_country }}</p>
+            <p><strong>VAT ID:</strong> {{ invoice.buyer_vat_id }}</p>
             {% if invoice.buyer_tax_id %}
                 <p><strong>Tax ID:</strong> {{ invoice.buyer_tax_id }}</p>
             {% endif %}
@@ -75,7 +89,7 @@
                 <tr>
                     <td>{{ item.position }}</td>
                     <td>{{ item.description }}</td>
-                    <td>{{ item.quantity }}</td>
+                    <td>{{ item.quantity }} {{ item.unit_code }}</td>
                     <td>{{ item.unit_price }} {{ invoice.currency }}</td>
                     <td>{{ item.tax_rate }}%</td>
                     <td>{{ item.line_total }} {{ invoice.currency }}</td>
@@ -97,11 +111,22 @@
     </div>
 
     <div class="actions">
+        {% if invoice.status == 'finalized' %}
         <a href="{% url 'django_xrechnung:api_invoice_xml' invoice.pk %}" class="btn">Download XML</a>
+        <a href="{% url 'django_xrechnung:api_invoice_pdf' invoice.pk %}" class="btn">Download PDF</a>
+        {% elif can_finalize %}
+        <p>Finalizing validates the invoice and locks it against further edits.</p>
+        <form method="post" action="{% url 'django_xrechnung:invoice_finalize' invoice.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn">Validate and finalize</button>
+        </form>
+        {% else %}
+        <p>This invoice is a draft. An authorized user must finalize it before download.</p>
+        {% endif %}
         <a href="{% url 'django_xrechnung:api_invoice_detail' invoice.pk %}" class="btn btn-secondary">View JSON</a>
     </div>
 
-    {% if invoice.xml_content %}
+    {% if invoice.status == 'finalized' %}
     <div class="invoice-section">
         <h3>XML Content Preview</h3>
         <pre style="background: #f5f5f5; padding: 15px; border-radius: 5px; overflow-x: auto; max-height: 300px;">{{ invoice.xml_content|truncatechars:1000 }}</pre>

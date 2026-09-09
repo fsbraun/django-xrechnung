@@ -1,0 +1,96 @@
+"""Run with a wheel installed in a fresh venv and cwd outside the checkout."""
+
+import os
+import sys
+from datetime import date
+from pathlib import Path
+
+import django
+from django.conf import settings
+
+settings.configure(
+    SECRET_KEY="installed-package-smoke-test",
+    INSTALLED_APPS=[
+        "django.contrib.auth",
+        "django.contrib.contenttypes",
+        "django.contrib.sessions",
+        "django_xrechnung",
+    ],
+    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+    ROOT_URLCONF=__name__,
+    TEMPLATES=[
+        {"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}
+    ],
+    MIDDLEWARE=[
+        "django.contrib.sessions.middleware.SessionMiddleware",
+        "django.contrib.auth.middleware.AuthenticationMiddleware",
+    ],
+    ALLOWED_HOSTS=["testserver"],
+    PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
+    DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
+    DJANGO_XRECHNUNG={
+        "KOSIT_HOME": os.environ["KOSIT_HOME"],
+        "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
+    },
+)
+django.setup()
+
+from django.contrib.auth import get_user_model  # noqa: E402
+from django.core.management import call_command  # noqa: E402
+from django.db.migrations.recorder import MigrationRecorder  # noqa: E402
+from django.test import Client  # noqa: E402
+from django.urls import include, path  # noqa: E402
+
+import django_xrechnung  # noqa: E402
+from django_xrechnung.models import XRechnungInvoice, XRechnungLineItem  # noqa: E402
+from django_xrechnung.services import finalize_invoice  # noqa: E402
+
+urlpatterns = [path("xrechnung/", include("django_xrechnung.urls"))]
+assert Path(django_xrechnung.__file__).is_relative_to(Path(sys.prefix))
+call_command("migrate", verbosity=0)
+assert MigrationRecorder.Migration.objects.filter(
+    app="django_xrechnung", name="0002_alter_xrechnunginvoice_options_and_more"
+).exists()
+user = get_user_model().objects.create_superuser(
+    "smoke", "smoke@example.org", "test-password"
+)
+invoice = XRechnungInvoice.objects.create(
+    owner=user,
+    invoice_number="INSTALLED-001",
+    invoice_date=date(2026, 9, 9),
+    service_date=date(2026, 9, 9),
+    due_date=date(2026, 10, 9),
+    supplier_name="Test GmbH",
+    supplier_vat_id="DE123456789",
+    supplier_street="Teststraße 1",
+    supplier_postcode="10115",
+    supplier_city="Berlin",
+    supplier_contact_name="Erika Müller",
+    supplier_contact_phone="+49 30 1234567",
+    supplier_contact_email="test@example.org",
+    supplier_endpoint="test@example.org",
+    buyer_name="Verwaltung",
+    buyer_street="Rathausstraße 2",
+    buyer_postcode="28195",
+    buyer_city="Bremen",
+    buyer_endpoint="buyer@example.org",
+    buyer_reference="04011000-12345-03",
+    payment_account="DE89370400440532013000",
+)
+XRechnungLineItem.objects.create(
+    invoice=invoice, position=1, description="Dienstleistung", unit_price=100
+)
+invoice = finalize_invoice(invoice)
+client = Client()
+client.force_login(user)
+assert client.get(f"/xrechnung/invoice/{invoice.pk}/").status_code == 200
+assert (
+    client.get(f"/xrechnung/api/invoices/{invoice.pk}/xml/").content
+    == invoice.xml_content.encode()
+)
+assert client.get(f"/xrechnung/api/invoices/{invoice.pk}/pdf/").content == bytes(
+    invoice.pdf_content
+)
+print(
+    "Installed wheel: migrations, templates, KoSIT validation, XML and PDF downloads passed."
+)

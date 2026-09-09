@@ -1,175 +1,314 @@
-from django.db import models
-from django.core.validators import RegexValidator
+"""Editable invoice drafts and immutable, validated invoice artifacts."""
+
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models, router, transaction
 from django.utils.translation import gettext_lazy as _
 
 
+class InvoiceQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        if not user.is_authenticated or not user.is_active:
+            return self.none()
+        if not user.has_perm("django_xrechnung.view_xrechnunginvoice"):
+            return self.none()
+        if user.has_perm("django_xrechnung.manage_all_invoices"):
+            return self
+        return self.filter(owner=user)
+
+    def update(self, **kwargs):
+        raise ValidationError(
+            "Use instance.save(); bulk updates bypass invoice safeguards."
+        )
+
+    def bulk_create(self, *args, **kwargs):
+        raise ValidationError("Create invoices and lines with instance.save().")
+
+    def bulk_update(self, *args, **kwargs):
+        raise ValidationError("Update invoices and lines with instance.save().")
+
+    def delete(self):
+        with transaction.atomic(using=self.db):
+            count, details = 0, {}
+            for instance in self.order_by("pk"):
+                deleted, labels = instance.delete(using=self.db)
+                count += deleted
+                for label, amount in labels.items():
+                    details[label] = details.get(label, 0) + amount
+            return count, details
+
+
 class XRechnungInvoice(models.Model):
-    """
-    Model representing an XRechnung invoice.
-    XRechnung is the German standard for electronic invoicing.
-    """
+    class Status(models.TextChoices):
+        DRAFT = "draft", _("Draft")
+        FINALIZED = "finalized", _("Finalized")
 
-    # Invoice identification
-    invoice_number = models.CharField(
-        max_length=100,
-        unique=True,
-        help_text=_("Unique invoice number")
-    )
-
-    # Dates
-    invoice_date = models.DateField(
-        help_text=_("Date when the invoice was issued")
-    )
-
-    due_date = models.DateField(
-        blank=True,
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
         null=True,
-        help_text=_("Payment due date")
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="xrechnung_invoices",
+        help_text=_(
+            "Only the owner and users with manage-all permission can access this invoice."
+        ),
+    )
+    invoice_number = models.CharField(max_length=100, unique=True)
+    invoice_date = models.DateField()
+    service_date = models.DateField(
+        blank=True, null=True, help_text=_("Actual delivery or service date")
+    )
+    due_date = models.DateField(blank=True, null=True)
+    payment_terms = models.CharField(max_length=500, blank=True)
+    invoice_type = models.CharField(
+        max_length=3, default="380", choices=[("380", "Invoice")]
+    )
+    buyer_reference = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text=_("Buyer reference / Leitweg-ID supplied by the recipient"),
     )
 
-    # Supplier information
-    supplier_name = models.CharField(
-        max_length=200,
-        help_text=_("Name of the supplier/seller")
-    )
-
+    supplier_name = models.CharField(max_length=200)
     supplier_tax_id = models.CharField(
         max_length=50,
         blank=True,
-        help_text=_("Tax identification number of the supplier")
+        help_text=_("National tax registration number (not VAT ID)"),
+    )
+    supplier_vat_id = models.CharField(max_length=50, blank=True)
+    supplier_identifier = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text=_(
+            "Seller identifier agreed with the buyer; required when no VAT ID is supplied"
+        ),
+    )
+    supplier_street = models.CharField(max_length=200, blank=True)
+    supplier_city = models.CharField(max_length=100, blank=True)
+    supplier_postcode = models.CharField(max_length=20, blank=True)
+    supplier_country = models.CharField(
+        max_length=2, default="DE", choices=[("DE", "Germany")]
+    )
+    supplier_contact_name = models.CharField(max_length=200, blank=True)
+    supplier_contact_phone = models.CharField(max_length=50, blank=True)
+    supplier_contact_email = models.EmailField(blank=True)
+    supplier_endpoint = models.EmailField(
+        blank=True, help_text=_("Electronic address (email)")
+    )
+    supplier_endpoint_scheme = models.CharField(
+        max_length=4, default="EM", choices=[("EM", "Email")]
     )
 
-    # Buyer information
-    buyer_name = models.CharField(
-        max_length=200,
-        help_text=_("Name of the buyer/customer")
-    )
-
+    buyer_name = models.CharField(max_length=200)
     buyer_tax_id = models.CharField(
         max_length=50,
         blank=True,
-        help_text=_("Tax identification number of the buyer")
+        help_text=_("Legacy national tax ID; not exported as a VAT identifier"),
+    )
+    buyer_vat_id = models.CharField(max_length=50, blank=True)
+    buyer_street = models.CharField(max_length=200, blank=True)
+    buyer_city = models.CharField(max_length=100, blank=True)
+    buyer_postcode = models.CharField(max_length=20, blank=True)
+    buyer_country = models.CharField(
+        max_length=2, default="DE", choices=[("DE", "Germany")]
+    )
+    buyer_endpoint = models.EmailField(
+        blank=True, help_text=_("Electronic address (email)")
+    )
+    buyer_endpoint_scheme = models.CharField(
+        max_length=4, default="EM", choices=[("EM", "Email")]
     )
 
-    # Financial information
+    payment_means_code = models.CharField(
+        max_length=3, default="58", choices=[("58", "SEPA credit transfer")]
+    )
+    payment_account = models.CharField(
+        max_length=34, blank=True, help_text=_("IBAN without spaces")
+    )
+    payment_account_name = models.CharField(max_length=200, blank=True)
+    currency = models.CharField(max_length=3, default="EUR", choices=[("EUR", "Euro")])
     total_amount = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        help_text=_("Total invoice amount including tax")
+        max_digits=12, decimal_places=2, default=0, editable=False
     )
-
     tax_amount = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        default=0,
-        help_text=_("Total tax amount")
+        max_digits=12, decimal_places=2, default=0, editable=False
     )
-
     net_amount = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        blank=True,
-        null=True,
-        help_text=_("Net amount before tax")
+        max_digits=12, decimal_places=2, default=0, editable=False
     )
 
-    # Currency
-    currency = models.CharField(
-        max_length=3,
-        default="EUR",
-        validators=[RegexValidator(r'^[A-Z]{3}$', _("Currency must be a 3-letter ISO code"))],
-        help_text=_("Currency code (ISO 4217)")
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.DRAFT, editable=False
     )
-
-    # XRechnung specific fields
-    xml_content = models.TextField(
-        blank=True,
-        help_text=_("XML content of the XRechnung")
-    )
-
-    # Metadata
+    xml_content = models.TextField(blank=True, editable=False)
+    pdf_content = models.BinaryField(blank=True, default=bytes, editable=False)
+    validation_report = models.TextField(blank=True, editable=False)
+    validator_version = models.CharField(max_length=100, blank=True, editable=False)
+    finalized_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = InvoiceQuerySet.as_manager()
 
     class Meta:
         verbose_name = _("XRechnung Invoice")
         verbose_name_plural = _("XRechnung Invoices")
         ordering = ["-invoice_date", "-created_at"]
+        permissions = [
+            ("finalize_xrechnunginvoice", "Can validate and finalize an invoice"),
+            ("manage_all_invoices", "Can access invoices belonging to any owner"),
+        ]
 
     def __str__(self):
         return f"Invoice {self.invoice_number} - {self.supplier_name}"
 
     def save(self, *args, **kwargs):
-        """
-        Override save to calculate net amount if not provided.
-        """
-        if self.net_amount is None and self.total_amount and self.tax_amount:
-            self.net_amount = self.total_amount - self.tax_amount
-        super().save(*args, **kwargs)
+        from .services import apply_totals, calculate_totals
+
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            previous = (
+                type(self)
+                .objects.using(using)
+                .select_for_update()
+                .filter(pk=self.pk)
+                .first()
+                if self.pk
+                else None
+            )
+            if previous and previous.status == self.Status.FINALIZED:
+                raise ValidationError("Finalized invoices cannot be edited.")
+            protected = (
+                "status",
+                "xml_content",
+                "pdf_content",
+                "validation_report",
+                "validator_version",
+                "finalized_at",
+            )
+            defaults = type(self)()
+            if any(
+                getattr(self, field) != getattr(previous or defaults, field)
+                for field in protected
+            ):
+                raise ValidationError(
+                    "Invoice artifacts and status are managed by finalize_invoice()."
+                )
+            lines = list(self.line_items.using(using).all()) if previous else []
+            apply_totals(self, calculate_totals(lines))
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = set(kwargs["update_fields"]) | {
+                    "net_amount",
+                    "tax_amount",
+                    "total_amount",
+                    "updated_at",
+                }
+            super().save(*args, **kwargs)
+
+    def delete(self, using=None, keep_parents=False):
+        using = using or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            current = (
+                type(self).objects.using(using).select_for_update().get(pk=self.pk)
+            )
+            if current.status == self.Status.FINALIZED:
+                raise ValidationError("Finalized invoices cannot be deleted.")
+            return super().delete(using=using, keep_parents=keep_parents)
 
 
 class XRechnungLineItem(models.Model):
-    """
-    Model representing a line item in an XRechnung invoice.
-    """
-
     invoice = models.ForeignKey(
-        XRechnungInvoice,
-        on_delete=models.CASCADE,
-        related_name="line_items",
-        help_text=_("Associated invoice")
+        XRechnungInvoice, on_delete=models.CASCADE, related_name="line_items"
     )
-
-    position = models.PositiveIntegerField(
-        help_text=_("Position number of this line item")
-    )
-
-    description = models.CharField(
-        max_length=500,
-        help_text=_("Description of the product or service")
-    )
-
+    position = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    description = models.CharField(max_length=500, help_text=_("Item or service name"))
     quantity = models.DecimalField(
         max_digits=10,
         decimal_places=3,
         default=1,
-        help_text=_("Quantity of items")
+        validators=[MinValueValidator(Decimal("0.001"))],
     )
-
+    unit_code = models.CharField(
+        max_length=3,
+        default="C62",
+        choices=[("C62", "Unit"), ("HUR", "Hour"), ("DAY", "Day"), ("KGM", "Kilogram")],
+    )
     unit_price = models.DecimalField(
-        max_digits=10,
-        decimal_places=2,
-        help_text=_("Price per unit")
+        max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal("0"))]
     )
-
     line_total = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        blank=True,
-        null=True,
-        help_text=_("Total amount for this line item")
+        max_digits=12, decimal_places=2, default=0, editable=False
     )
-
+    tax_category = models.CharField(
+        max_length=2, default="S", choices=[("S", "Standard rated")]
+    )
     tax_rate = models.DecimalField(
         max_digits=5,
         decimal_places=2,
-        default=19.00,
-        help_text=_("Tax rate as percentage (e.g., 19.00 for 19%)")
+        default=Decimal("19.00"),
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
     )
+
+    objects = InvoiceQuerySet.as_manager()
 
     class Meta:
         verbose_name = _("XRechnung Line Item")
         verbose_name_plural = _("XRechnung Line Items")
         ordering = ["position"]
-        unique_together = ["invoice", "position"]
+        unique_together = [("invoice", "position")]
 
     def __str__(self):
         return f"Line {self.position}: {self.description}"
 
     def save(self, *args, **kwargs):
-        """
-        Override save to calculate line total if not provided.
-        """
-        if self.line_total is None and self.quantity and self.unit_price:
-            self.line_total = self.quantity * self.unit_price
-        super().save(*args, **kwargs)
+        from .services import line_amount, recalculate_invoice
+
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            parent = (
+                XRechnungInvoice.objects.using(using)
+                .select_for_update()
+                .get(pk=self.invoice_id)
+            )
+            if parent.status == XRechnungInvoice.Status.FINALIZED:
+                raise ValidationError("Lines of finalized invoices cannot be edited.")
+            previous = (
+                type(self).objects.using(using).filter(pk=self.pk).first()
+                if self.pk
+                else None
+            )
+            if previous and previous.invoice_id != self.invoice_id:
+                raise ValidationError("A line cannot be moved to another invoice.")
+            # Merge partial updates with persisted input before recalculating.
+            if previous and kwargs.get("update_fields") is not None:
+                for field in self._meta.concrete_fields:
+                    if (
+                        field.name not in kwargs["update_fields"]
+                        and field.name != "line_total"
+                    ):
+                        setattr(self, field.attname, getattr(previous, field.attname))
+            self.line_total = line_amount(self)
+            self.full_clean()
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = set(kwargs["update_fields"]) | {"line_total"}
+            super().save(*args, **kwargs)
+            recalculate_invoice(parent, using)
+
+    def delete(self, using=None, keep_parents=False):
+        from .services import recalculate_invoice
+
+        using = using or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            parent = (
+                XRechnungInvoice.objects.using(using)
+                .select_for_update()
+                .get(pk=self.invoice_id)
+            )
+            if parent.status == XRechnungInvoice.Status.FINALIZED:
+                raise ValidationError("Lines of finalized invoices cannot be deleted.")
+            result = super().delete(using=using, keep_parents=keep_parents)
+            recalculate_invoice(parent, using)
+            return result

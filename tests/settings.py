@@ -97,3 +97,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Test-specific settings
 USE_TZ = True
 TESTING = True
+
+DJANGO_XRECHNUNG = {
+    "KOSIT_HOME": os.environ.get("KOSIT_HOME", ""),
+    "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
+}
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

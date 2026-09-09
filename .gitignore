@@ -213,3 +213,6 @@ bandit-report.json
 # Additional development tools
 .coverage
 htmlcov/
+
+# Local Markdown documents at repository root
+/_*.md
