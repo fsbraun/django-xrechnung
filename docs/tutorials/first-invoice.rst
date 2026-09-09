@@ -66,22 +66,38 @@ Use that same absolute path in your project's ``settings.py``:
 Prepare the example
 -------------------
 
-Download :download:`first_invoice.py <../examples/first_invoice.py>` to the directory
-containing ``manage.py``. This script selects a superuser as the invoice owner.
+Download :download:`first_invoice.py <../../example/demo/first_invoice.py>` to the
+directory containing ``manage.py``. This is the same fixture used by the
+:doc:`runnable example project <../how-to/example-project>`. You pass an existing
+superuser as the invoice owner.
 Read through it before running it: seller and buyer details identify the parties;
 the service date describes the supplied service; each line specifies its own VAT.
 
-.. literalinclude:: ../examples/first_invoice.py
+.. literalinclude:: ../../example/demo/first_invoice.py
    :language: python
 
 Create and finalize
 -------------------
 
-Run the example once in Django's configured environment:
+Open Django's shell, then call the fixture with your existing superuser. Replace
+``admin`` with the correct login for your project:
 
 .. code-block:: console
 
-   python manage.py shell < first_invoice.py
+   python manage.py shell
+
+.. code-block:: python
+
+   from pathlib import Path
+   from django.contrib.auth import get_user_model
+   from first_invoice import create_demo_invoice
+
+   User = get_user_model()
+   owner = User.objects.get(**{User.USERNAME_FIELD: "admin"})
+   invoice = create_demo_invoice(owner)
+   Path("INV-DEMO-001.xml").write_text(invoice.xml_content, encoding="utf-8")
+   Path("INV-DEMO-001.pdf").write_bytes(bytes(invoice.pdf_content))
+   print(invoice.status, invoice.total_amount)
 
 You should see ``finalized 226.00`` and find ``INV-DEMO-001.xml`` and
 ``INV-DEMO-001.pdf`` in your working directory. The net amount is EUR 100.00
@@ -98,7 +114,8 @@ Run ``python manage.py runserver``, log in at ``/admin/``, then visit
 ``/xrechnung/``. Open the invoice and download its XML and PDF. It is finalized,
 so its values and lines are now read-only.
 
-To repeat the tutorial, choose a new invoice number and output filenames.
+To repeat the tutorial, pass a new ``invoice_number`` to ``create_demo_invoice()``
+and choose new output filenames.
 Invoice numbers are unique and finalized invoices cannot be deleted through the
 supported API. See :doc:`../explanation/lifecycle` for why issuance is a separate
 step, and :doc:`../how-to/seller-defaults` to avoid repeating seller details.

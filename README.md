@@ -73,6 +73,9 @@ reference, and explanation:
 - [Develop and test](docs/how-to/develop.rst) or
   [build the Sphinx documentation](docs/how-to/documentation.rst).
 
+See the [runnable example](example/README.md), [changelog](CHANGELOG.md), and
+[compatibility and release policy](docs/reference/releases.rst).
+
 ## License
 
 [BSD 3-Clause](LICENSE). KoSIT, WeasyPrint, and system fonts retain their upstream

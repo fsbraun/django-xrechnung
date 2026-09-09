@@ -62,9 +62,9 @@ test = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/fsbraun/django-xrechnung"
-Repository = "https://github.com/fsbraun/django-xrechnung"
-Issues = "https://github.com/fsbraun/django-xrechnung/issues"
+Homepage = "https://codeberg.org/fsbraun/django-xrechnung"
+Repository = "https://codeberg.org/fsbraun/django-xrechnung"
+Issues = "https://codeberg.org/fsbraun/django-xrechnung/issues"
 
 [tool.setuptools.packages.find]
 include = ["django_xrechnung*"]

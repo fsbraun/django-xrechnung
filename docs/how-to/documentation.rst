@@ -44,6 +44,6 @@ Choose where new content belongs
 * Reference pages describe exact interfaces, values, and constraints.
 * Explanation pages discuss the reasoning behind behavior and design choices.
 
-Add new pages to the appropriate toctree in ``docs/index.rst``. Keep executable
-tutorial code in ``docs/examples`` and include it with ``literalinclude`` so the
-published instructions and downloadable file stay together.
+Add new pages to the appropriate toctree in ``docs/index.rst``. Keep the shared
+first-invoice fixture in ``example/demo/first_invoice.py`` and include it with
+``literalinclude`` so the published instructions and downloadable file stay together.

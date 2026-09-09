@@ -20,6 +20,7 @@ solving a problem, looking up facts, and understanding the design.
    :caption: How-to guides — accomplish a task
 
    how-to/install
+   how-to/example-project
    how-to/vat-categories
    how-to/adjustments
    how-to/seller-defaults
@@ -34,6 +35,7 @@ solving a problem, looking up facts, and understanding the design.
    :maxdepth: 2
    :caption: Reference — look up details
 
+   reference/releases
    reference/configuration
    reference/python-api
    reference/http-api
@@ -48,4 +50,4 @@ solving a problem, looking up facts, and understanding the design.
 
 The project is currently alpha. Check :doc:`reference/supported-invoices` before
 integrating a new invoicing scenario. Source code and issue tracking are on
-`GitHub <https://github.com/fsbraun/django-xrechnung>`_.
+`Codeberg <https://codeberg.org/fsbraun/django-xrechnung>`_.

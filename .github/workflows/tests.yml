@@ -30,7 +30,7 @@ jobs:
       - run: python -m pytest --require-kosit --cov=django_xrechnung
       - run: python -m django check --settings=tests.settings
       - run: python -m django makemigrations --check --dry-run --settings=tests.settings
-      - run: ruff check django_xrechnung tests
+      - run: ruff check django_xrechnung tests docs example
       - run: python -m build
       - name: Verify installed wheel outside the checkout
         run: |
@@ -38,3 +38,4 @@ jobs:
           /tmp/xrechnung-installed/bin/pip install dist/*.whl '${{ matrix.django }}'
           cd /tmp
           /tmp/xrechnung-installed/bin/python "$GITHUB_WORKSPACE/tests/installed_smoke.py"
+          /tmp/xrechnung-installed/bin/python "$GITHUB_WORKSPACE/tests/example_smoke.py"

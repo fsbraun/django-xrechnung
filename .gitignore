@@ -216,3 +216,6 @@ htmlcov/
 
 # Local Markdown documents at repository root
 /_*.md
+
+# Runnable example: local database, exports, and credentials
+/example/var/

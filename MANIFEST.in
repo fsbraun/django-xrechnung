@@ -2,3 +2,6 @@ recursive-include tests *.py *.xml
 recursive-include docs *.rst *.py *.txt
 prune docs/_build
 include .readthedocs.yaml
+include CHANGELOG.md
+recursive-include example *.py *.md
+prune example/var
