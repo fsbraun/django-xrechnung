@@ -5,15 +5,66 @@ In this tutorial you will create a fictional invoice with two VAT rates, validat
 it, and save its XML and PDF. Use a disposable development database. The example
 identifiers and bank details are demonstration data, not instructions for payment.
 
-Prepare a Django project
-------------------------
+Install into your Django project
+--------------------------------
 
-First complete :doc:`../how-to/install`, including the validator setup and
-migrations. Create a superuser if you do not already have a development account:
+You need a development Django project with a superuser account. Activate the
+project's virtual environment and install the app from Codeberg. Git must be
+installed for pip to fetch the repository:
 
 .. code-block:: console
 
-   python manage.py createsuperuser
+   python -m pip install git+https://codeberg.org/fsbraun/django-xrechnung.git
+
+In your project's ``settings.py``, add the app to the existing ``INSTALLED_APPS``
+list. Keep Django's admin, authentication, sessions, messages, CSRF middleware,
+and template configuration enabled:
+
+.. code-block:: python
+
+   INSTALLED_APPS += ["django_xrechnung"]
+   LOGIN_URL = "/admin/login/"
+
+Add the app's URLs to your project's ``urls.py``, keeping the admin route:
+
+.. code-block:: python
+
+   from django.contrib import admin
+   from django.urls import include, path
+
+   urlpatterns = [
+       path("admin/", admin.site.urls),
+       path("xrechnung/", include("django_xrechnung.urls")),
+   ]
+
+From the directory containing ``manage.py``, apply the migrations:
+
+.. code-block:: console
+
+   python manage.py migrate
+
+Set up document generation
+--------------------------
+
+Install Java and the native WeasyPrint libraries and fonts described in
+:doc:`../how-to/install`. Install the pinned KoSIT validator into a new directory:
+
+.. code-block:: console
+
+   python -m django_xrechnung.kosit /absolute/path/to/kosit
+
+Use that same absolute path in your project's ``settings.py``:
+
+.. code-block:: python
+
+   DJANGO_XRECHNUNG = {
+       "KOSIT_HOME": "/absolute/path/to/kosit",
+       "JAVA_BIN": "java",
+       "VALIDATOR_TIMEOUT": 60,
+   }
+
+Prepare the example
+-------------------
 
 Download :download:`first_invoice.py <../examples/first_invoice.py>` to the directory
 containing ``manage.py``. This script selects a superuser as the invoice owner.

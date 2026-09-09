@@ -18,11 +18,12 @@ For other platforms, follow the `WeasyPrint installation instructions
 Install and wire up the app
 ---------------------------
 
-From a checkout, with your project's virtual environment active:
+With Git installed and your project's virtual environment active, install from
+Codeberg:
 
 .. code-block:: console
 
-   python -m pip install /path/to/django-xrechnung
+   python -m pip install git+https://codeberg.org/fsbraun/django-xrechnung.git
 
 For a new development project, run ``django-admin startproject demo`` and change
 into ``demo``. Keep Django's generated authentication, sessions, messages,

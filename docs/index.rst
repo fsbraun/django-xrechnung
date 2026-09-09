@@ -26,6 +26,7 @@ solving a problem, looking up facts, and understanding the design.
    how-to/customize-pdf
    how-to/troubleshoot
    how-to/upgrade
+   how-to/develop
    how-to/documentation
 
 .. toctree::
