@@ -1,0 +1,52 @@
+Supported invoices
+==================
+
+This is the application's supported subset, not a complete description of the
+XRechnung standard.
+
+.. list-table:: Accepted finalization values
+   :header-rows: 1
+
+   * - Property
+     - Supported value
+   * - Format
+     - XRechnung 3.0.2, UBL 2.1, invoice type 380
+   * - Parties / currency
+     - German seller and buyer (DE); EUR
+   * - VAT
+     - Category S, 7% and 19%, including both on one invoice
+   * - Quantities / prices
+     - Positive quantities (minimum 0.001), nonnegative unit prices
+   * - Payable amount
+     - Positive; monetary totals fit 12 digits including two decimal places
+   * - Units
+     - C62 (unit), HUR (hour), DAY (day), KGM (kilogram)
+   * - Electronic addresses
+     - Seller and buyer email addresses, scheme EM
+   * - Payment
+     - SEPA credit transfer (58), checksum-valid German IBAN without spaces
+
+Finalization requires party names and street/postcode/city addresses, seller
+contact name/phone/email, buyer reference, actual service/delivery date, and due
+date or payment terms. German postcodes have five digits. Seller identification
+requires a VAT ID or national tax ID; without a VAT ID, ``supplier_identifier``
+is also required. German VAT IDs use DE followed by nine digits.
+
+The recipient supplies the buyer reference (for example a Leitweg-ID) and its
+actual electronic address. Passing validation does not establish that a recipient
+accepts a particular reference, payment instruction, or VAT treatment.
+
+Exemptions, reverse charge, credit notes, corrections, discounts, charges,
+attachments, other countries, and transmission integrations are not supported.
+The PDF is printable, with no PDF/A or embedded-XML hybrid conformance claim.
+
+Pinned validation artifacts
+---------------------------
+
+The installer pins `KoSIT validator 1.6.3
+<https://github.com/itplr-kosit/validator/releases/tag/v1.6.3>`_ and the
+`XRechnung 3.0.2 bundle dated 2026-08-31
+<https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/tag/v2026-08-31>`_.
+Checksums and archive URLs are defined in ``django_xrechnung/kosit.py``.
+The upstream `XRechnung specification
+<https://xeinkauf.de/xrechnung/versionen-und-bundles/>`_ describes the full standard.

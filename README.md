@@ -5,6 +5,22 @@ Invoices are entered as drafts in Django admin. Finalization calculates and chec
 consistency, validates UBL XML with the official local KoSIT validator, and stores
 XML, PDF, and the validation report together. Downloads return the stored documents.
 
+## Documentation
+
+The [Sphinx documentation](docs/index.rst) follows Diátaxis: a first-invoice
+tutorial, task-focused how-to guides, API and configuration reference, and
+explanations of finalization and VAT calculations.
+
+Build it with Python 3.12:
+
+```bash
+python -m pip install -r docs/requirements.txt
+python -m sphinx -b html -W --keep-going docs docs/_build/html
+```
+
+Open `docs/_build/html/index.html`. The repository includes Read the Docs
+configuration; see the [publishing guide](docs/how-to/documentation.rst).
+
 ## Supported invoices
 
 - XRechnung 3.0.2, UBL 2.1, invoice type 380.

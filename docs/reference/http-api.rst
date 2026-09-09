@@ -1,0 +1,65 @@
+HTTP endpoints
+==============
+
+The table assumes ``path("xrechnung/", include("django_xrechnung.urls"))``.
+URL names use the ``django_xrechnung`` namespace.
+
+.. list-table:: Routes under /xrechnung/
+   :header-rows: 1
+
+   * - Method
+     - Path
+     - URL name / result
+   * - GET
+     - (empty)
+     - ``invoice_list`` — HTML list
+   * - GET
+     - ``invoice/<pk>/``
+     - ``invoice_detail`` — review page
+   * - POST
+     - ``invoice/<pk>/finalize/``
+     - ``invoice_finalize`` — finalize and redirect
+   * - GET
+     - ``api/invoices/``
+     - ``api_invoice_list`` — JSON list
+   * - GET
+     - ``api/invoices/<pk>/``
+     - ``api_invoice_detail`` — JSON detail
+   * - GET
+     - ``api/invoices/<pk>/xml/``
+     - ``api_invoice_xml`` — stored XML
+   * - GET
+     - ``api/invoices/<pk>/pdf/``
+     - ``api_invoice_pdf`` — stored PDF
+
+HTML lists accept ``supplier``, ``start_date``, ``end_date`` (ISO dates), and
+``page`` query parameters. Invalid dates produce an empty result. The JSON list
+accepts ``supplier`` and is not paginated. JSON detail includes ``line_items``
+and ``vat_breakdown``; each VAT group has ``category``, ``rate``,
+``taxable_amount``, and ``tax_amount``. Decimal values are strings.
+
+All routes require invoice view permission and ownership, or permission to manage
+all invoices. Finalization additionally requires change and finalize permissions
+and a valid CSRF-protected POST. There is no JSON creation/editing endpoint.
+
+.. list-table:: Notable responses
+   :header-rows: 1
+
+   * - Status
+     - Meaning
+   * - 302
+     - HTML login redirect, or successful finalization redirect.
+   * - 401
+     - Anonymous API request.
+   * - 403
+     - Missing model permission, or failed CSRF check.
+   * - 404
+     - Unknown or inaccessible invoice.
+   * - 409
+     - Document requested for a draft.
+   * - 422
+     - Finalization rejected invoice data or business rules.
+   * - 503
+     - Validator or PDF rendering unavailable during finalization.
+
+GET requests never finalize invoices. Downloads serve stored artifacts.

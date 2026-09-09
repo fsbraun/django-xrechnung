@@ -1,0 +1,21 @@
+Upgrade prototype data
+======================
+
+Back up your database before deploying and running ``python manage.py migrate``.
+Migration ``0002`` preserves existing records and XML, marks invoices as drafts,
+and leaves their owner unassigned. Historical manually entered totals are not
+silently recalculated.
+
+Using an account with ``manage_all_invoices`` and the required model permissions:
+
+1. Assign owners to existing invoices.
+2. Fill the required party, contact, service-date, buyer-reference, and payment fields.
+3. Move seller VAT IDs formerly stored in ``supplier_tax_id`` to ``supplier_vat_id``.
+   The former field represents national tax registration. Use ``buyer_vat_id``
+   for buyer VAT IDs; legacy ``buyer_tax_id`` is retained but not exported as VAT.
+4. Save each line to recalculate its amount, then save the invoice to recalculate totals.
+5. Review and finalize each invoice that should be issued through the new workflow.
+
+Legacy XML is not treated as validated and cannot be downloaded until finalization.
+Mixed VAT rates and seller defaults require no additional migration beyond the
+current supplied migrations.

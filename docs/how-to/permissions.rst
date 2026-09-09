@@ -1,0 +1,23 @@
+Give users access to invoices
+=============================
+
+For staff working in admin, grant the standard invoice and line-item view, add,
+change, and delete permissions according to their tasks. Also grant
+``django_xrechnung.finalize_xrechnunginvoice`` to users allowed to issue invoices.
+Finalization requires invoice change permission as well.
+
+New admin invoices belong to their creator. Every supplied HTML, JSON, XML, and
+PDF view requires ``django_xrechnung.view_xrechnunginvoice`` and limits ordinary
+users to invoices they own. Grant ``django_xrechnung.manage_all_invoices`` to
+administrators who need access across owners, including unassigned invoices;
+normal model permissions still apply. Superusers have all these permissions.
+
+To issue an invoice in admin, add its parties and payment details, add lines
+inline, then follow **Review and finalize invoice** and submit **Validate and
+finalize**. The list action **Validate and finalize selected invoices** also
+supports issuance. Errors leave the affected invoice as a draft.
+
+For custom views or background jobs, check authorization before calling the
+Python services. These services are trusted integration points and do not check
+the calling user's permissions. The ownership model does not implement
+organization-level multi-tenancy.
