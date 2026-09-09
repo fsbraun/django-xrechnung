@@ -38,6 +38,10 @@ accepts ``supplier`` and is not paginated. JSON detail includes ``line_items``
 and ``vat_breakdown``; each VAT group has ``category``, ``rate``,
 ``taxable_amount``, and ``tax_amount``. Decimal values are strings.
 
+JSON list and detail also include ``invoice_type``, ``adjustment_reason``, and
+``preceding_invoice``. The reference is null for ordinary invoices or an object
+with ``id``, ``invoice_number``, and ISO ``invoice_date`` for adjustments.
+
 All routes require invoice view permission and ownership, or permission to manage
 all invoices. Finalization additionally requires change and finalize permissions
 and a valid CSRF-protected POST. There is no JSON creation/editing endpoint.

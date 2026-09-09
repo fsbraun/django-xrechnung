@@ -34,6 +34,16 @@ Services
    Check the invoice, lines, supported scope, and stored totals. Return calculated
    totals or raise Django ``ValidationError``. Does not issue the invoice.
 
+.. py:function:: django_xrechnung.services.create_adjustment(source, *, invoice_number, invoice_date, invoice_type, adjustment_reason)
+
+   Create and return a saved draft referencing a persisted finalized invoice.
+   Accepts type ``381`` (credit note) or ``384`` (corrected invoice). Copies parties,
+   ownership, and lines without applying seller defaults. Clears the due date;
+   credit drafts also clear payment account, account name, and terms. Invalid
+   source, duplicate number, missing reason, or invalid date raises Django
+   ``ValidationError`` and leaves no partial copy. Callers enforce authorization.
+   See :doc:`../how-to/adjustments` for the review and issuance workflow.
+
 Invoice model
 -------------
 
@@ -53,6 +63,8 @@ Invoice model
   ``payment_account_name``.
 * Access and lifecycle: nullable ``owner`` (user foreign key), ``status``
   (``draft`` or ``finalized``), ``created_at``, ``updated_at``, ``finalized_at``.
+* Adjustment fields: nullable protected ``preceding_invoice`` (self foreign key,
+  reverse relation ``adjustments``) and ``adjustment_reason`` (500 characters).
 * Calculated fields: ``net_amount``, ``tax_amount``, ``total_amount``.
 * Stored artifacts: ``xml_content`` (text), ``pdf_content`` (binary),
   ``validation_report`` (text), and ``validator_version``.

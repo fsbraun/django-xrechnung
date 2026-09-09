@@ -27,5 +27,9 @@ copied into a new draft, not linked to a live seller profile. Changing settings
 therefore does not rewrite old drafts or issued documents.
 
 Validation runs locally and provides evidence of conformance to the pinned rules.
-It does not transmit the invoice, confirm delivery, or implement an archival or
-correction workflow. Those remain responsibilities of the integrating application.
+It does not transmit the invoice, confirm delivery, or implement an archival
+workflow. Those remain responsibilities of the integrating application.
+
+Corrections preserve the original and create a separately numbered, linked document.
+See :doc:`../how-to/adjustments`. Issuing a credit note or corrected invoice does
+not change the source status or automatically reconcile an accounting ledger.

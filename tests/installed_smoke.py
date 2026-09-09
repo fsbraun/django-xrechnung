@@ -47,13 +47,17 @@ from django.urls import include, path  # noqa: E402
 
 import django_xrechnung  # noqa: E402
 from django_xrechnung.models import XRechnungLineItem  # noqa: E402
-from django_xrechnung.services import create_invoice, finalize_invoice  # noqa: E402
+from django_xrechnung.services import (  # noqa: E402
+    create_adjustment,
+    create_invoice,
+    finalize_invoice,
+)
 
 urlpatterns = [path("xrechnung/", include("django_xrechnung.urls"))]
 assert Path(django_xrechnung.__file__).is_relative_to(Path(sys.prefix))
 call_command("migrate", verbosity=0)
 assert MigrationRecorder.Migration.objects.filter(
-    app="django_xrechnung", name="0002_alter_xrechnunginvoice_options_and_more"
+    app="django_xrechnung", name="0003_xrechnunginvoice_adjustment_reason_and_more"
 ).exists()
 user = get_user_model().objects.create_superuser(
     "smoke", "smoke@example.org", "test-password"
@@ -98,6 +102,28 @@ assert (
 assert client.get(f"/xrechnung/api/invoices/{invoice.pk}/pdf/").content == bytes(
     invoice.pdf_content
 )
+for kind in ("381", "384"):
+    draft = create_adjustment(
+        invoice,
+        invoice_number=f"INSTALLED-{kind}",
+        invoice_date=date(2026, 9, 10),
+        invoice_type=kind,
+        adjustment_reason="Installed package adjustment",
+    )
+    draft.payment_account = "DE02120300000000202051"
+    draft.payment_account_name = "Refund recipient"
+    draft.due_date = date(2026, 10, 10)
+    draft.save()
+    finished = finalize_invoice(draft)
+    assert finished.preceding_invoice == invoice
+    assert str(finished.total_amount) == "172.50"
+    assert (
+        client.get(f"/xrechnung/api/invoices/{finished.pk}/xml/").content
+        == finished.xml_content.encode()
+    )
+    assert client.get(f"/xrechnung/api/invoices/{finished.pk}/pdf/").content == bytes(
+        finished.pdf_content
+    )
 print(
-    "Installed wheel: seller defaults, mixed VAT, migrations, templates, KoSIT validation, XML and PDF downloads passed."
+    "Installed wheel: migrations, defaults, mixed VAT, credits, corrections, KoSIT, XML/PDF downloads passed."
 )

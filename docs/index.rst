@@ -20,6 +20,7 @@ solving a problem, looking up facts, and understanding the design.
    :caption: How-to guides — accomplish a task
 
    how-to/install
+   how-to/adjustments
    how-to/seller-defaults
    how-to/permissions
    how-to/customize-pdf

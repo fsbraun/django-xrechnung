@@ -113,6 +113,15 @@ def serialize_invoice(invoice):
         "invoice_date": invoice.invoice_date.isoformat(),
         "status": invoice.status,
         "supplier_name": invoice.supplier_name,
+        "invoice_type": invoice.invoice_type,
+        "adjustment_reason": invoice.adjustment_reason,
+        "preceding_invoice": {
+            "id": invoice.preceding_invoice_id,
+            "invoice_number": invoice.preceding_invoice.invoice_number,
+            "invoice_date": invoice.preceding_invoice.invoice_date.isoformat(),
+        }
+        if invoice.preceding_invoice_id
+        else None,
         "buyer_name": invoice.buyer_name,
         "net_amount": str(invoice.net_amount),
         "tax_amount": str(invoice.tax_amount),

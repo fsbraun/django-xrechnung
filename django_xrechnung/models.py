@@ -1,5 +1,6 @@
 """Editable invoice drafts and immutable, validated invoice artifacts."""
 
+from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
@@ -64,8 +65,23 @@ class XRechnungInvoice(models.Model):
     due_date = models.DateField(blank=True, null=True)
     payment_terms = models.CharField(max_length=500, blank=True)
     invoice_type = models.CharField(
-        max_length=3, default="380", choices=[("380", "Invoice")]
+        max_length=3,
+        default="380",
+        choices=[
+            ("380", "Invoice"),
+            ("381", "Credit note"),
+            ("384", "Corrected invoice"),
+        ],
     )
+    preceding_invoice = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="adjustments",
+        help_text=_("Finalized invoice being credited or corrected"),
+    )
+    adjustment_reason = models.CharField(max_length=500, blank=True)
     buyer_reference = models.CharField(
         max_length=100,
         blank=True,
@@ -162,8 +178,62 @@ class XRechnungInvoice(models.Model):
             ("manage_all_invoices", "Can access invoices belonging to any owner"),
         ]
 
+    @property
+    def document_title(self):
+        return {
+            "380": "Rechnung",
+            "381": "Rechnungskorrektur (Gutschrift)",
+            "384": "Berichtigte Rechnung",
+        }.get(self.invoice_type, "Rechnung")
+
+    @property
+    def is_credit_note(self):
+        return self.invoice_type == "381"
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.invoice_type in {"381", "384"}:
+            if not self.preceding_invoice_id:
+                errors["preceding_invoice"] = (
+                    "Select the finalized invoice being adjusted."
+                )
+            if not (self.adjustment_reason or "").strip():
+                errors["adjustment_reason"] = "Explain the credit or correction."
+        elif self.preceding_invoice_id or self.adjustment_reason:
+            errors["invoice_type"] = (
+                "Use a credit note or corrected invoice for adjustments."
+            )
+        if self.preceding_invoice_id:
+            source = (
+                type(self)
+                .objects.using(
+                    self._state.db or router.db_for_read(type(self), instance=self)
+                )
+                .filter(pk=self.preceding_invoice_id)
+                .first()
+            )
+            if (
+                source is None
+                or source.pk == self.pk
+                or source.status != self.Status.FINALIZED
+                or source.invoice_type not in {"380", "384"}
+            ):
+                errors["preceding_invoice"] = (
+                    "Reference a finalized invoice or corrected invoice."
+                )
+            elif (
+                isinstance(self.invoice_date, date)
+                and self.invoice_date < source.invoice_date
+            ):
+                errors["invoice_date"] = (
+                    "The adjustment must not predate its preceding invoice."
+                )
+        if errors:
+            raise ValidationError(errors)
+
     def __str__(self):
-        return f"Invoice {self.invoice_number} - {self.supplier_name}"
+        return f"{self.get_invoice_type_display()} {self.invoice_number} - {self.supplier_name}"
 
     def save(self, *args, **kwargs):
         from .services import apply_totals, calculate_totals

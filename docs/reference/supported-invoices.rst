@@ -10,7 +10,7 @@ XRechnung standard.
    * - Property
      - Supported value
    * - Format
-     - XRechnung 3.0.2, UBL 2.1, invoice type 380
+     - XRechnung 3.0.2, UBL 2.1, types 380 (invoice), 381 (credit note), 384 (corrected invoice)
    * - Parties / currency
      - German seller and buyer (DE); EUR
    * - VAT
@@ -36,7 +36,10 @@ The recipient supplies the buyer reference (for example a Leitweg-ID) and its
 actual electronic address. Passing validation does not establish that a recipient
 accepts a particular reference, payment instruction, or VAT treatment.
 
-Exemptions, reverse charge, credit notes, corrections, discounts, charges,
+Credit notes and corrected invoices reference an existing finalized invoice; see
+:doc:`../how-to/adjustments`. Credit amounts remain positive.
+
+Exemptions, reverse charge, discounts, charges,
 attachments, other countries, and transmission integrations are not supported.
 The PDF is printable, with no PDF/A or embedded-XML hybrid conformance claim.
 

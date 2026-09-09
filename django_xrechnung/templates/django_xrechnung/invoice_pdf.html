@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
     <meta charset="utf-8">
-    <title>Rechnung {{ invoice.invoice_number }}</title>
+    <title>{{ invoice.document_title }} {{ invoice.invoice_number }}</title>
     <meta name="author" content="{{ invoice.supplier_name }}">
     <style>
         @page {
@@ -32,7 +32,7 @@
     </style>
 </head>
 <body>
-    <h1>Rechnung {{ invoice.invoice_number }}</h1>
+    <h1>{{ invoice.document_title }} {{ invoice.invoice_number }}</h1>
     <div class="parties">
         <section class="party">
             <h2>Rechnungssteller</h2>
@@ -48,6 +48,10 @@
         </section>
     </div>
     <div class="details">
+        {% if invoice.preceding_invoice_id %}
+        <p>Bezug: Rechnung {{ invoice.preceding_invoice.invoice_number }} vom {{ invoice.preceding_invoice.invoice_date|date:"d.m.Y" }}</p>
+        <p>Grund: {{ invoice.adjustment_reason }}</p>
+        {% endif %}
         <p>Liefer-/Leistungsdatum: {{ invoice.service_date|date:"d.m.Y" }}</p>
         <p>Rechnungsdatum: {{ invoice.invoice_date|date:"d.m.Y" }}</p>
         <p>Käuferreferenz / Leitweg-ID: {{ invoice.buyer_reference }}</p>
@@ -81,10 +85,10 @@
         {% for tax in taxes %}
         <tr><td>Umsatzsteuer {{ tax.rate }}% auf {{ tax.taxable }} EUR</td><td class="numeric">{{ tax.amount }} EUR</td></tr>
         {% endfor %}
-        <tr class="payable"><td>Zahlbetrag</td><td class="numeric">{{ payable }} EUR</td></tr>
+        <tr class="payable"><td>{% if invoice.is_credit_note %}Gutschriftbetrag{% else %}Zahlbetrag{% endif %}</td><td class="numeric">{{ payable }} EUR</td></tr>
     </table>
     <section class="payment">
-        <h2>Zahlung per SEPA-Überweisung</h2>
+        <h2>{% if invoice.is_credit_note %}Erstattung per SEPA-Überweisung{% else %}Zahlung per SEPA-Überweisung{% endif %}</h2>
         <p>IBAN: {{ invoice.payment_account }}</p>
         {% if invoice.payment_account_name %}<p>Kontoinhaber: {{ invoice.payment_account_name }}</p>{% endif %}
         <p>Verwendungszweck: {{ invoice.invoice_number }}</p>

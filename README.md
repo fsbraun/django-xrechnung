@@ -23,7 +23,9 @@ configuration; see the [publishing guide](docs/how-to/documentation.rst).
 
 ## Supported invoices
 
-- XRechnung 3.0.2, UBL 2.1, invoice type 380.
+- XRechnung 3.0.2, UBL 2.1: invoices (380), credit notes (381), and corrected invoices (384).
+- Credit/correction drafts copied from finalized invoices, with original-document references
+  and reasons in XML and PDF. See the [adjustment guide](docs/how-to/adjustments.rst).
 - German sellers and buyers, EUR, positive quantities, non-negative unit prices,
   and a positive payable amount.
 - Standard-rated VAT at 19% and 7% (category S), including both rates on one invoice.
@@ -40,7 +42,7 @@ configuration; see the [publishing guide](docs/how-to/documentation.rst).
   headers, and page numbers. This is a separate PDF document, not PDF/A or a
   ZUGFeRD/Factur-X hybrid with embedded XML.
 
-Exemptions, reverse charge, credit notes, corrections, discounts,
+Exemptions, reverse charge, discounts,
 charges, attachments, and transmission integrations are subsequent scope. Unsupported
 codes and scenarios are rejected on finalization. The recipient supplies the actual
 buyer reference and electronic address; a reference is not inferred from the buyer name.
@@ -277,6 +279,20 @@ private Django managers, and database administrator writes are outside this API.
 JSON detail includes `vat_breakdown`, with `category`, `rate`, `taxable_amount`,
 and `tax_amount` for each group. Decimal values are serialized as strings.
 There is no JSON creation/editing API in this milestone.
+
+## Credit notes and corrected invoices
+
+In admin, open a finalized invoice and select **Create credit note or corrected
+invoice**. Enter a new number, date, and reason, then review the copied draft before
+finalizing. Credit notes use positive credit amounts; corrected invoices contain
+complete replacement amounts. The original remains unchanged.
+
+Credit drafts clear payment details so the refund recipient's IBAN and current
+terms or due date must be entered. The Python equivalent is `create_adjustment()`;
+see the [workflow and API example](docs/how-to/adjustments.rst). The app does not
+track settlement or enforce cumulative credit limits.
+
+Run `python manage.py migrate` to apply migration `0003` before using this workflow.
 
 ## Upgrading existing data
 

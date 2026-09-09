@@ -19,3 +19,8 @@ Using an account with ``manage_all_invoices`` and the required model permissions
 Legacy XML is not treated as validated and cannot be downloaded until finalization.
 Mixed VAT rates and seller defaults require no additional migration beyond the
 current supplied migrations.
+
+Migration ``0003`` adds credit-note and corrected-invoice types, a nullable
+preceding-invoice reference, and an adjustment reason. Run migrations before
+using the adjustment workflow. Existing document types, artifacts, and statuses
+are unchanged.

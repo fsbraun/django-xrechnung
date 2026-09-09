@@ -36,7 +36,7 @@
             <div class="invoice-item">
                 <div class="invoice-header">
                     <a href="{% url 'django_xrechnung:invoice_detail' invoice.pk %}">
-                        Invoice {{ invoice.invoice_number }}
+                        {{ invoice.get_invoice_type_display }} {{ invoice.invoice_number }}
                     </a>
                 </div>
                 <div class="invoice-details">

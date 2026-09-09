@@ -73,16 +73,37 @@ def tax_category(parent, name, category, rate):
 
 def render_ubl(invoice, lines, totals):
     """Serialize validated data. Public downloads use finalized artifacts only."""
-    root = etree.Element(etree.QName(NS[None], "Invoice"), nsmap=NS)
+    credit = invoice.is_credit_note
+    document = "CreditNote" if credit else "Invoice"
+    namespaces = NS | {
+        None: f"urn:oasis:names:specification:ubl:schema:xsd:{document}-2"
+    }
+    root = etree.Element(etree.QName(namespaces[None], document), nsmap=namespaces)
     element(root, "cbc:CustomizationID", CUSTOMIZATION_ID)
     element(root, "cbc:ProfileID", PROFILE_ID)
     element(root, "cbc:ID", invoice.invoice_number)
     element(root, "cbc:IssueDate", invoice.invoice_date.isoformat())
-    if invoice.due_date:
+    if invoice.due_date and not credit:
         element(root, "cbc:DueDate", invoice.due_date.isoformat())
-    element(root, "cbc:InvoiceTypeCode", invoice.invoice_type)
+    element(
+        root,
+        "cbc:CreditNoteTypeCode" if credit else "cbc:InvoiceTypeCode",
+        invoice.invoice_type,
+    )
+    if invoice.adjustment_reason:
+        element(root, "cbc:Note", invoice.adjustment_reason)
     element(root, "cbc:DocumentCurrencyCode", invoice.currency)
     element(root, "cbc:BuyerReference", invoice.buyer_reference)
+    if invoice.preceding_invoice_id:
+        reference = element(
+            element(root, "cac:BillingReference"), "cac:InvoiceDocumentReference"
+        )
+        element(reference, "cbc:ID", invoice.preceding_invoice.invoice_number)
+        element(
+            reference,
+            "cbc:IssueDate",
+            invoice.preceding_invoice.invoice_date.isoformat(),
+        )
     party(root, invoice, "supplier", "cac:AccountingSupplierParty")
     party(root, invoice, "buyer", "cac:AccountingCustomerParty")
     if invoice.service_date:
@@ -93,6 +114,8 @@ def render_ubl(invoice, lines, totals):
         )
     payment = element(root, "cac:PaymentMeans")
     element(payment, "cbc:PaymentMeansCode", invoice.payment_means_code)
+    if credit and invoice.due_date:
+        element(payment, "cbc:PaymentDueDate", invoice.due_date.isoformat())
     element(payment, "cbc:PaymentID", invoice.invoice_number)
     account = element(payment, "cac:PayeeFinancialAccount")
     element(account, "cbc:ID", invoice.payment_account)
@@ -118,11 +141,11 @@ def render_ubl(invoice, lines, totals):
     ]:
         element(monetary, f"cbc:{name}", f"{amount:.2f}", currencyID=invoice.currency)
     for line in lines:
-        node = element(root, "cac:InvoiceLine")
+        node = element(root, "cac:CreditNoteLine" if credit else "cac:InvoiceLine")
         element(node, "cbc:ID", line.position)
         element(
             node,
-            "cbc:InvoicedQuantity",
+            "cbc:CreditedQuantity" if credit else "cbc:InvoicedQuantity",
             f"{line.quantity:.3f}",
             unitCode=line.unit_code,
         )

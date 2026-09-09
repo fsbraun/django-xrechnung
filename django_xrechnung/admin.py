@@ -1,13 +1,30 @@
+from django import forms
 from django.contrib import admin, messages
-from django.core.exceptions import ValidationError
-from django.urls import reverse
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.shortcuts import get_object_or_404, redirect
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
+from django.utils import timezone
 from django.utils.html import format_html
 
 from .defaults import get_seller_defaults
 from .models import XRechnungInvoice, XRechnungLineItem
 from .pdf import PDFUnavailable
-from .services import finalize_invoice
+from .services import create_adjustment, finalize_invoice
 from .validation import ValidatorUnavailable
+
+
+class AdjustmentForm(forms.Form):
+    invoice_type = forms.ChoiceField(
+        choices=[("381", "Credit note"), ("384", "Corrected invoice")]
+    )
+    invoice_number = forms.CharField(max_length=100)
+    invoice_date = forms.DateField(
+        initial=timezone.localdate, widget=forms.DateInput(attrs={"type": "date"})
+    )
+    adjustment_reason = forms.CharField(
+        max_length=500, widget=forms.Textarea(attrs={"rows": 3})
+    )
 
 
 def editable(invoice):
@@ -44,13 +61,14 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
     list_display = [
         "invoice_number",
         "invoice_date",
+        "invoice_type",
         "supplier_name",
         "buyer_name",
         "total_amount",
         "currency",
         "status",
     ]
-    list_filter = ["status", "invoice_date", "currency"]
+    list_filter = ["status", "invoice_type", "invoice_date", "currency"]
     search_fields = ["invoice_number", "supplier_name", "buyer_name", "buyer_reference"]
     readonly_fields = [
         "net_amount",
@@ -73,6 +91,8 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                     "invoice_date",
                     "service_date",
                     "invoice_type",
+                    "preceding_invoice",
+                    "adjustment_reason",
                     "buyer_reference",
                     "status",
                     "downloads",
@@ -142,7 +162,93 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         ),
     )
     inlines = [XRechnungLineItemInline]
-    actions = ["finalize_selected"]
+    actions = ["finalize_selected", "adjust_selected"]
+
+    def get_urls(self):
+        return [
+            path(
+                "<int:object_id>/adjust/",
+                self.admin_site.admin_view(self.adjust_view),
+                name="django_xrechnung_xrechnunginvoice_adjust",
+            )
+        ] + super().get_urls()
+
+    def can_create_adjustment(self, request):
+        return request.user.has_perms(
+            [
+                "django_xrechnung.view_xrechnunginvoice",
+                "django_xrechnung.add_xrechnunginvoice",
+                "django_xrechnung.change_xrechnunginvoice",
+                "django_xrechnung.add_xrechnunglineitem",
+                "django_xrechnung.change_xrechnunglineitem",
+            ]
+        )
+
+    def adjust_view(self, request, object_id):
+        if not self.can_create_adjustment(request):
+            raise PermissionDenied
+        source = get_object_or_404(
+            self.get_queryset(request),
+            pk=object_id,
+            status="finalized",
+            invoice_type__in=["380", "384"],
+        )
+        form = AdjustmentForm(request.POST if request.method == "POST" else None)
+        if request.method == "POST" and form.is_valid():
+            try:
+                draft = create_adjustment(source, **form.cleaned_data)
+            except ValidationError as exc:
+                # Includes duplicate numbers; no partially copied draft is retained.
+                form.add_error(None, "; ".join(exc.messages))
+            else:
+                self.message_user(
+                    request,
+                    "Draft created. Review lines and payment details before finalizing.",
+                    messages.SUCCESS,
+                )
+                return redirect(
+                    "admin:django_xrechnung_xrechnunginvoice_change", draft.pk
+                )
+        return TemplateResponse(
+            request,
+            "django_xrechnung/admin_adjustment.html",
+            {
+                **self.admin_site.each_context(request),
+                "title": "Create credit note or corrected invoice",
+                "opts": self.model._meta,
+                "source": source,
+                "form": form,
+            },
+        )
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "preceding_invoice":
+            kwargs["queryset"] = XRechnungInvoice.objects.visible_to(
+                request.user
+            ).filter(status="finalized", invoice_type__in=["380", "384"])
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    @admin.action(
+        description="Create credit note or corrected invoice", permissions=["add"]
+    )
+    def adjust_selected(self, request, queryset):
+        if not self.can_create_adjustment(request):
+            raise PermissionDenied
+        selected = list(queryset.visible_to(request.user)[:2])
+        if (
+            len(selected) != 1
+            or selected[0].status != "finalized"
+            or selected[0].is_credit_note
+        ):
+            self.message_user(
+                request,
+                "Select one finalized invoice or corrected invoice.",
+                messages.ERROR,
+            )
+            return
+        return redirect(
+            "admin:django_xrechnung_xrechnunginvoice_adjust", selected[0].pk
+        )
 
     def get_changeform_initial_data(self, request):
         # Django uses this only for the initial add form, not bound POSTs or edits.
@@ -182,6 +288,8 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
     def get_actions(self, request):
         actions = super().get_actions(request)
         actions.pop("delete_selected", None)
+        if not self.can_create_adjustment(request):
+            actions.pop("adjust_selected", None)
         if not request.user.has_perms(
             [
                 "django_xrechnung.change_xrechnunginvoice",
@@ -198,11 +306,20 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         detail = reverse("django_xrechnung:invoice_detail", args=[obj.pk])
         if editable(obj):
             return format_html('<a href="{}">Review and finalize invoice</a>', detail)
-        return format_html(
+        links = format_html(
             '<a href="{}">Download XML</a> · <a href="{}">Download PDF</a>',
             reverse("django_xrechnung:api_invoice_xml", args=[obj.pk]),
             reverse("django_xrechnung:api_invoice_pdf", args=[obj.pk]),
         )
+        if not obj.is_credit_note:
+            return format_html(
+                '{} · <a href="{}">Create credit note or corrected invoice</a>',
+                links,
+                reverse(
+                    "admin:django_xrechnung_xrechnunginvoice_adjust", args=[obj.pk]
+                ),
+            )
+        return links
 
     @admin.action(
         description="Validate and finalize selected invoices", permissions=["change"]

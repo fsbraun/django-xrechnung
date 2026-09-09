@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Invoice {{ invoice.invoice_number }} - XRechnung</title>
+    <title>{{ invoice.get_invoice_type_display }} {{ invoice.invoice_number }} - XRechnung</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 20px; }
         .invoice-header { border-bottom: 2px solid #007bff; padding-bottom: 20px; margin-bottom: 20px; }
@@ -29,7 +29,7 @@
     </div>
 
     <div class="invoice-header">
-        <h1 class="invoice-title">Invoice {{ invoice.invoice_number }}</h1>
+        <h1 class="invoice-title">{{ invoice.get_invoice_type_display }} {{ invoice.invoice_number }}</h1>
         <div class="invoice-dates">
             <strong>Invoice Date:</strong> {{ invoice.invoice_date }}
             {% if invoice.due_date %}
@@ -38,6 +38,11 @@
         </div>
     </div>
 
+    {% if invoice.preceding_invoice_id %}
+    <p><strong>Preceding invoice:</strong> {{ invoice.preceding_invoice.invoice_number }} ({{ invoice.preceding_invoice.invoice_date }})</p>
+    <p><strong>Reason:</strong> {{ invoice.adjustment_reason }}</p>
+    {% endif %}
+    {% if invoice.is_credit_note %}<p>This document credits the buyer. Amounts are positive credit amounts.</p>{% endif %}
     <p><strong>Status:</strong> {{ invoice.get_status_display }}</p>
     {% if errors %}
     <div role="alert" class="invoice-section">

@@ -196,6 +196,62 @@ def create_invoice(**values):
     return XRechnungInvoice.objects.create(**(get_seller_defaults() | values))
 
 
+def create_adjustment(
+    source, *, invoice_number, invoice_date, invoice_type, adjustment_reason
+):
+    """Copy a persisted finalized invoice into a new credit/correction draft.
+
+    Trusted Python API: callers enforce access and creation permissions. Amounts
+    remain positive. Credit drafts require explicit refund payment instructions.
+    """
+    from .models import XRechnungInvoice, XRechnungLineItem
+
+    using = source._state.db or router.db_for_write(XRechnungInvoice, instance=source)
+    with transaction.atomic(using=using):
+        source = XRechnungInvoice.objects.using(using).filter(pk=source.pk).first()
+        if (
+            source is None
+            or source.status != "finalized"
+            or source.invoice_type not in {"380", "384"}
+        ):
+            raise ValidationError(
+                "Only finalized invoices can be credited or corrected."
+            )
+        if invoice_type not in {"381", "384"}:
+            raise ValidationError(
+                "Choose credit note (381) or corrected invoice (384)."
+            )
+        # Copy only editable business fields; never artifacts or calculated totals.
+        values = {
+            field.attname: getattr(source, field.attname)
+            for field in source._meta.concrete_fields
+            if field.editable and not field.primary_key
+        }
+        values.update(
+            invoice_number=invoice_number,
+            invoice_date=invoice_date,
+            invoice_type=invoice_type,
+            preceding_invoice_id=source.pk,
+            adjustment_reason=adjustment_reason,
+            due_date=None,
+        )
+        if invoice_type == "381":
+            values.update(payment_account="", payment_account_name="", payment_terms="")
+        draft = XRechnungInvoice(**values)
+        draft._state.db = using
+        draft.full_clean()
+        draft.save(using=using)
+        for line in source.line_items.using(using).order_by("position"):
+            values = {
+                field.attname: getattr(line, field.attname)
+                for field in line._meta.concrete_fields
+                if field.editable and not field.primary_key and field.name != "invoice"
+            }
+            XRechnungLineItem.objects.using(using).create(invoice=draft, **values)
+        draft.refresh_from_db()
+        return draft
+
+
 def finalize_invoice(invoice):
     """Validate and store XML/PDF atomically. Repeated calls return the same artifacts.
 
