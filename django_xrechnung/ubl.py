@@ -2,6 +2,8 @@
 
 from lxml import etree
 
+from .vat import exemption_details
+
 CUSTOMIZATION_ID = (
     "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
 )
@@ -64,10 +66,16 @@ def party(root, invoice, prefix, role):
         element(contact, "cbc:ElectronicMail", value("contact_email"))
 
 
-def tax_category(parent, name, category, rate):
+def tax_category(parent, name, category, rate, reasons=None):
     node = element(parent, name)
     element(node, "cbc:ID", category)
     element(node, "cbc:Percent", f"{rate:.2f}")
+    for key, tag in [
+        ("exemption_reason_code", "TaxExemptionReasonCode"),
+        ("exemption_reason", "TaxExemptionReason"),
+    ]:
+        if reasons and reasons.get(key):
+            element(node, f"cbc:{tag}", reasons[key])
     element(element(node, "cac:TaxScheme"), "cbc:ID", "VAT")
 
 
@@ -131,7 +139,13 @@ def render_ubl(invoice, lines, totals):
             subtotal, "cbc:TaxableAmount", f"{taxable:.2f}", currencyID=invoice.currency
         )
         element(subtotal, "cbc:TaxAmount", f"{amount:.2f}", currencyID=invoice.currency)
-        tax_category(subtotal, "cac:TaxCategory", category, rate)
+        tax_category(
+            subtotal,
+            "cac:TaxCategory",
+            category,
+            rate,
+            exemption_details(invoice, category),
+        )
     monetary = element(root, "cac:LegalMonetaryTotal")
     for name, amount in [
         ("LineExtensionAmount", totals.net),

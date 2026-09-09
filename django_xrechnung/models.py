@@ -82,6 +82,13 @@ class XRechnungInvoice(models.Model):
         help_text=_("Finalized invoice being credited or corrected"),
     )
     adjustment_reason = models.CharField(max_length=500, blank=True)
+    tax_exemption_reason = models.CharField(
+        max_length=500,
+        blank=True,
+        help_text=_(
+            "Reason/legal basis for all VAT-exempt (E) lines; required at finalization."
+        ),
+    )
     buyer_reference = models.CharField(
         max_length=100,
         blank=True,
@@ -313,7 +320,14 @@ class XRechnungLineItem(models.Model):
         max_digits=12, decimal_places=2, default=0, editable=False
     )
     tax_category = models.CharField(
-        max_length=2, default="S", choices=[("S", "Standard rated")]
+        max_length=2,
+        default="S",
+        choices=[
+            ("S", "Standard rated"),
+            ("E", "Exempt from VAT"),
+            ("AE", "Reverse charge"),
+        ],
+        help_text=_("Use rate 0 for E and AE; standard-rated lines use 7 or 19."),
     )
     tax_rate = models.DecimalField(
         max_digits=5,

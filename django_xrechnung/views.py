@@ -16,6 +16,7 @@ from .models import XRechnungInvoice
 from .pdf import PDFUnavailable
 from .services import calculate_totals, finalize_invoice
 from .validation import ValidatorUnavailable
+from .vat import exemption_details
 
 VIEW_PERMISSION = "django_xrechnung.view_xrechnunginvoice"
 FINALIZE_PERMISSIONS = (
@@ -90,6 +91,11 @@ def detail_context(invoice, user, errors=None):
         "invoice": invoice,
         "line_items": lines,
         "vat_breakdown": calculate_totals(lines).breakdown,
+        "tax_notes": [
+            exemption_details(invoice, category)
+            for category in sorted({line.tax_category for line in lines})
+            if category in {"E", "AE"}
+        ],
         "can_finalize": user.has_perms(FINALIZE_PERMISSIONS),
         "errors": errors,
     }
@@ -163,6 +169,7 @@ class XRechnungInvoiceApiView:
                         "rate": str(rate),
                         "taxable_amount": str(taxable),
                         "tax_amount": str(tax),
+                        **exemption_details(invoice, category),
                     }
                     for category, rate, taxable, tax in calculate_totals(
                         lines

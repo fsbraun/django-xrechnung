@@ -11,8 +11,8 @@ XML, PDF, and the validation report are stored together when finalization succee
 
 - **Invoices, credit notes, and corrections:** generate XRechnung 3.0.2 documents
   in UBL 2.1, including credit notes and corrected invoices linked to their originals.
-- **Mixed VAT:** calculate German 7% and 19% VAT on the same invoice, with separate
-  tax breakdowns and consistent decimal rounding.
+- **Flexible VAT:** combine German 7% and 19% VAT, exempt lines, and reverse charge
+  with separate tax breakdowns, exemption reasons, and consistent decimal rounding.
 - **Printable PDFs:** produce German invoice layouts with customizable templates,
   wrapping descriptions, repeated table headers, and page numbers.
 - **Less repeated data entry:** reuse seller, contact, and payment defaults for
@@ -32,11 +32,11 @@ including credit notes and corrections. Automated tests exercise real KoSIT
 acceptance and rejection, PDF output, permissions, calculations, migrations, and
 installation from a built wheel.
 
-The current scope covers German sellers and buyers, EUR, 7% and 19% VAT, email
+The current scope covers German sellers and buyers, EUR, standard VAT, exemptions and reverse charge, email
 electronic addresses, and SEPA transfers to German IBANs. See the
 [supported invoice scenarios](docs/reference/supported-invoices.rst) for exact limits.
 
-VAT exemptions, reverse charge, discounts, charges, attachments, and transmission
+Discounts, charges, attachments, additional countries, and transmission
 integrations are not yet supported. Settlement tracking and cumulative credit
 limits remain outside the app. PDFs are separate printable documents; PDF/A and
 ZUGFeRD/Factur-X output are not supported.
@@ -63,6 +63,7 @@ reference, and explanation:
 - [Configure seller defaults](docs/how-to/seller-defaults.rst),
   [manage permissions](docs/how-to/permissions.rst), and
   [customize PDFs](docs/how-to/customize-pdf.rst).
+- [Use VAT exemptions and reverse charge](docs/how-to/vat-categories.rst).
 - [Create credit notes and corrected invoices](docs/how-to/adjustments.rst).
 - Look up [configuration](docs/reference/configuration.rst),
   [Python services](docs/reference/python-api.rst), and

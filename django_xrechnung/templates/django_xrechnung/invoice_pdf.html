@@ -73,7 +73,7 @@
             <tr>
                 <td>{{ line.position }}</td><td>{{ line.description }}</td>
                 <td class="numeric">{{ line.quantity }}<br>{{ line.unit_code }}</td>
-                <td class="numeric">{{ line.unit_price }}</td><td class="numeric">{{ line.tax_rate }}%</td>
+                <td class="numeric">{{ line.unit_price }}</td><td class="numeric">{% if line.tax_category != "S" %}{{ line.tax_label }}<br>{% endif %}{{ line.tax_rate }}%</td>
                 <td class="numeric">{{ line.net }}</td>
             </tr>
             {% endfor %}
@@ -83,7 +83,8 @@
         <colgroup><col style="width: 72%"><col style="width: 28%"></colgroup>
         <tr><td>Nettobetrag</td><td class="numeric">{{ net }} EUR</td></tr>
         {% for tax in taxes %}
-        <tr><td>Umsatzsteuer {{ tax.rate }}% auf {{ tax.taxable }} EUR</td><td class="numeric">{{ tax.amount }} EUR</td></tr>
+        <tr><td>{{ tax.label }} {{ tax.rate }}% auf {{ tax.taxable }} EUR</td><td class="numeric">{{ tax.amount }} EUR</td></tr>
+        {% if tax.exemption_reason %}<tr><td colspan="2">{{ tax.exemption_reason }}</td></tr>{% endif %}
         {% endfor %}
         <tr class="payable"><td>{% if invoice.is_credit_note %}Gutschriftbetrag{% else %}Zahlbetrag{% endif %}</td><td class="numeric">{{ payable }} EUR</td></tr>
     </table>

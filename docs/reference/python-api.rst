@@ -65,6 +65,8 @@ Invoice model
   (``draft`` or ``finalized``), ``created_at``, ``updated_at``, ``finalized_at``.
 * Adjustment fields: nullable protected ``preceding_invoice`` (self foreign key,
   reverse relation ``adjustments``) and ``adjustment_reason`` (500 characters).
+* VAT exemption: ``tax_exemption_reason`` (500 characters), required when E lines
+  are present, and empty otherwise at finalization.
 * Calculated fields: ``net_amount``, ``tax_amount``, ``total_amount``.
 * Stored artifacts: ``xml_content`` (text), ``pdf_content`` (binary),
   ``validation_report`` (text), and ``validator_version``.
@@ -79,7 +81,7 @@ Line model
 ``django_xrechnung.models.XRechnungLineItem`` has an ``invoice`` foreign key
 (reverse relation ``line_items``), unique per-invoice positive ``position``,
 ``description`` (500 characters), ``quantity`` (three decimals), ``unit_code``,
-``unit_price`` (six decimals), ``tax_category``, ``tax_rate`` (two decimals), and
+``unit_price`` (six decimals), ``tax_category`` (S, E, AE), ``tax_rate`` (two decimals), and
 calculated ``line_total`` (two decimals).
 
 Saving or deleting a line updates parent totals. Call ``invoice.refresh_from_db()``

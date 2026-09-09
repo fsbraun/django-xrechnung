@@ -57,7 +57,7 @@ urlpatterns = [path("xrechnung/", include("django_xrechnung.urls"))]
 assert Path(django_xrechnung.__file__).is_relative_to(Path(sys.prefix))
 call_command("migrate", verbosity=0)
 assert MigrationRecorder.Migration.objects.filter(
-    app="django_xrechnung", name="0003_xrechnunginvoice_adjustment_reason_and_more"
+    app="django_xrechnung", name="0004_xrechnunginvoice_tax_exemption_reason_and_more"
 ).exists()
 user = get_user_model().objects.create_superuser(
     "smoke", "smoke@example.org", "test-password"
@@ -89,9 +89,17 @@ XRechnungLineItem.objects.create(
 XRechnungLineItem.objects.create(
     invoice=invoice, position=2, description="Ware", unit_price=50, tax_rate=7
 )
+for position, category in [(3, "E"), (4, "AE")]:
+    XRechnungLineItem.objects.create(
+        invoice=invoice, position=position, description=f"{category} Leistung",
+        unit_price=100, tax_category=category, tax_rate=0,
+    )
+invoice.tax_exemption_reason = "Steuerfreie Leistung: Befreiungsgrund im Test"
+invoice.buyer_vat_id = "DE987654321"
+invoice.save()
 invoice = finalize_invoice(invoice)
 assert invoice.supplier_name == "Test GmbH"
-assert str(invoice.total_amount) == "172.50"
+assert str(invoice.total_amount) == "372.50"
 client = Client()
 client.force_login(user)
 assert client.get(f"/xrechnung/invoice/{invoice.pk}/").status_code == 200
@@ -116,7 +124,7 @@ for kind in ("381", "384"):
     draft.save()
     finished = finalize_invoice(draft)
     assert finished.preceding_invoice == invoice
-    assert str(finished.total_amount) == "172.50"
+    assert str(finished.total_amount) == "372.50"
     assert (
         client.get(f"/xrechnung/api/invoices/{finished.pk}/xml/").content
         == finished.xml_content.encode()
@@ -125,5 +133,5 @@ for kind in ("381", "384"):
         finished.pdf_content
     )
 print(
-    "Installed wheel: migrations, defaults, mixed VAT, credits, corrections, KoSIT, XML/PDF downloads passed."
+    "Installed wheel: migrations, defaults, mixed VAT, exemptions, reverse charge, credits, corrections, KoSIT, XML/PDF downloads passed."
 )

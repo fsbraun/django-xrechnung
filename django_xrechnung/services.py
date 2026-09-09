@@ -148,17 +148,35 @@ def validate_invoice(invoice, lines):
         errors["payment_account"] = "Enter a valid German IBAN without spaces."
     if not lines:
         errors["line_items"] = "At least one invoice line is required."
+    categories = {line.tax_category for line in lines}
+    if "E" in categories:
+        if not invoice.tax_exemption_reason.strip():
+            errors["tax_exemption_reason"] = (
+                "Supply a reason for VAT exemption (BR-E-10)."
+            )
+    elif invoice.tax_exemption_reason.strip():
+        errors["tax_exemption_reason"] = (
+            "Remove the exemption reason when there are no exempt (E) lines."
+        )
+    if "AE" in categories and not invoice.buyer_vat_id.strip():
+        errors["buyer_vat_id"] = (
+            "A buyer VAT ID is required for reverse charge (BR-AE-02)."
+        )
     for line in lines:
         try:
             line.full_clean()
         except ValidationError as exc:
             errors[f"line_{line.position}"] = exc.messages
-        if line.tax_category != "S" or line.tax_rate not in {
+        if line.tax_category == "S" and line.tax_rate not in {
             Decimal("7"),
             Decimal("19"),
         }:
             errors[f"line_{line.position}_tax"] = (
                 "Only standard-rated German VAT at 7% or 19% is supported."
+            )
+        elif line.tax_category in {"E", "AE"} and line.tax_rate != Decimal("0"):
+            errors[f"line_{line.position}_tax"] = (
+                "Exempt and reverse-charge lines must have a zero VAT rate."
             )
         if not line.description.strip():
             errors[f"line_{line.position}_description"] = (

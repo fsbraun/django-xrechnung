@@ -14,7 +14,7 @@ XRechnung standard.
    * - Parties / currency
      - German seller and buyer (DE); EUR
    * - VAT
-     - Category S, 7% and 19%, including both on one invoice
+     - S at 7% and 19%; E (exempt) and AE (reverse charge) at 0%; mixed categories supported
    * - Quantities / prices
      - Positive quantities (minimum 0.001), nonnegative unit prices
    * - Payable amount
@@ -39,7 +39,10 @@ accepts a particular reference, payment instruction, or VAT treatment.
 Credit notes and corrected invoices reference an existing finalized invoice; see
 :doc:`../how-to/adjustments`. Credit amounts remain positive.
 
-Exemptions, reverse charge, discounts, charges,
+Exempt lines require a reason; reverse-charge lines require the buyer VAT ID.
+See :doc:`../how-to/vat-categories` for the category rules.
+
+Zero-rated (Z), outside-scope (O), exports, intra-community supplies, discounts, charges,
 attachments, other countries, and transmission integrations are not supported.
 The PDF is printable, with no PDF/A or embedded-XML hybrid conformance claim.
 

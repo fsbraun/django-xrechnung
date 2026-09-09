@@ -96,7 +96,7 @@
                     <td>{{ item.description }}</td>
                     <td>{{ item.quantity }} {{ item.unit_code }}</td>
                     <td>{{ item.unit_price }} {{ invoice.currency }}</td>
-                    <td>{{ item.tax_rate }}%</td>
+                    <td>{% if item.tax_category != "S" %}{{ item.get_tax_category_display }} · {% endif %}{{ item.tax_rate }}%</td>
                     <td>{{ item.line_total }} {{ invoice.currency }}</td>
                 </tr>
                 {% endfor %}
@@ -110,8 +110,9 @@
         <div class="total-section">
             <p><strong>Net Amount:</strong> {{ invoice.net_amount }} {{ invoice.currency }}</p>
             {% for category, rate, taxable, tax in vat_breakdown %}
-            <p>VAT {{ rate }}% on {{ taxable }} {{ invoice.currency }}: {{ tax }} {{ invoice.currency }}</p>
+            <p>{% if category == "E" %}Exempt from VAT{% elif category == "AE" %}Reverse charge{% else %}VAT{% endif %} {{ rate }}% on {{ taxable }} {{ invoice.currency }}: {{ tax }} {{ invoice.currency }}</p>
             {% endfor %}
+            {% for note in tax_notes %}<p>{{ note.exemption_reason }}</p>{% endfor %}
             <p><strong>Tax Amount:</strong> {{ invoice.tax_amount }} {{ invoice.currency }}</p>
             <hr>
             <p style="font-size: 1.2em;"><strong>Total Amount:</strong> {{ invoice.total_amount }} {{ invoice.currency }}</p>

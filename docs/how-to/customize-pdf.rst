@@ -15,9 +15,11 @@ The template receives:
 
 * ``invoice``: the invoice model instance.
 * ``lines``: dictionaries with ``position``, ``description``, ``quantity``,
-  ``unit_code``, ``unit_price``, ``tax_rate``, and ``net``.
+  ``unit_code``, ``unit_price``, ``tax_rate``, ``tax_category``, ``tax_label``, and ``net``.
 * ``net`` and ``payable``: amounts formatted with two decimal places.
-* ``taxes``: dictionaries with formatted ``rate``, ``taxable``, and ``amount``.
+* ``taxes``: dictionaries with ``category``, German ``label``, formatted ``rate``,
+  ``taxable``, and ``amount``. E and AE groups also have ``exemption_reason``;
+  AE adds ``exemption_reason_code``. Render these reasons in your template.
 
 Line quantities have three decimal places; unit prices retain up to six. VAT
 rates and line net amounts have two. Check long descriptions, multiple pages,

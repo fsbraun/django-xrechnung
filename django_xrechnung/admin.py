@@ -147,6 +147,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                 )
             },
         ),
+        ("VAT exemption", {"fields": ("tax_exemption_reason",)}),
         ("Calculated totals", {"fields": ("net_amount", "tax_amount", "total_amount")}),
         (
             "Metadata",
@@ -357,6 +358,7 @@ class XRechnungLineItemAdmin(admin.ModelAdmin):
         "quantity",
         "unit_price",
         "line_total",
+        "tax_category",
         "tax_rate",
     ]
     readonly_fields = ["line_total"]

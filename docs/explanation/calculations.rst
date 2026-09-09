@@ -34,3 +34,9 @@ Totals are derived data. Saving or deleting lines recalculates them, and
 finalization checks that stored totals reconcile. Python integrations should pass
 ``Decimal`` values rather than binary floating-point amounts, avoid manually
 setting totals, and reload invoice instances after changing their lines.
+
+Exempt (E) and reverse-charge (AE) lines use zero rates and are grouped separately
+from one another and from standard-rated (S) lines. They contribute net amounts
+but no seller-charged VAT. All E lines form one breakdown with the invoice's
+exemption reason; AE has its own reverse-charge notice. Changing the category
+never automatically changes the stored rate: set both explicitly before finalizing.

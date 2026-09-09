@@ -2,6 +2,8 @@
 
 from django.template.loader import render_to_string
 
+from .vat import PDF_LABELS, exemption_details
+
 
 class PDFUnavailable(Exception):
     """WeasyPrint or its native rendering dependencies are unavailable."""
@@ -30,6 +32,8 @@ def render_pdf(invoice, lines, totals):
                 "unit_code": line.unit_code,
                 "unit_price": f"{line.unit_price:.6f}".rstrip("0").rstrip("."),
                 "tax_rate": f"{line.tax_rate:.2f}",
+                "tax_category": line.tax_category,
+                "tax_label": PDF_LABELS.get(line.tax_category, line.tax_category),
                 "net": f"{line.line_total:.2f}",
             }
         )
@@ -42,11 +46,14 @@ def render_pdf(invoice, lines, totals):
             "payable": f"{totals.payable:.2f}",
             "taxes": [
                 {
+                    "category": category,
+                    "label": PDF_LABELS.get(category, category),
+                    **exemption_details(invoice, category),
                     "rate": f"{rate:.2f}",
                     "taxable": f"{taxable:.2f}",
                     "amount": f"{tax:.2f}",
                 }
-                for _, rate, taxable, tax in totals.breakdown
+                for category, rate, taxable, tax in totals.breakdown
             ],
         },
     )

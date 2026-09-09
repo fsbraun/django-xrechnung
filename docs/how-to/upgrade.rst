@@ -24,3 +24,7 @@ Migration ``0003`` adds credit-note and corrected-invoice types, a nullable
 preceding-invoice reference, and an adjustment reason. Run migrations before
 using the adjustment workflow. Existing document types, artifacts, and statuses
 are unchanged.
+
+Migration ``0004`` adds ``tax_exemption_reason`` and E/AE line categories. Existing
+lines remain standard-rated and existing finalized documents stay unchanged.
+Apply the migration before using exemptions and reverse charge.
