@@ -14,8 +14,5 @@ extensions = []
 root_doc = "index"
 exclude_patterns = ["_build"]
 nitpicky = True
-html_theme = "alabaster"
+html_theme = "furo"
 html_title = f"{project} {release}"
-html_theme_options = {
-    "description": "Validated XRechnung XML and WeasyPrint PDF invoices for Django"
-}
