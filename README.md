@@ -5,12 +5,14 @@ Invoices are entered as drafts in Django admin. Finalization calculates and chec
 consistency, validates UBL XML with the official local KoSIT validator, and stores
 XML, PDF, and the validation report together. Downloads return the stored documents.
 
-## Supported first release
+## Supported invoices
 
 - XRechnung 3.0.2, UBL 2.1, invoice type 380.
 - German sellers and buyers, EUR, positive quantities, non-negative unit prices,
   and a positive payable amount.
-- One standard-rated VAT rate per invoice: 19% or 7% (category S).
+- Standard-rated VAT at 19% and 7% (category S), including both rates on one invoice.
+  Each rate has its own taxable amount and VAT total in XML, PDF, and the review page.
+- Reusable seller and payment defaults for new invoices.
 - Electronic addresses expressed as email addresses (scheme EM).
 - SEPA credit transfer (code 58) to a German IBAN.
 - Units C62 (unit), HUR (hour), DAY (day), and KGM (kilogram).
@@ -22,7 +24,7 @@ XML, PDF, and the validation report together. Downloads return the stored docume
   headers, and page numbers. This is a separate PDF document, not PDF/A or a
   ZUGFeRD/Factur-X hybrid with embedded XML.
 
-Mixed VAT rates, exemptions, reverse charge, credit notes, corrections, discounts,
+Exemptions, reverse charge, credit notes, corrections, discounts,
 charges, attachments, and transmission integrations are subsequent scope. Unsupported
 codes and scenarios are rejected on finalization. The recipient supplies the actual
 buyer reference and electronic address; a reference is not inferred from the buyer name.
@@ -94,13 +96,72 @@ runtime. Old options such as `XML_VALIDATION`, `CURRENCY`, and `DEFAULT_TAX_RATE
 are rejected: validation is mandatory, and supported invoice values live on the
 models.
 
+## Reusable seller defaults
+
+Configure the values shared by new invoices under `SELLER_DEFAULTS` in your existing
+`DJANGO_XRECHNUNG` dictionary. Example values are fictional:
+
+```python
+DJANGO_XRECHNUNG["SELLER_DEFAULTS"] = {
+    "supplier_name": "Müller & Söhne GmbH",
+    "supplier_vat_id": "DE123456789",
+    "supplier_street": "Musterstraße 1",
+    "supplier_postcode": "10115",
+    "supplier_city": "Berlin",
+    "supplier_contact_name": "Erika Müller",
+    "supplier_contact_phone": "+49 30 1234567",
+    "supplier_contact_email": "rechnung@example.org",
+    "supplier_endpoint": "rechnung@example.org",
+    "payment_account": "DE89370400440532013000",
+    "payment_account_name": "Müller & Söhne GmbH",
+    "payment_terms": "Zahlbar innerhalb von 30 Tagen.",
+}
+```
+
+The equivalent TOML table is `[tool.django-xrechnung.SELLER_DEFAULTS]`. A Django
+`SELLER_DEFAULTS` setting replaces that entire TOML table; the two dictionaries
+are not merged field by field. All values must be strings. Supported keys are the
+invoice's `supplier_*` fields plus `payment_account`, `payment_account_name`,
+`payment_means_code`, and `payment_terms`. Unknown keys and invalid field values
+raise a configuration error. Invoice-specific details such as buyer, owner, dates,
+number, status, and totals cannot be supplied here. Full business validation still
+runs on finalization.
+
+These defaults apply across this Django deployment. The admin's new invoice form
+pre-fills them for review; you can edit or clear individual values. Saving a form
+never restores a cleared default. Existing drafts and finalized invoices keep their
+own values when configuration changes. There is no link that updates old invoices.
+
+For Python integrations, use `create_invoice()` to copy defaults into a new draft:
+
+```python
+from datetime import date
+from django_xrechnung.services import create_invoice
+
+invoice = create_invoice(
+    owner=user,
+    invoice_number="INV-2026-002",
+    invoice_date=date(2026, 9, 9),
+    service_date=date(2026, 9, 9),
+    buyer_name="Beispielverwaltung",
+    # Add the remaining buyer/reference fields as in the complete example below.
+    supplier_contact_name="Another contact",  # Explicit values override defaults.
+    payment_terms="",  # An explicit blank remains blank; supply a due date instead.
+    due_date=date(2026, 10, 9),
+)
+```
+
+Direct `XRechnungInvoice.objects.create()` continues to use only the supplied values
+and ordinary model defaults. Use it when you want to bypass configured seller values.
+
 ## Admin workflow and permissions
 
 1. Grant staff users the standard view/add/change/delete permissions for invoices
    and line items as appropriate, plus `finalize_xrechnunginvoice` when authorized
    to issue invoices.
-2. Create an invoice in admin, fill its party/reference/payment details, and add
-   lines inline. Totals are calculated automatically when lines are saved or deleted.
+2. Create an invoice in admin, review the seller defaults, fill its buyer/reference/
+   payment details, and add lines inline. Select 7% or 19% VAT for each line. Totals
+   are calculated automatically when lines are saved or deleted.
 3. Follow **Review and finalize invoice**, then submit **Validate and finalize**.
    The admin list also offers **Validate and finalize selected invoices**.
 4. Download XML and PDF from the detail page or admin. Missing fields and failed
@@ -197,6 +258,8 @@ private Django managers, and database administrator writes are outside this API.
 | GET | `api/invoices/{id}/xml/` | Finalized XML |
 | GET | `api/invoices/{id}/pdf/` | Finalized PDF |
 
+JSON detail includes `vat_breakdown`, with `category`, `rate`, `taxable_amount`,
+and `tax_amount` for each group. Decimal values are serialized as strings.
 There is no JSON creation/editing API in this milestone.
 
 ## Upgrading existing data
@@ -230,7 +293,8 @@ ruff check django_xrechnung tests
 python -m build
 ```
 
-Tests cover rounding, edits/deletions, unsupported fields, ownership and CSRF,
+Tests cover mixed-rate rounding and tax breakdowns, seller default copying and
+overrides, edits/deletions, unsupported fields, ownership and CSRF,
 immutable artifacts, failure rollback, XML escaping, German PDF text, multiple
 pages, migration from existing records, and real KoSIT acceptance/rejection. The
 representative generated XML is in `tests/fixtures/valid_invoice.xml`.

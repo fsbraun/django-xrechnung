@@ -104,6 +104,9 @@
         <h3>Financial Summary</h3>
         <div class="total-section">
             <p><strong>Net Amount:</strong> {{ invoice.net_amount }} {{ invoice.currency }}</p>
+            {% for category, rate, taxable, tax in vat_breakdown %}
+            <p>VAT {{ rate }}% on {{ taxable }} {{ invoice.currency }}: {{ tax }} {{ invoice.currency }}</p>
+            {% endfor %}
             <p><strong>Tax Amount:</strong> {{ invoice.tax_amount }} {{ invoice.currency }}</p>
             <hr>
             <p style="font-size: 1.2em;"><strong>Total Amount:</strong> {{ invoice.total_amount }} {{ invoice.currency }}</p>

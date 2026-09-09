@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils.html import format_html
 
+from .defaults import get_seller_defaults
 from .models import XRechnungInvoice, XRechnungLineItem
 from .pdf import PDFUnavailable
 from .services import finalize_invoice
@@ -142,6 +143,10 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
     )
     inlines = [XRechnungLineItemInline]
     actions = ["finalize_selected"]
+
+    def get_changeform_initial_data(self, request):
+        # Django uses this only for the initial add form, not bound POSTs or edits.
+        return get_seller_defaults() | super().get_changeform_initial_data(request)
 
     def get_queryset(self, request):
         return (

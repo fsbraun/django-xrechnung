@@ -168,8 +168,6 @@ def validate_invoice(invoice, lines):
             errors[f"line_{line.position}_total"] = (
                 "Stored line total is inconsistent; save the line again."
             )
-    if len({line.tax_rate for line in lines}) > 1:
-        errors["line_items"] = "Mixed VAT rates are not yet supported."
     totals = calculate_totals(lines)
     if (invoice.net_amount, invoice.tax_amount, invoice.total_amount) != (
         totals.net,
@@ -184,6 +182,18 @@ def validate_invoice(invoice, lines):
     if errors:
         raise ValidationError(errors)
     return totals
+
+
+def create_invoice(**values):
+    """Create a draft from seller defaults, with explicit values taking precedence.
+
+    Defaults are copied once; later configuration changes never alter the invoice.
+    Like direct model creation, this is a trusted Python API, without authorization.
+    """
+    from .defaults import get_seller_defaults
+    from .models import XRechnungInvoice
+
+    return XRechnungInvoice.objects.create(**(get_seller_defaults() | values))
 
 
 def finalize_invoice(invoice):

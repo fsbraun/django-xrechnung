@@ -17,6 +17,7 @@ class XRechnungConfig:
         "KOSIT_HOME": "",
         "JAVA_BIN": "java",
         "VALIDATOR_TIMEOUT": 60,
+        "SELLER_DEFAULTS": {},
     }
 
     def get(self, key, default=None):

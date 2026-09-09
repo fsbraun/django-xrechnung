@@ -140,13 +140,15 @@ def test_missing_or_unsupported_fields_rejected(invoice, field, value):
         validate_invoice(invoice, list(invoice.line_items.all()))
 
 
-def test_mixed_rates_rejected(invoice):
+def test_mixed_rates_supported(invoice):
     XRechnungLineItem.objects.create(
         invoice=invoice, position=2, description="Reduced", unit_price=1, tax_rate=7
     )
     invoice.refresh_from_db()
-    with pytest.raises(ValidationError, match="Mixed VAT"):
-        validate_invoice(invoice, list(invoice.line_items.all()))
+    totals = validate_invoice(invoice, list(invoice.line_items.all()))
+    assert totals.net == Decimal("101.00")
+    assert totals.tax == Decimal("19.07")
+    assert totals.payable == Decimal("120.07")
 
 
 def test_missing_lines_and_payment_deadline_rejected(invoice):

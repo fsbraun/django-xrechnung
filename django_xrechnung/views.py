@@ -14,7 +14,7 @@ from django.views.generic import DetailView, ListView
 from .config import config
 from .models import XRechnungInvoice
 from .pdf import PDFUnavailable
-from .services import finalize_invoice
+from .services import calculate_totals, finalize_invoice
 from .validation import ValidatorUnavailable
 
 VIEW_PERMISSION = "django_xrechnung.view_xrechnunginvoice"
@@ -85,9 +85,11 @@ class XRechnungInvoiceListView(InvoiceAccessMixin, ListView):
 
 
 def detail_context(invoice, user, errors=None):
+    lines = list(invoice.line_items.all())
     return {
         "invoice": invoice,
-        "line_items": invoice.line_items.all(),
+        "line_items": lines,
+        "vat_breakdown": calculate_totals(lines).breakdown,
         "can_finalize": user.has_perms(FINALIZE_PERMISSIONS),
         "errors": errors,
     }
@@ -138,6 +140,7 @@ class XRechnungInvoiceApiView:
     @api_permission
     def invoice_detail_api(request, pk):
         invoice = get_object_or_404(invoices_for(request.user), pk=pk)
+        lines = list(invoice.line_items.all())
         data = serialize_invoice(invoice)
         data.update(
             {
@@ -145,6 +148,17 @@ class XRechnungInvoiceApiView:
                 "supplier_tax_id": invoice.supplier_tax_id,
                 "buyer_tax_id": invoice.buyer_tax_id,
                 "buyer_reference": invoice.buyer_reference,
+                "vat_breakdown": [
+                    {
+                        "category": category,
+                        "rate": str(rate),
+                        "taxable_amount": str(taxable),
+                        "tax_amount": str(tax),
+                    }
+                    for category, rate, taxable, tax in calculate_totals(
+                        lines
+                    ).breakdown
+                ],
                 "line_items": [
                     {
                         "position": item.position,
@@ -156,7 +170,7 @@ class XRechnungInvoiceApiView:
                         "tax_rate": str(item.tax_rate),
                         "tax_category": item.tax_category,
                     }
-                    for item in invoice.line_items.all()
+                    for item in lines
                 ],
             }
         )

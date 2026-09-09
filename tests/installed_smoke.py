@@ -31,6 +31,10 @@ settings.configure(
     DJANGO_XRECHNUNG={
         "KOSIT_HOME": os.environ["KOSIT_HOME"],
         "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
+        "SELLER_DEFAULTS": {
+            "supplier_name": "Test GmbH",
+            "payment_account": "DE89370400440532013000",
+        },
     },
 )
 django.setup()
@@ -42,8 +46,8 @@ from django.test import Client  # noqa: E402
 from django.urls import include, path  # noqa: E402
 
 import django_xrechnung  # noqa: E402
-from django_xrechnung.models import XRechnungInvoice, XRechnungLineItem  # noqa: E402
-from django_xrechnung.services import finalize_invoice  # noqa: E402
+from django_xrechnung.models import XRechnungLineItem  # noqa: E402
+from django_xrechnung.services import create_invoice, finalize_invoice  # noqa: E402
 
 urlpatterns = [path("xrechnung/", include("django_xrechnung.urls"))]
 assert Path(django_xrechnung.__file__).is_relative_to(Path(sys.prefix))
@@ -54,13 +58,12 @@ assert MigrationRecorder.Migration.objects.filter(
 user = get_user_model().objects.create_superuser(
     "smoke", "smoke@example.org", "test-password"
 )
-invoice = XRechnungInvoice.objects.create(
+invoice = create_invoice(
     owner=user,
     invoice_number="INSTALLED-001",
     invoice_date=date(2026, 9, 9),
     service_date=date(2026, 9, 9),
     due_date=date(2026, 10, 9),
-    supplier_name="Test GmbH",
     supplier_vat_id="DE123456789",
     supplier_street="Teststraße 1",
     supplier_postcode="10115",
@@ -75,12 +78,16 @@ invoice = XRechnungInvoice.objects.create(
     buyer_city="Bremen",
     buyer_endpoint="buyer@example.org",
     buyer_reference="04011000-12345-03",
-    payment_account="DE89370400440532013000",
 )
 XRechnungLineItem.objects.create(
     invoice=invoice, position=1, description="Dienstleistung", unit_price=100
 )
+XRechnungLineItem.objects.create(
+    invoice=invoice, position=2, description="Ware", unit_price=50, tax_rate=7
+)
 invoice = finalize_invoice(invoice)
+assert invoice.supplier_name == "Test GmbH"
+assert str(invoice.total_amount) == "172.50"
 client = Client()
 client.force_login(user)
 assert client.get(f"/xrechnung/invoice/{invoice.pk}/").status_code == 200
@@ -92,5 +99,5 @@ assert client.get(f"/xrechnung/api/invoices/{invoice.pk}/pdf/").content == bytes
     invoice.pdf_content
 )
 print(
-    "Installed wheel: migrations, templates, KoSIT validation, XML and PDF downloads passed."
+    "Installed wheel: seller defaults, mixed VAT, migrations, templates, KoSIT validation, XML and PDF downloads passed."
 )

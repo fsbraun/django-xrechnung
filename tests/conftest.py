@@ -89,3 +89,18 @@ def pytest_collection_modifyitems(config, items):
                     reason="Set KOSIT_HOME and JAVA_BIN to run official validation"
                 )
             )
+
+
+@pytest.fixture
+def mixed_invoice(invoice):
+    for position in (2, 3):
+        XRechnungLineItem.objects.create(
+            invoice=invoice,
+            position=position,
+            description=f"Reduced rate item {position}",
+            quantity=Decimal("1"),
+            unit_price=Decimal("10.045"),
+            tax_rate=Decimal("7"),
+        )
+    invoice.refresh_from_db()
+    return invoice
