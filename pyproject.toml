@@ -46,7 +46,8 @@ dependencies = [
 dev = [
     "pytest>=7.0.0",
     "pytest-django>=4.5.0",
-    "pytest-cov>=4.0.0",
+    "pytest-cov>=7.0.0",
+    "coverage[toml]>=7.10.6",
     "pypdf>=5",
     "black>=22.0.0",
     "ruff>=0.1.0",
@@ -60,7 +61,8 @@ dev = [
 test = [
     "pytest>=7.0.0",
     "pytest-django>=4.5.0",
-    "pytest-cov>=4.0.0",
+    "pytest-cov>=7.0.0",
+    "coverage[toml]>=7.10.6",
     "pypdf>=5",
 ]
 postgres = [
@@ -95,6 +97,7 @@ addopts = [
 
 [tool.coverage.run]
 branch = true
+patch = ["subprocess", "execv"]
 source = ["django_xrechnung"]
 omit = [
     "*/migrations/*",

@@ -305,26 +305,34 @@ def test_validator_failures_bounded_and_retained(
     scripts = {
         "missing": "pass",
         "bad_report": "report.write_bytes(b'bad XML')",
-        "big_report": "report.write_bytes(b'x'*100000)",
+        "big_report": "report.write_bytes(b'x'*(2*1024*1024))",
         "noisy": "print('x'*100000)",
         "slow": "time.sleep(10)",
         "accepted_bad_exit": f"report.write_bytes({ACCEPTED!r}); sys.exit(1)",
     }
     executable.write_text(
         f'#!{sys.executable}\nimport sys,time\nfrom pathlib import Path\nreport=Path(sys.argv[-1]).with_name("invoice-report.xml")\n'
+        + f"Path({str(tmp_path / 'validator-started')!r}).touch()\n"
         + scripts[mode]
         + "\n"
     )
     executable.chmod(0o755)
     settings.DJANGO_XRECHNUNG = {
         "JAVA_BIN": str(executable),
-        "INBOUND_LIMITS": {"seconds": 2, "output_bytes": 1024, "report_bytes": 1024},
+        # Allow coverage to save its data before exec; the oversized report still
+        # exceeds the worker's real file-size limit.
+        "INBOUND_LIMITS": {
+            "seconds": 5,
+            "output_bytes": 1024,
+            "report_bytes": 1024 * 1024,
+        },
     }
     doc, _ = receive(
         inbox, receiver, Path("tests/fixtures/valid_invoice.xml").read_bytes()
     )
     assert doc.latest_attempt.validation_state == "unavailable"
-    assert len(doc.latest_attempt.report) <= 1024
+    assert (tmp_path / "validator-started").exists()
+    assert len(doc.latest_attempt.report) <= 1024 * 1024
     assert ReceivedDocument.objects.get(pk=doc.pk).original
 
 
