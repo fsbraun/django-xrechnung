@@ -28,8 +28,7 @@ solving a problem, looking up facts, and understanding the design.
    how-to/customize-pdf
    how-to/troubleshoot
    how-to/upgrade
-   how-to/develop
-   how-to/documentation
+   how-to/receive-documents
 
 .. toctree::
    :maxdepth: 2
@@ -40,6 +39,7 @@ solving a problem, looking up facts, and understanding the design.
    reference/python-api
    reference/http-api
    reference/supported-invoices
+   reference/receipts
 
 .. toctree::
    :maxdepth: 2

@@ -281,6 +281,9 @@ def finalize_invoice(invoice):
     from .ubl import render_ubl
     from .validation import VALIDATOR_LABEL, validate_xml
 
+    if not isinstance(invoice, XRechnungInvoice):
+        raise ValidationError("Only outbound invoice drafts can be finalized.")
+
     using = invoice._state.db or router.db_for_write(XRechnungInvoice, instance=invoice)
     with transaction.atomic(using=using):
         current = (

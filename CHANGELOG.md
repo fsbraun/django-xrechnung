@@ -8,6 +8,9 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Added
 
+- Immutable inbox receipts and append-only processing attempts, with scoped
+  deduplication, bounded XML inspection, retained KoSIT reports, and explicit retries.
+  PDF/CII extraction and parsed inbound invoice fields remain unsupported.
 - Validated XRechnung 3.0.2 UBL invoices, credit notes, and corrected invoices,
   with immutable XML, WeasyPrint PDF, and KoSIT evidence stored at finalization.
 - Django admin/review workflow, ownership and permissions, protected document

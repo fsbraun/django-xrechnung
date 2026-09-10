@@ -28,3 +28,9 @@ are unchanged.
 Migration ``0004`` adds ``tax_exemption_reason`` and E/AE line categories. Existing
 lines remain standard-rated and existing finalized documents stay unchanged.
 Apply the migration before using exemptions and reverse charge.
+
+Migration ``0005`` adds inboxes, immutable received documents, and validation
+attempts. It does not alter existing outbound invoices or their artifacts. Run
+it before calling the receipt services. Reversing this migration drops inbound
+evidence tables; retain database backups and do not unapply it to a populated
+receipt store.

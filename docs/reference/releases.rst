@@ -9,9 +9,7 @@ The project is alpha. The version in ``pyproject.toml`` and
 an index release exists. Changes awaiting release are listed under **Unreleased**
 in the repository's :download:`changelog <../../CHANGELOG.md>`.
 
-For a release, the maintainer moves those entries under an exact version and
-release date, updates both version declarations together, and tags the reviewed
-commit. Release notes describe migrations, changed defaults, runtime requirements,
+Release notes describe migrations, changed defaults, runtime requirements,
 validator/rule pins, and actions required of integrators. A release is not
 advertised as available from PyPI until an index installation has been verified.
 
@@ -59,14 +57,3 @@ Security and mandatory conformance corrections can shorten the notice period.
 Explain the reason, affected inputs or interfaces, and required upgrade steps in
 release notes. Such exceptions must not silently rewrite issued documents or
 weaken mandatory validation.
-
-Verification before release
------------------------------
-
-Run the supported test matrix, required real-validator cases, migration and lint
-checks, the documentation build, and clean installed-wheel/example checks. Confirm
-metadata points to Codeberg and inspect both distributions for required templates,
-migrations and docs, and for accidental secrets or generated data. Follow
-:doc:`../how-to/develop` for the current commands. Numeric-tag publication runs
-through Codeberg Actions. A configured publisher
-does not establish that a release has been published.

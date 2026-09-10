@@ -4,6 +4,12 @@ Supported invoices
 This is the application's supported subset, not a complete description of the
 XRechnung standard.
 
+These restrictions apply to creating outgoing invoices. The separate
+:doc:`receipt services <receipts>` retain incoming bytes, including malformed
+and unsupported documents. Receipt validation uses the pinned validator for
+supported UBL XRechnung profiles; parsed fields and PDF/CII extraction are not
+yet available.
+
 .. list-table:: Accepted finalization values
    :header-rows: 1
 

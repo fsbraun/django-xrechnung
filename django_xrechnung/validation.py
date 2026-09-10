@@ -19,8 +19,9 @@ class ValidatorUnavailable(Exception):
     """The validator could not complete; this is not a valid invoice result."""
 
 
-def validator_home():
-    configured = config.get("KOSIT_HOME")
+def validator_home(*, configured=None):
+    if configured is None:
+        configured = config.get("KOSIT_HOME")
     if not configured:
         raise ValidatorUnavailable(
             "Configure KOSIT_HOME with the pinned KoSIT installation before finalizing."
