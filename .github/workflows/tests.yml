@@ -71,3 +71,7 @@ jobs:
           cd /tmp
           /tmp/xrechnung-installed/bin/python "$GITHUB_WORKSPACE/tests/installed_smoke.py"
           /tmp/xrechnung-installed/bin/python "$GITHUB_WORKSPACE/tests/example_smoke.py"
+          for wheel in "$GITHUB_WORKSPACE"/dist/*.whl; do
+            /tmp/xrechnung-installed/bin/pip install "${wheel}[inbound]" '${{ matrix.django }}'
+          done
+          /tmp/xrechnung-installed/bin/python "$GITHUB_WORKSPACE/tests/installed_inbound_smoke.py"

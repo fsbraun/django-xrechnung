@@ -8,7 +8,18 @@ command, parsed invoice fields, and total reconciliation are not yet provided.
 After upgrading the package, run ``python manage.py migrate``. The receiving
 process needs a POSIX host for isolated processing and resource limits. Configure
 the pinned KoSIT installation as described in :doc:`install` to validate supported
-UBL XRechnung documents. Missing Java or KoSIT leaves a retained, retryable receipt.
+UBL and CII XRechnung documents. Missing Java or KoSIT leaves a retained, retryable receipt.
+
+For Factur-X validation and extraction of XML attachments from PDFs, install the
+optional dependencies alongside your package version:
+
+.. code-block:: console
+
+   python -m pip install 'django-xrechnung[inbound] @ git+https://codeberg.org/fsbraun/django-xrechnung.git'
+
+The extra pins the PDF extractor and Factur-X rules. It uses the same local
+KoSIT/Java installation; processing does not call an external validation service.
+Missing optional dependencies leave an ``unavailable`` result and retained original.
 
 Create an inbox
 ---------------
@@ -65,6 +76,21 @@ The same bytes received in another inbox produce a separate receipt.
 Validation acceptance does not mean invoice fields were imported or totals
 reconciled. These are separate states and remain ``not_run`` in this release.
 See :doc:`../reference/receipts` for supported processing and outcome meanings.
+
+Receive a PDF with embedded XML
+-------------------------------
+
+Pass a binary PDF stream to the same ``ingest_document()`` service. When exactly
+one XML candidate is present, the attempt retains it in ``extracted_xml`` and
+records its hash in ``extracted_xml_sha256``. The receipt's ``original`` remains
+the exact PDF. Attachment names, sizes, hashes and the selected attachment index
+are available in ``attempt.evidence``.
+
+Multiple XML candidates produce an ``unsupported`` review finding; the service
+does not choose one by filename. PDFs without embedded XML and encrypted PDFs
+are also retained as ``unsupported``. No OCR is performed. Acceptance describes
+the embedded XML's schema/business-rule validation, not PDF/A conformance,
+PDF metadata consistency, or agreement between the visible PDF and its XML.
 
 Read originals and retry
 ------------------------

@@ -10,7 +10,11 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 - Immutable inbox receipts and append-only processing attempts, with scoped
   deduplication, bounded XML inspection, retained KoSIT reports, and explicit retries.
-  PDF/CII extraction and parsed inbound invoice fields remain unsupported.
+- CII XRechnung and five Factur-X profile validation routes, pinned schema and
+  Schematron evidence, and bounded PDF attachment extraction via the `inbound` extra.
+  Migration 0006 retains extracted XML and hashes on immutable attempts. Ambiguous,
+  encrypted and XML-free PDFs remain retained with findings. Parsed inbound fields
+  and reconciliation remain planned.
 - Validated XRechnung 3.0.2 UBL invoices, credit notes, and corrected invoices,
   with immutable XML, WeasyPrint PDF, and KoSIT evidence stored at finalization.
 - Django admin/review workflow, ownership and permissions, protected document

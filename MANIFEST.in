@@ -1,4 +1,5 @@
 recursive-include tests *.py *.xml
+recursive-include tests/fixtures/inbound *.json *.pdf *.txt *.md
 recursive-include docs *.rst *.py *.txt
 prune docs/_build
 prune docs/.venv

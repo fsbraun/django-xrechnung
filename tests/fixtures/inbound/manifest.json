@@ -1,0 +1,156 @@
+{
+  "cases": [
+    {
+      "file": "basic.xml",
+      "sha256": "3f605fa0dc58031b35c88172b7c90e6556e9748dad9ba50c5c893afeab9e6952",
+      "origin": "https://raw.githubusercontent.com/pretix/python-drafthorse/cca3b5e2552b394e156df4e078089e9793568033/tests/samples/zugferd_2p3_BASIC_Einfach.xml",
+      "license": "FeRD usage notice embedded in XML; upstream Apache-2.0 repository",
+      "expected_state": "accepted",
+      "profile": "urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic"
+    },
+    {
+      "file": "basicwl.xml",
+      "sha256": "4992706d51afb126ded8ef67bb40f1dcf08cde8425545d4b3103abd35dec89d2",
+      "origin": "https://raw.githubusercontent.com/pretix/python-drafthorse/cca3b5e2552b394e156df4e078089e9793568033/tests/samples/zugferd_2p3_BASIC-WL_Einfach.xml",
+      "license": "FeRD usage notice embedded in XML; upstream Apache-2.0 repository",
+      "expected_state": "accepted",
+      "profile": "urn:factur-x.eu:1p0:basicwl"
+    },
+    {
+      "file": "en16931.xml",
+      "sha256": "428a64a29821c8b50ad55276dcab53dd52ed90586ceda21b28e19fb454dfcfbd",
+      "origin": "https://raw.githubusercontent.com/pretix/python-drafthorse/cca3b5e2552b394e156df4e078089e9793568033/tests/samples/zugferd_2p3_EN16931_Einfach.xml",
+      "license": "FeRD usage notice embedded in XML; upstream Apache-2.0 repository",
+      "expected_state": "accepted",
+      "profile": "urn:cen.eu:en16931:2017"
+    },
+    {
+      "file": "extended.xml",
+      "sha256": "252d2cb59090940e0fe684e6597d4851e9b236a2249999d1904cfc6c1e093d84",
+      "origin": "https://raw.githubusercontent.com/pretix/python-drafthorse/cca3b5e2552b394e156df4e078089e9793568033/tests/samples/zugferd_2p3_EXTENDED_Warenrechnung.xml",
+      "license": "FeRD usage notice embedded in XML; upstream Apache-2.0 repository",
+      "expected_state": "accepted",
+      "profile": "urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended"
+    },
+    {
+      "file": "hybrid.pdf",
+      "sha256": "dc054f6c46a4459a8268b78e842921fed521b68a2c1bb95e07e5975d084bd446",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "accepted",
+      "profile": "urn:cen.eu:en16931:2017"
+    },
+    {
+      "file": "malformed-embedded.pdf",
+      "sha256": "840180cd2c0baad13d3af0b1823e161dc0ffaec8e156a238f9d3dc8eeb4e0509",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "rejected",
+      "profile": ""
+    },
+    {
+      "file": "malformed.pdf",
+      "sha256": "d6b7a83124961a3203f30f412730249215757992f2d85cd45dbb4a171ddf8d6a",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "rejected",
+      "profile": ""
+    },
+    {
+      "file": "malformed.xml",
+      "sha256": "88de8e6e97a972c5e01968eef2e8c871e6ef8229cbd6505591b3bf3c31fc5b82",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "rejected",
+      "profile": ""
+    },
+    {
+      "file": "minimum.xml",
+      "sha256": "c2797f3fd5092cab5a5b8f69576f8122e9e875417163e14ba9aee6e3b0b22106",
+      "origin": "https://raw.githubusercontent.com/pretix/python-drafthorse/cca3b5e2552b394e156df4e078089e9793568033/tests/samples/zugferd_2p3_MINIMUM_Rechnung.xml",
+      "license": "FeRD usage notice embedded in XML; upstream Apache-2.0 repository",
+      "expected_state": "accepted",
+      "profile": "urn:factur-x.eu:1p0:minimum"
+    },
+    {
+      "file": "misnamed.pdf",
+      "sha256": "7a9bc1faee5f65aacb61345c83328ecaafa48d03dffe248833e185fada9813b1",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "accepted",
+      "profile": "urn:cen.eu:en16931:2017"
+    },
+    {
+      "file": "multiple.pdf",
+      "sha256": "f3024307c28540ab0d37fc1fe5b2e9a25fcc454c9242f8b54ca6ad2c0d5b532b",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "unsupported",
+      "profile": ""
+    },
+    {
+      "file": "no-xml.pdf",
+      "sha256": "260e2f55fdddd8a17c66699f0852fed9d9299cfe5b47d5d12c1b6cfb8f824f0c",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "unsupported",
+      "profile": ""
+    },
+    {
+      "file": "rejected-cii.xml",
+      "sha256": "056c0a38e88c38de36c385d069c6a34b0bb8c5f10bcb610b291ed7368790a95c",
+      "origin": "project-generated; see README.md",
+      "license": "Derived FeRD sample; original usage notice reproduced in FERD-NOTICE.txt",
+      "expected_state": "rejected",
+      "profile": "urn:cen.eu:en16931:2017"
+    },
+    {
+      "file": "ubl-credit.xml",
+      "sha256": "08b7882bf8757ca7aeb2556d1e31ca51d09e2bb6f42f5a6a150882ca68ec1f3f",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "accepted",
+      "profile": "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
+    },
+    {
+      "file": "ubl.xml",
+      "sha256": "00f310c1f886d87f8b6adf07aafbf1bea557830c8fb23b8b4382f46b024cf4ca",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "accepted",
+      "profile": "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
+    },
+    {
+      "file": "unknown.xml",
+      "sha256": "5da38c1b7383eee32814e680871e179a1ee91145e4e314efcbcd01eb5601705e",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "unsupported",
+      "profile": ""
+    },
+    {
+      "file": "unsupported-profile.xml",
+      "sha256": "84b1e318d12be4e3df544c8d66c7f326be72a1e9536d606566ad9ccf062652e7",
+      "origin": "project-generated; see README.md",
+      "license": "BSD-3-Clause project fixture; derived CII retains embedded FeRD notice",
+      "expected_state": "unsupported",
+      "profile": "urn:example:unsupported"
+    },
+    {
+      "file": "xrechnung-cii.xml",
+      "sha256": "71222430f76e11d3ae8ed5c4cc0964249c6dfc144c7b50dcba945584843655bf",
+      "origin": "https://raw.githubusercontent.com/pretix/python-drafthorse/cca3b5e2552b394e156df4e078089e9793568033/tests/samples/zugferd_2p3_XRECHNUNG_Einfach.xml",
+      "license": "FeRD usage notice embedded in XML; upstream Apache-2.0 repository",
+      "expected_state": "rejected",
+      "profile": "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
+    },
+    {
+      "file": "xrechnung-cii-valid.xml",
+      "sha256": "4c48c9f124ebf3a33acb176f8dae2ad94d2f342c4b5f85a4278106ffdebe95a4",
+      "origin": "Derived from xrechnung-cii.xml by removing DepartmentName; see README.md",
+      "license": "FeRD usage notice embedded in XML",
+      "expected_state": "accepted",
+      "profile": "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
+    }
+  ]
+}

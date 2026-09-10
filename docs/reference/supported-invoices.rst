@@ -7,8 +7,8 @@ XRechnung standard.
 These restrictions apply to creating outgoing invoices. The separate
 :doc:`receipt services <receipts>` retain incoming bytes, including malformed
 and unsupported documents. Receipt validation uses the pinned validator for
-supported UBL XRechnung profiles; parsed fields and PDF/CII extraction are not
-yet available.
+UBL/CII XRechnung and documented Factur-X profiles, including XML extracted
+from PDFs. Parsed fields and total reconciliation are not yet available.
 
 .. list-table:: Accepted finalization values
    :header-rows: 1

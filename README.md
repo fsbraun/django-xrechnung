@@ -27,7 +27,8 @@ XML, PDF, and the validation report are stored together when finalization succee
   document downloads, and Python services in your own workflows.
 - **Incoming document retention:** receive immutable originals through Python,
   deduplicate within owned inboxes, retain validation evidence, and retry failures.
-  Parsed incoming invoice fields and PDF/CII extraction are not yet implemented.
+  Validate UBL/CII XRechnung and Factur-X XML, including XML extracted from PDFs
+  with the optional `inbound` extra. Parsed fields and reconciliation remain planned.
 
 Invoice validation and PDF rendering run on your application host. Invoice data
 is not uploaded to an external validation service.

@@ -128,9 +128,15 @@ class ValidationAttempt(ImmutableEvidence):
     findings = models.JSONField(default=list, blank=True)
     report = models.BinaryField(blank=True, default=bytes, editable=False)
     report_sha256 = models.CharField(max_length=64, blank=True, editable=False)
+    extracted_xml = models.BinaryField(blank=True, default=bytes, editable=False)
+    extracted_xml_sha256 = models.CharField(max_length=64, blank=True, editable=False)
     evidence = models.JSONField(default=dict, blank=True)
 
     def save(self, *args, **kwargs):
+        self.extracted_xml = bytes(self.extracted_xml)
+        self.extracted_xml_sha256 = (
+            hashlib.sha256(self.extracted_xml).hexdigest() if self.extracted_xml else ""
+        )
         self.report = bytes(self.report)
         self.report_sha256 = (
             hashlib.sha256(self.report).hexdigest() if self.report else ""

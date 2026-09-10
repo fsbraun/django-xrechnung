@@ -73,10 +73,10 @@ def test_malformed_or_entities_retained(inbox, receiver, data):
     assert doc.latest_attempt.findings
 
 
-def test_pdf_retained_without_extraction(inbox, receiver):
+def test_malformed_pdf_retained(inbox, receiver):
     doc, _ = receive(inbox, receiver, b"%PDF-1.7\nunsupported")
     assert doc.latest_attempt.syntax == "pdf"
-    assert doc.latest_attempt.validation_state == "unsupported"
+    assert doc.latest_attempt.validation_state == "rejected"
 
 
 def test_owner_and_permissions_are_required(inbox, receiver, django_user_model):

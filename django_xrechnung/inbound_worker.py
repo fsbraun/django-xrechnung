@@ -18,6 +18,7 @@ def inspect_xml(source, limits):
         huge_tree=False,
     )
     depth = count = expanded = 0
+    tags = []
     profile = ""
     root_tag = ""
     with source.open("rb") as stream:
@@ -29,6 +30,7 @@ def inspect_xml(source, limits):
             for event, element in parser.read_events():
                 if event == "start":
                     depth += 1
+                    tags.append(element.tag)
                     root_tag = root_tag or element.tag
                     if depth > limits["xml_depth"]:
                         raise ValueError("XML nesting exceeds the configured limit.")
@@ -45,11 +47,28 @@ def inspect_xml(source, limits):
                             raise ValueError(
                                 "Embedded data exceeds the expanded-size limit."
                             )
-                    if local == "CustomizationID" and depth == 2:
+                    cbc = "{urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2}"
+                    rsm = (
+                        "{urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100}"
+                    )
+                    ram = "{urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100}"
+                    if (
+                        element.tag == cbc + "CustomizationID" and depth == 2
+                    ) or tags == [
+                        rsm + "CrossIndustryInvoice",
+                        rsm + "ExchangedDocumentContext",
+                        ram + "GuidelineSpecifiedDocumentContextParameter",
+                        ram + "ID",
+                    ]:
+                        if profile:
+                            raise ValueError(
+                                "Multiple profile identifiers are ambiguous."
+                            )
                         profile = element.text or ""
                     if len(profile) > 500:
                         raise ValueError("Profile identifier is too long.")
                     depth -= 1
+                    tags.pop()
     root = parser.close()
     if root.getroottree().docinfo.doctype:
         raise ValueError("DTD and entity declarations are not supported.")
@@ -71,18 +90,43 @@ def main():
 
     task = json.loads(Path(sys.argv[1]).read_text())
     limits = task["limits"]
-    resource.setrlimit(
-        resource.RLIMIT_FSIZE, (limits["report_bytes"], limits["report_bytes"])
+    file_limit = (
+        limits["report_bytes"]
+        if task["mode"] == "validator"
+        else max(limits["report_bytes"], limits["expanded_bytes"])
     )
+    resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit, file_limit))
     if task["mode"] == "validator":
         os.execvp(task["command"][0], task["command"])
     resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
     cpu = max(1, math.ceil(limits["seconds"]))
     resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+    result = {}
     try:
-        result = inspect_xml(Path(task["source"]), limits)
+        source = Path(task["source"])
+        result = {}
+        if task["mode"] == "pdf":
+            from .inbound_pdf import extract_xml
+
+            extracted = source.with_name("extracted.xml")
+            result = extract_xml(source, extracted, limits)
+            if "unsupported" not in result:
+                # Count extracted XML only once, plus any inline expansion.
+                xml_limits = {
+                    **limits,
+                    "expanded_bytes": limits["expanded_bytes"]
+                    - result["expanded_bytes"]
+                    + extracted.stat().st_size,
+                }
+                result.update(inspect_xml(extracted, xml_limits))
+        else:
+            result = inspect_xml(source, limits)
+    except ImportError:
+        result = {
+            "unavailable": "Install django-xrechnung[inbound] for PDF extraction."
+        }
     except Exception as exc:
-        result = {"error": str(exc)[:1000]}
+        result["error"] = str(exc)[:1000]
     print(json.dumps(result))
 
 

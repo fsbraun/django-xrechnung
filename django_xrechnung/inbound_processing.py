@@ -13,6 +13,7 @@ from pathlib import Path
 
 from django.core.exceptions import ValidationError
 
+from .inbound_profiles import facturx_scenario, route
 from .kosit import JAR_NAME, RULES_VERSION, VALIDATOR_VERSION, digest
 from .validation import ValidatorUnavailable, assess_report, validator_home
 
@@ -95,6 +96,7 @@ class ReceiptResult:
     detected_media_type: str = ""
     findings: list = field(default_factory=list)
     report: bytes = b""
+    extracted_xml: bytes = b""
     evidence: dict = field(default_factory=dict)
 
 
@@ -106,13 +108,10 @@ def process_receipt(original, settings, limits):
         result.validation_state = "unavailable"
         result.findings = ["Isolated receipt processing requires a POSIX host."]
         return result
-    if original.lstrip().startswith(b"%PDF-"):
+    is_pdf = original.lstrip().startswith(b"%PDF-")
+    if is_pdf:
         result.syntax = "pdf"
         result.detected_media_type = "application/pdf"
-        result.findings = [
-            "PDF extraction is not yet supported; original bytes retained."
-        ]
-        return result
     try:
         with tempfile.TemporaryDirectory(prefix="xrechnung-receipt-") as directory:
             work = Path(directory)
@@ -138,23 +137,49 @@ def process_receipt(original, settings, limits):
                     output_bytes=limits["output_bytes"],
                 )
 
-            code, output, _ = execute({"mode": "inspect", "source": str(source)})
+            code, output, _ = execute(
+                {"mode": "pdf" if is_pdf else "inspect", "source": str(source)}
+            )
             if code:
                 raise ProcessingFailure(
                     "XML inspection could not complete within its resource limits."
                 )
             inspected = json.loads(output)
+            if is_pdf:
+                result.evidence["container"] = "pdf"
+                result.evidence.update(
+                    {
+                        k: inspected[k]
+                        for k in ("attachments", "extractor", "selected_attachment")
+                        if k in inspected
+                    }
+                )
+                extracted = work / "extracted.xml"
+                if extracted.is_file():
+                    with extracted.open("rb") as stream:
+                        result.extracted_xml = stream.read(limits["expanded_bytes"] + 1)
+                    if len(result.extracted_xml) > limits["expanded_bytes"]:
+                        result.extracted_xml = b""
+                        raise ProcessingFailure(
+                            "Extracted XML exceeds the configured limit."
+                        )
+                    source.write_bytes(result.extracted_xml)
+            if "unavailable" in inspected:
+                raise ProcessingFailure(inspected["unavailable"])
+            if "unsupported" in inspected:
+                result.findings = [inspected["unsupported"]]
+                return result
             if "error" in inspected:
                 result.validation_state = "rejected"
                 result.findings = [inspected["error"]]
                 return result
             result.syntax = inspected["syntax"]
             result.profile = inspected["profile"]
-            result.detected_media_type = inspected["detected_media_type"]
-            if (
-                result.syntax not in ("ubl_invoice", "ubl_credit_note")
-                or result.profile != XRECHNUNG_PROFILE
-            ):
+            result.detected_media_type = (
+                "application/pdf" if is_pdf else inspected["detected_media_type"]
+            )
+            selected = route(result.syntax, result.profile)
+            if selected is None:
                 result.findings = [
                     "This syntax/profile is not supported for validation yet."
                 ]
@@ -165,15 +190,21 @@ def process_receipt(original, settings, limits):
                 rules=RULES_VERSION,
                 manifest_sha256=digest(home / "manifest.json"),
             )
+            scenarios = home / "scenarios.xml"
+            if selected != "xrechnung":
+                scenarios = work / "scenarios.xml"
+                result.evidence.update(
+                    facturx_scenario(home, scenarios, result.profile)
+                )
             command = [
                 str(settings.get("JAVA_BIN", "java")),
                 "-Xmx512m",
                 "-jar",
                 str(home / JAR_NAME),
                 "-s",
-                str(home / "scenarios.xml"),
+                str(scenarios),
                 "-r",
-                str(home),
+                str(home if selected == "xrechnung" else work),
                 "-o",
                 str(work),
                 str(source),

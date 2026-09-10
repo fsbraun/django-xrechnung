@@ -34,3 +34,9 @@ attempts. It does not alter existing outbound invoices or their artifacts. Run
 it before calling the receipt services. Reversing this migration drops inbound
 evidence tables; retain database backups and do not unapply it to a populated
 receipt store.
+
+Migration ``0006`` adds extracted XML bytes and hashes to validation attempts.
+Existing receipts and reports remain unchanged; old attempts have empty extraction
+fields. Install the optional ``inbound`` extra and explicitly retry a receipt to
+produce new extraction/validation evidence. Reversing ``0006`` discards extracted
+XML evidence; back up the database before changing the migration state.
