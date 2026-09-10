@@ -27,9 +27,13 @@ dictionary. Overrides replace top-level values; dictionaries are not deep-merged
    * - ``SELLER_DEFAULTS``
      - ``{}``
      - Seller/payment fields copied into new drafts by the helper and admin.
+   * - ``INBOUND_LIMITS``
+     - ``{}``
+     - Overrides for the bounded receipt limits in :doc:`receipts`.
 
 Seller defaults
 ---------------
+
 
 All keys and values must be strings. Accepted keys are:
 

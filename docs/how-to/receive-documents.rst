@@ -1,0 +1,87 @@
+Receive documents in your Django project
+===========================================
+
+Receipt ingestion preserves incoming files separately from outgoing invoices.
+It is available through Python services; upload screens, an ingestion management
+command, parsed invoice fields, and total reconciliation are not yet provided.
+
+After upgrading the package, run ``python manage.py migrate``. The receiving
+process needs a POSIX host for isolated processing and resource limits. Configure
+the pinned KoSIT installation as described in :doc:`install` to validate supported
+UBL XRechnung documents. Missing Java or KoSIT leaves a retained, retryable receipt.
+
+Create an inbox
+---------------
+
+An inbox belongs to one user and defines the access and deduplication boundary.
+Grant the user the following Django permissions through your project's normal
+permission management:
+
+* ``django_xrechnung.add_inbox`` and ``django_xrechnung.view_inbox``;
+* ``django_xrechnung.add_receiveddocument`` and
+  ``django_xrechnung.view_receiveddocument``;
+* ``django_xrechnung.add_validationattempt`` to retry processing, and
+  ``django_xrechnung.view_validationattempt`` to query attempts directly.
+
+.. code-block:: python
+
+   from django_xrechnung.inbound import create_inbox, ingest_document
+
+   inbox = create_inbox(user=user, name="Purchasing")
+   with open("supplier-invoice.xml", "rb") as source:
+       receipt, created = ingest_document(
+           inbox.pk, source, user=user,
+           filename="supplier-invoice.xml", media_type="application/xml",
+       )
+
+``user`` is your authenticated, active Django user. Ordinary users can access
+only their own inboxes; active superusers can access all inboxes. The supplied
+filename and media type are retained as metadata, not trusted as content detection.
+
+Keep the call outside an enclosing database transaction. If your project enables
+``ATOMIC_REQUESTS``, use a non-atomic view for receipt ingestion. This allows the
+receipt to commit before XML inspection or validation can fail. Streams must return
+bytes; read errors and oversized admission fail before creating a receipt.
+
+Handle the result
+-----------------
+
+.. code-block:: python
+
+   attempt = receipt.latest_attempt
+   if attempt is None:
+       # A duplicate may be returned while its first processing call is running,
+       # or the receiving process may have stopped after committing the receipt.
+       pass
+   elif attempt.validation_state == "accepted":
+       report = bytes(attempt.report)
+   else:
+       findings = attempt.findings
+
+Re-ingesting identical bytes into the same inbox returns the same receipt with
+``created=False`` and does not reprocess it or replace its original metadata.
+The same bytes received in another inbox produce a separate receipt.
+
+Validation acceptance does not mean invoice fields were imported or totals
+reconciled. These are separate states and remain ``not_run`` in this release.
+See :doc:`../reference/receipts` for supported processing and outcome meanings.
+
+Read originals and retry
+------------------------
+
+Always scope application reads to the current user:
+
+.. code-block:: python
+
+   from django_xrechnung.models import ReceivedDocument
+   from django_xrechnung.inbound import retry_document
+
+   receipt = ReceivedDocument.objects.visible_to(user).get(pk=receipt_id)
+   original_bytes = bytes(receipt.original)
+   attempt = retry_document(receipt.pk, user=user)
+
+Retry after correcting validator configuration or processing limits. A retry
+appends evidence; it never changes the original file or earlier attempts. An inbox,
+receipt, or attempt cannot be edited or deleted through the application's model
+methods. Related rows and owners are protected against cascading deletion.
+Your host application remains responsible for backups and retention administration.

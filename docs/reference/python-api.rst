@@ -89,3 +89,6 @@ to see these changes on an existing instance. Existing lines cannot be reassigne
 to another invoice. Finalized invoices and lines reject edits and deletion.
 Bulk create/update operations are disabled; direct SQL and private managers are
 outside these API safeguards.
+
+For separate, immutable inbound documents, see :doc:`receipts` and
+:doc:`../how-to/receive-documents`. They do not use the outbound invoice models.

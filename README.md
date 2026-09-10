@@ -25,6 +25,9 @@ XML, PDF, and the validation report are stored together when finalization succee
   before issuing, and preserve finalized documents against edits through the app.
 - **Django integration:** use the supplied admin, review pages, JSON read endpoints,
   document downloads, and Python services in your own workflows.
+- **Incoming document retention:** receive immutable originals through Python,
+  deduplicate within owned inboxes, retain validation evidence, and retry failures.
+  Parsed incoming invoice fields and PDF/CII extraction are not yet implemented.
 
 Invoice validation and PDF rendering run on your application host. Invoice data
 is not uploaded to an external validation service.
@@ -74,8 +77,9 @@ reference, and explanation:
   [HTTP endpoints](docs/reference/http-api.rst).
 - Understand [finalization](docs/explanation/lifecycle.rst) and
   [VAT calculations](docs/explanation/calculations.rst).
-- [Develop and test](docs/how-to/develop.rst) or
-  [build the Sphinx documentation](docs/how-to/documentation.rst).
+- [Receive documents through Python](docs/how-to/receive-documents.rst).
+
+For repository development, see [contributing](CONTRIBUTING.md).
 
 See the [runnable example](example/README.md), [changelog](CHANGELOG.md), and
 [compatibility and release policy](docs/reference/releases.rst).

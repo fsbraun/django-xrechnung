@@ -46,6 +46,7 @@ from django.test import Client  # noqa: E402
 from django.urls import include, path  # noqa: E402
 
 import django_xrechnung  # noqa: E402
+from django_xrechnung.inbound import create_inbox, ingest_document  # noqa: E402
 from django_xrechnung.models import XRechnungLineItem  # noqa: E402
 from django_xrechnung.services import (  # noqa: E402
     create_adjustment,
@@ -57,7 +58,7 @@ urlpatterns = [path("xrechnung/", include("django_xrechnung.urls"))]
 assert Path(django_xrechnung.__file__).is_relative_to(Path(sys.prefix))
 call_command("migrate", verbosity=0)
 assert MigrationRecorder.Migration.objects.filter(
-    app="django_xrechnung", name="0004_xrechnunginvoice_tax_exemption_reason_and_more"
+    app="django_xrechnung", name="0005_inbox_receiveddocument_validationattempt_and_more"
 ).exists()
 user = get_user_model().objects.create_superuser(
     "smoke", "smoke@example.org", "test-password"
@@ -132,6 +133,12 @@ for kind in ("381", "384"):
     assert client.get(f"/xrechnung/api/invoices/{finished.pk}/pdf/").content == bytes(
         finished.pdf_content
     )
+inbox = create_inbox(user=user, name="Installed receipt test")
+receipt, created = ingest_document(inbox.pk, invoice.xml_content.encode(), user=user)
+assert created and receipt.latest_attempt.validation_state == "accepted"
+assert bytes(receipt.original) == invoice.xml_content.encode()
+repeated, created = ingest_document(inbox.pk, invoice.xml_content.encode(), user=user)
+assert not created and repeated.pk == receipt.pk and repeated.attempts.count() == 1
 print(
-    "Installed wheel: migrations, defaults, mixed VAT, exemptions, reverse charge, credits, corrections, KoSIT, XML/PDF downloads passed."
+    "Installed wheel: migrations, defaults, mixed VAT, exemptions, reverse charge, credits, corrections, KoSIT, XML/PDF downloads and immutable receipt ingestion passed."
 )

@@ -10,6 +10,8 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, router, transaction
 from django.utils.translation import gettext_lazy as _
 
+from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt  # noqa: F401
+
 # Characters that XML 1.0 forbids outright: the C0 controls except tab, newline
 # and carriage return. SQLite stores them and PostgreSQL rejects NUL at the
 # driver, so the application rejects them itself to behave the same on both.

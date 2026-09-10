@@ -18,9 +18,13 @@ class XRechnungConfig:
         "JAVA_BIN": "java",
         "VALIDATOR_TIMEOUT": 60,
         "SELLER_DEFAULTS": {},
+        "INBOUND_LIMITS": {},
     }
 
     def get(self, key, default=None):
+        return self.snapshot().get(key, default)
+
+    def snapshot(self):
         values = self.DEFAULT_CONFIG.copy()
         path = Path(getattr(settings, "BASE_DIR", Path.cwd())) / "pyproject.toml"
         if path.is_file():
@@ -51,7 +55,7 @@ class XRechnungConfig:
                 + ", ".join(sorted(removed))
                 + ". Validation is mandatory; invoice codes and currency are model fields."
             )
-        return values.get(key, default)
+        return values
 
 
 config = XRechnungConfig()
