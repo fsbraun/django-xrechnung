@@ -117,7 +117,7 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
         if request.method == "POST" and form.is_valid():
             source = form.cleaned_data["document"]
             try:
-                document, _ = ingest_document(
+                document, _created = ingest_document(
                     form.cleaned_data["inbox"].pk,
                     source,
                     user=request.user,

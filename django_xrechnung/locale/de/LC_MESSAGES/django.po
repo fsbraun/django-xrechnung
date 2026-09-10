@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: django-xrechnung 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-11 00:41+0200\n"
+"POT-Creation-Date: 2026-09-11 00:44+0200\n"
 "PO-Revision-Date: 2026-09-11 00:00+0200\n"
 "Last-Translator: django-xrechnung contributors\n"
 "Language-Team: German\n"
@@ -36,19 +36,19 @@ msgstr "Rechnungsnummer"
 msgid "Invoice date"
 msgstr "Rechnungsdatum"
 
-#: django_xrechnung/admin.py:29 django_xrechnung/models.py:113
+#: django_xrechnung/admin.py:30 django_xrechnung/models.py:113
 msgid "Adjustment reason"
 msgstr "Berichtigungsgrund"
 
-#: django_xrechnung/admin.py:90
+#: django_xrechnung/admin.py:92
 msgid "Invoice details"
 msgstr "Rechnungsdetails"
 
-#: django_xrechnung/admin.py:105
+#: django_xrechnung/admin.py:107
 msgid "Adjustment"
 msgstr "Berichtigung"
 
-#: django_xrechnung/admin.py:110
+#: django_xrechnung/admin.py:111
 msgid "Required for credit notes and corrected invoices."
 msgstr "Erforderlich für Gutschriften und berichtigte Rechnungen."
 
@@ -82,7 +82,9 @@ msgstr "Metadaten"
 
 #: django_xrechnung/admin.py:243
 msgid "Draft created. Review lines and payment details before finalizing."
-msgstr "Entwurf erstellt. Prüfen Sie vor dem Abschluss die Positionen und Zahlungsdetails."
+msgstr ""
+"Entwurf erstellt. Prüfen Sie vor dem Abschluss die Positionen und "
+"Zahlungsdetails."
 
 #: django_xrechnung/admin.py:256 django_xrechnung/admin.py:271
 #: django_xrechnung/admin.py:370
@@ -127,7 +129,7 @@ msgid "%(number)s: finalized. XML and PDF are available."
 msgstr "%(number)s: abgeschlossen. XML und PDF sind verfügbar."
 
 #: django_xrechnung/admin.py:419 django_xrechnung/models.py:98
-#: django_xrechnung/models.py:404
+#: django_xrechnung/models.py:400
 #: django_xrechnung/templates/admin/django_xrechnung/receipt_review.html:15
 msgid "Invoice"
 msgstr "Rechnung"
@@ -214,7 +216,7 @@ msgid "Owner"
 msgstr "Eigentümer"
 
 #: django_xrechnung/inbound_models.py:69 django_xrechnung/inbound_models.py:130
-#: django_xrechnung/models.py:269
+#: django_xrechnung/models.py:265
 msgid "Created at"
 msgstr "Erstellt am"
 
@@ -314,7 +316,7 @@ msgstr "Erkannter Medientyp"
 msgid "Findings"
 msgstr "Feststellungen"
 
-#: django_xrechnung/inbound_models.py:158 django_xrechnung/models.py:261
+#: django_xrechnung/inbound_models.py:158 django_xrechnung/models.py:257
 #: django_xrechnung/templates/admin/django_xrechnung/receipt_review.html:11
 msgid "Validation report"
 msgstr "Validierungsbericht"
@@ -340,16 +342,16 @@ msgstr "Nachweis"
 msgid "Parsed values"
 msgstr "Analysierte Werte"
 
-#: django_xrechnung/inbound_models.py:178
+#: django_xrechnung/inbound_models.py:177
 #: django_xrechnung/templates/admin/django_xrechnung/receipt_review.html:9
 msgid "Reconciliation"
 msgstr "Abgleich"
 
-#: django_xrechnung/inbound_models.py:182
+#: django_xrechnung/inbound_models.py:180
 msgid "Validation attempt"
 msgstr "Validierungsversuch"
 
-#: django_xrechnung/inbound_models.py:183
+#: django_xrechnung/inbound_models.py:181
 msgid "Validation attempts"
 msgstr "Validierungsversuche"
 
@@ -364,7 +366,9 @@ msgstr "Abgeschlossen"
 #: django_xrechnung/models.py:80
 msgid ""
 "Only the owner and users with manage-all permission can access this invoice."
-msgstr "Nur der Eigentümer und Benutzer mit der Berechtigung zur Verwaltung aller Rechnungen können auf diese Rechnung zugreifen."
+msgstr ""
+"Nur der Eigentümer und Benutzer mit der Berechtigung zur Verwaltung aller "
+"Rechnungen können auf diese Rechnung zugreifen."
 
 #: django_xrechnung/models.py:86
 msgid "Service date"
@@ -398,7 +402,9 @@ msgstr "Grund der Umsatzsteuerbefreiung"
 #: django_xrechnung/models.py:120
 msgid ""
 "Reason/legal basis for all VAT-exempt (E) lines; required at finalization."
-msgstr "Grund oder Rechtsgrundlage für alle umsatzsteuerbefreiten Positionen (E); beim Abschluss erforderlich."
+msgstr ""
+"Grund oder Rechtsgrundlage für alle umsatzsteuerbefreiten Positionen (E); "
+"beim Abschluss erforderlich."
 
 #: django_xrechnung/models.py:124
 msgid "Buyer reference"
@@ -420,259 +426,265 @@ msgstr "Steuernummer des Verkäufers"
 msgid "National tax registration number (not VAT ID)"
 msgstr "Nationale Steuernummer (nicht USt-IdNr.)"
 
-#: django_xrechnung/models.py:138
+#: django_xrechnung/models.py:137
 msgid "Supplier VAT ID"
 msgstr "USt-IdNr. des Verkäufers"
 
-#: django_xrechnung/models.py:141
+#: django_xrechnung/models.py:139
 msgid "Supplier identifier"
 msgstr "Verkäuferkennung"
 
-#: django_xrechnung/models.py:145
+#: django_xrechnung/models.py:143
 msgid ""
 "Seller identifier agreed with the buyer; required when no VAT ID is supplied"
-msgstr "Mit dem Käufer vereinbarte Verkäuferkennung; erforderlich, wenn keine USt-IdNr. angegeben ist"
+msgstr ""
+"Mit dem Käufer vereinbarte Verkäuferkennung; erforderlich, wenn keine USt-"
+"IdNr. angegeben ist"
 
-#: django_xrechnung/models.py:148
+#: django_xrechnung/models.py:146
 msgid "Supplier street"
 msgstr "Straße des Verkäufers"
 
-#: django_xrechnung/models.py:149
+#: django_xrechnung/models.py:147
 msgid "Supplier city"
 msgstr "Ort des Verkäufers"
 
-#: django_xrechnung/models.py:151
+#: django_xrechnung/models.py:149
 msgid "Supplier postcode"
 msgstr "Postleitzahl des Verkäufers"
 
-#: django_xrechnung/models.py:154
+#: django_xrechnung/models.py:152
 msgid "Supplier country"
 msgstr "Land des Verkäufers"
 
-#: django_xrechnung/models.py:157 django_xrechnung/models.py:195
+#: django_xrechnung/models.py:155 django_xrechnung/models.py:191
 msgid "Germany"
 msgstr "Deutschland"
 
-#: django_xrechnung/models.py:160
+#: django_xrechnung/models.py:158
 msgid "Supplier contact name"
 msgstr "Kontaktperson des Verkäufers"
 
-#: django_xrechnung/models.py:163
+#: django_xrechnung/models.py:161
 msgid "Supplier contact phone"
 msgstr "Kontakttelefon des Verkäufers"
 
-#: django_xrechnung/models.py:166
+#: django_xrechnung/models.py:163
 msgid "Supplier contact email"
 msgstr "Kontakt-E-Mail des Verkäufers"
 
-#: django_xrechnung/models.py:169
+#: django_xrechnung/models.py:165
 msgid "Supplier electronic address"
 msgstr "Elektronische Adresse des Verkäufers"
 
-#: django_xrechnung/models.py:171 django_xrechnung/models.py:200
+#: django_xrechnung/models.py:167 django_xrechnung/models.py:196
 msgid "Electronic address (email)"
 msgstr "Elektronische Adresse (E-Mail)"
 
-#: django_xrechnung/models.py:174
+#: django_xrechnung/models.py:170
 msgid "Supplier electronic address scheme"
 msgstr "Schema der elektronischen Verkäuferadresse"
 
-#: django_xrechnung/models.py:177 django_xrechnung/models.py:206
+#: django_xrechnung/models.py:173 django_xrechnung/models.py:202
 msgid "Email"
 msgstr "E-Mail"
 
-#: django_xrechnung/models.py:180
+#: django_xrechnung/models.py:176
 msgid "Buyer name"
 msgstr "Name des Käufers"
 
-#: django_xrechnung/models.py:182
+#: django_xrechnung/models.py:178
 msgid "Buyer tax ID"
 msgstr "Steuernummer des Käufers"
 
-#: django_xrechnung/models.py:185
+#: django_xrechnung/models.py:181
 msgid "Legacy national tax ID; not exported as a VAT identifier"
-msgstr "Veraltete nationale Steuernummer; wird nicht als Umsatzsteuerkennung exportiert"
+msgstr ""
+"Veraltete nationale Steuernummer; wird nicht als Umsatzsteuerkennung "
+"exportiert"
 
-#: django_xrechnung/models.py:187
+#: django_xrechnung/models.py:183
 msgid "Buyer VAT ID"
 msgstr "USt-IdNr. des Käufers"
 
-#: django_xrechnung/models.py:188
+#: django_xrechnung/models.py:184
 msgid "Buyer street"
 msgstr "Straße des Käufers"
 
-#: django_xrechnung/models.py:189
+#: django_xrechnung/models.py:185
 msgid "Buyer city"
 msgstr "Ort des Käufers"
 
-#: django_xrechnung/models.py:190
+#: django_xrechnung/models.py:186
 msgid "Buyer postcode"
 msgstr "Postleitzahl des Käufers"
 
-#: django_xrechnung/models.py:192
+#: django_xrechnung/models.py:188
 msgid "Buyer country"
 msgstr "Land des Käufers"
 
-#: django_xrechnung/models.py:198
+#: django_xrechnung/models.py:194
 msgid "Buyer electronic address"
 msgstr "Elektronische Adresse des Käufers"
 
-#: django_xrechnung/models.py:203
+#: django_xrechnung/models.py:199
 msgid "Buyer electronic address scheme"
 msgstr "Schema der elektronischen Käuferadresse"
 
-#: django_xrechnung/models.py:210
+#: django_xrechnung/models.py:206
 msgid "Payment means"
 msgstr "Zahlungsmittel"
 
-#: django_xrechnung/models.py:213
+#: django_xrechnung/models.py:209
 msgid "SEPA credit transfer"
 msgstr "SEPA-Überweisung"
 
-#: django_xrechnung/models.py:216
+#: django_xrechnung/models.py:212
 msgid "Payment account"
 msgstr "Zahlungskonto"
 
-#: django_xrechnung/models.py:219
+#: django_xrechnung/models.py:215
 msgid "IBAN without spaces"
 msgstr "IBAN ohne Leerzeichen"
 
-#: django_xrechnung/models.py:222
+#: django_xrechnung/models.py:218
 msgid "Payment account name"
 msgstr "Name des Zahlungskontos"
 
-#: django_xrechnung/models.py:225
+#: django_xrechnung/models.py:221
 msgid "Currency"
 msgstr "Währung"
 
-#: django_xrechnung/models.py:225
+#: django_xrechnung/models.py:221
 msgid "Euro"
 msgstr "Euro"
 
-#: django_xrechnung/models.py:228
+#: django_xrechnung/models.py:224
 msgid "Total amount"
 msgstr "Gesamtbetrag"
 
-#: django_xrechnung/models.py:235
+#: django_xrechnung/models.py:231
 msgid "Tax amount"
 msgstr "Steuerbetrag"
 
-#: django_xrechnung/models.py:242
+#: django_xrechnung/models.py:238
 msgid "Net amount"
 msgstr "Nettobetrag"
 
-#: django_xrechnung/models.py:250
+#: django_xrechnung/models.py:246
 msgid "Status"
 msgstr "Status"
 
-#: django_xrechnung/models.py:256
+#: django_xrechnung/models.py:252
 msgid "XML content"
 msgstr "XML-Inhalt"
 
-#: django_xrechnung/models.py:258
+#: django_xrechnung/models.py:254
 msgid "PDF content"
 msgstr "PDF-Inhalt"
 
-#: django_xrechnung/models.py:264
+#: django_xrechnung/models.py:260
 msgid "Validator version"
 msgstr "Validatorversion"
 
-#: django_xrechnung/models.py:267
+#: django_xrechnung/models.py:263
 msgid "Finalized at"
 msgstr "Abgeschlossen am"
 
-#: django_xrechnung/models.py:270
+#: django_xrechnung/models.py:266
 msgid "Updated at"
 msgstr "Aktualisiert am"
 
-#: django_xrechnung/models.py:275
+#: django_xrechnung/models.py:271
 msgid "XRechnung Invoice"
 msgstr "XRechnung"
 
-#: django_xrechnung/models.py:276
+#: django_xrechnung/models.py:272
 msgid "XRechnung Invoices"
 msgstr "XRechnungen"
 
-#: django_xrechnung/models.py:281
+#: django_xrechnung/models.py:277
 msgid "Can validate and finalize an invoice"
 msgstr "Kann eine Rechnung validieren und abschließen"
 
-#: django_xrechnung/models.py:285
+#: django_xrechnung/models.py:281
 msgid "Can access invoices belonging to any owner"
 msgstr "Kann auf Rechnungen aller Eigentümer zugreifen"
 
-#: django_xrechnung/models.py:409
+#: django_xrechnung/models.py:405
 msgid "Position"
 msgstr "Position"
 
-#: django_xrechnung/models.py:412
+#: django_xrechnung/models.py:408
 #: django_xrechnung/templates/admin/django_xrechnung/receipt_review.html:23
 msgid "Description"
 msgstr "Beschreibung"
 
-#: django_xrechnung/models.py:412
+#: django_xrechnung/models.py:408
 msgid "Item or service name"
 msgstr "Bezeichnung des Artikels oder der Leistung"
 
-#: django_xrechnung/models.py:415
+#: django_xrechnung/models.py:411
 #: django_xrechnung/templates/admin/django_xrechnung/receipt_review.html:23
 msgid "Quantity"
 msgstr "Menge"
 
-#: django_xrechnung/models.py:422 django_xrechnung/models.py:426
+#: django_xrechnung/models.py:418 django_xrechnung/models.py:422
 msgid "Unit"
 msgstr "Einheit"
 
-#: django_xrechnung/models.py:427
+#: django_xrechnung/models.py:423
 msgid "Hour"
 msgstr "Stunde"
 
-#: django_xrechnung/models.py:428
+#: django_xrechnung/models.py:424
 msgid "Day"
 msgstr "Tag"
 
-#: django_xrechnung/models.py:429
+#: django_xrechnung/models.py:425
 msgid "Kilogram"
 msgstr "Kilogramm"
 
-#: django_xrechnung/models.py:433
+#: django_xrechnung/models.py:429
 #: django_xrechnung/templates/admin/django_xrechnung/receipt_review.html:23
 msgid "Unit price"
 msgstr "Einzelpreis"
 
-#: django_xrechnung/models.py:439
+#: django_xrechnung/models.py:435
 msgid "Line total"
 msgstr "Positionssumme"
 
-#: django_xrechnung/models.py:446
+#: django_xrechnung/models.py:442
 msgid "Tax category"
 msgstr "Steuerkategorie"
 
-#: django_xrechnung/models.py:450
+#: django_xrechnung/models.py:446
 msgid "Standard rated"
 msgstr "Regelbesteuert"
 
-#: django_xrechnung/models.py:451
+#: django_xrechnung/models.py:447
 msgid "Exempt from VAT"
 msgstr "Umsatzsteuerbefreit"
 
-#: django_xrechnung/models.py:452
+#: django_xrechnung/models.py:448
 msgid "Reverse charge"
 msgstr "Steuerschuldnerschaft des Leistungsempfängers"
 
-#: django_xrechnung/models.py:454
+#: django_xrechnung/models.py:450
 msgid "Use rate 0 for E and AE; standard-rated lines use 7 or 19."
-msgstr "Verwenden Sie den Satz 0 für E und AE; regelbesteuerte Positionen verwenden 7 oder 19."
+msgstr ""
+"Verwenden Sie den Satz 0 für E und AE; regelbesteuerte Positionen verwenden "
+"7 oder 19."
 
-#: django_xrechnung/models.py:457
+#: django_xrechnung/models.py:453
 msgid "Tax rate"
 msgstr "Steuersatz"
 
-#: django_xrechnung/models.py:467
+#: django_xrechnung/models.py:463
 msgid "XRechnung Line Item"
 msgstr "XRechnungsposition"
 
-#: django_xrechnung/models.py:468
+#: django_xrechnung/models.py:464
 msgid "XRechnung Line Items"
 msgstr "XRechnungspositionen"
 
@@ -802,14 +814,20 @@ msgstr "Rechnungsdokument"
 msgid ""
 "A new draft will copy the parties and all lines. Review its quantities, "
 "prices, VAT, and payment details before finalizing."
-msgstr "Ein neuer Entwurf übernimmt die Parteien und alle Positionen. Prüfen Sie vor dem Abschluss Mengen, Preise, Umsatzsteuer und Zahlungsdetails."
+msgstr ""
+"Ein neuer Entwurf übernimmt die Parteien und alle Positionen. Prüfen Sie vor "
+"dem Abschluss Mengen, Preise, Umsatzsteuer und Zahlungsdetails."
 
 #: django_xrechnung/templates/django_xrechnung/admin_adjustment.html:6
 msgid ""
 "A credit note uses positive credit amounts. Enter the refund recipient's "
 "IBAN and new payment terms or a due date on the draft. A corrected invoice "
 "contains the complete replacement amounts."
-msgstr "Eine Gutschrift verwendet positive Gutschriftsbeträge. Geben Sie im Entwurf die IBAN des Erstattungsempfängers sowie neue Zahlungsbedingungen oder ein Fälligkeitsdatum ein. Eine berichtigte Rechnung enthält die vollständigen Ersatzbeträge."
+msgstr ""
+"Eine Gutschrift verwendet positive Gutschriftsbeträge. Geben Sie im Entwurf "
+"die IBAN des Erstattungsempfängers sowie neue Zahlungsbedingungen oder ein "
+"Fälligkeitsdatum ein. Eine berichtigte Rechnung enthält die vollständigen "
+"Ersatzbeträge."
 
 #: django_xrechnung/templates/django_xrechnung/admin_adjustment.html:9
 msgid "Adjustment details"

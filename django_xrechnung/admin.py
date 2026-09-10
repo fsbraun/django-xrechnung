@@ -23,11 +23,13 @@ class AdjustmentForm(forms.Form):
     invoice_number = forms.CharField(label=_("Invoice number"), max_length=100)
     invoice_date = forms.DateField(
         label=_("Invoice date"),
-        initial=timezone.localdate, widget=forms.DateInput(attrs={"type": "date"})
+        initial=timezone.localdate,
+        widget=forms.DateInput(attrs={"type": "date"}),
     )
     adjustment_reason = forms.CharField(
         label=_("Adjustment reason"),
-        max_length=500, widget=forms.Textarea(attrs={"rows": 3})
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
     )
 
 
@@ -106,9 +108,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             {
                 "fields": ("preceding_invoice", "adjustment_reason"),
                 "classes": ("collapse",),
-                "description": _(
-                    "Required for credit notes and corrected invoices."
-                ),
+                "description": _("Required for credit notes and corrected invoices."),
             },
         ),
         (
@@ -463,6 +463,7 @@ class XRechnungLineItemAdmin(admin.ModelAdmin):
         return (obj is None or editable(obj.invoice)) and super().has_delete_permission(
             request, obj
         )
+
 
 # Register the separate, immutable inbound evidence views.
 from . import inbound_admin  # noqa: E402, F401

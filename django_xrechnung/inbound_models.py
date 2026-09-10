@@ -174,9 +174,7 @@ class ValidationAttempt(ImmutableEvidence):
     )
     evidence = models.JSONField(_("Evidence"), default=dict, blank=True)
     parsed = models.JSONField(_("Parsed values"), default=dict, blank=True)
-    reconciliation = models.JSONField(
-        _("Reconciliation"), default=dict, blank=True
-    )
+    reconciliation = models.JSONField(_("Reconciliation"), default=dict, blank=True)
 
     class Meta:
         verbose_name = _("Validation attempt")

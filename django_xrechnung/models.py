@@ -134,9 +134,7 @@ class XRechnungInvoice(models.Model):
         blank=True,
         help_text=_("National tax registration number (not VAT ID)"),
     )
-    supplier_vat_id = models.CharField(
-        _("Supplier VAT ID"), max_length=50, blank=True
-    )
+    supplier_vat_id = models.CharField(_("Supplier VAT ID"), max_length=50, blank=True)
     supplier_identifier = models.CharField(
         _("Supplier identifier"),
         max_length=100,
@@ -162,9 +160,7 @@ class XRechnungInvoice(models.Model):
     supplier_contact_phone = models.CharField(
         _("Supplier contact phone"), max_length=50, blank=True
     )
-    supplier_contact_email = models.EmailField(
-        _("Supplier contact email"), blank=True
-    )
+    supplier_contact_email = models.EmailField(_("Supplier contact email"), blank=True)
     supplier_endpoint = models.EmailField(
         _("Supplier electronic address"),
         blank=True,
