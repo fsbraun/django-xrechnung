@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
 from .inbound import ingest_document, retry_document
@@ -19,8 +20,8 @@ from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt
 
 
 class UploadForm(forms.Form):
-    inbox = forms.ModelChoiceField(queryset=Inbox.objects.none())
-    document = forms.FileField()
+    inbox = forms.ModelChoiceField(label=_("Inbox"), queryset=Inbox.objects.none())
+    document = forms.FileField(label=_("Document"))
 
 
 class EvidenceAdmin(admin.ModelAdmin):
@@ -49,18 +50,30 @@ class EvidenceAdmin(admin.ModelAdmin):
 @admin.register(Inbox)
 class InboxAdmin(EvidenceAdmin):
     list_display = ("name", "owner", "created_at")
+    fieldsets = (
+        (_("Inbox details"), {"fields": ("name", "owner")}),
+        (_("Metadata"), {"fields": ("created_at",), "classes": ("collapse",)}),
+    )
 
 
 @admin.register(ReceivedDocument)
 class ReceivedDocumentAdmin(EvidenceAdmin):
     list_display = ("filename", "inbox", "received_at", "size", "review_link")
     change_list_template = "admin/django_xrechnung/receipts.html"
+    fieldsets = (
+        (
+            _("Document details"),
+            {"fields": ("inbox", "filename", "media_type", "received_at")},
+        ),
+        (_("Integrity"), {"fields": ("size", "sha256")}),
+    )
 
-    @admin.display(description="Review")
+    @admin.display(description=_("Review"))
     def review_link(self, obj):
         return format_html(
-            '<a href="{}">Review receipt</a>',
+            '<a href="{}">{}</a>',
             reverse("admin:xrechnung_receipt", args=[obj.pk]),
+            _("Review receipt"),
         )
 
     def get_urls(self):
@@ -120,7 +133,7 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
             "admin/django_xrechnung/receipt_upload.html",
             {
                 **self.admin_site.each_context(request),
-                "title": "Receive invoice",
+                "title": _("Receive invoice"),
                 "form": form,
             },
         )
@@ -147,7 +160,7 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
             "admin/django_xrechnung/receipt_review.html",
             {
                 **self.admin_site.each_context(request),
-                "title": "Review received invoice",
+                "title": _("Review received invoice"),
                 "document": document,
                 "rows": rows,
                 "can_retry": request.user.has_perm(
@@ -159,7 +172,10 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
     def retry(self, request, pk):
         get_object_or_404(self.get_queryset(request), pk=pk)
         attempt = retry_document(pk, user=request.user)
-        messages.success(request, f"Processing attempt {attempt.pk} recorded.")
+        messages.success(
+            request,
+            _("Processing attempt %(number)s recorded.") % {"number": attempt.pk},
+        )
         return redirect("admin:xrechnung_receipt", pk)
 
     @staticmethod
@@ -196,3 +212,36 @@ class ValidationAttemptAdmin(EvidenceAdmin):
         "reconciliation_state",
     )
     exclude = ("report", "extracted_xml")
+    fieldsets = (
+        (_("Attempt details"), {"fields": ("document", "created_at")}),
+        (
+            _("Processing results"),
+            {
+                "fields": (
+                    "processing_state",
+                    "validation_state",
+                    "parsing_state",
+                    "reconciliation_state",
+                    "syntax",
+                    "profile",
+                    "detected_media_type",
+                    "findings",
+                )
+            },
+        ),
+        (
+            _("Extracted and reconciled values"),
+            {"fields": ("parsed", "reconciliation")},
+        ),
+        (
+            _("Evidence integrity"),
+            {
+                "fields": (
+                    "report_sha256",
+                    "extracted_xml_sha256",
+                    "evidence",
+                ),
+                "classes": ("collapse",),
+            },
+        ),
+    )
