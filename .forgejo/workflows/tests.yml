@@ -1,8 +1,6 @@
 # Codeberg Actions, using the account runner labelled codeberg-local.
 name: Tests
 on: [push, pull_request]
-permissions:
-  contents: read
 jobs:
   test:
     runs-on: codeberg-local
