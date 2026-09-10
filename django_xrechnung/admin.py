@@ -398,3 +398,6 @@ class XRechnungLineItemAdmin(admin.ModelAdmin):
         return (obj is None or editable(obj.invoice)) and super().has_delete_permission(
             request, obj
         )
+
+# Register the separate, immutable inbound evidence views.
+from . import inbound_admin  # noqa: E402, F401

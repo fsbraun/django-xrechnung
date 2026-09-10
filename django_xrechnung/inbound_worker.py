@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 
-def inspect_xml(source, limits):
+def inspect_xml(source, limits, *, snapshot_path=None):
     from lxml import etree
 
     parser = etree.XMLPullParser(
@@ -77,8 +77,31 @@ def inspect_xml(source, limits):
         "{urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2}CreditNote": "ubl_credit_note",
         "{urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100}CrossIndustryInvoice": "cii",
     }
+    syntax = syntaxes.get(root_tag, "unknown_xml")
+    if syntax != "unknown_xml" and snapshot_path is not None:
+        from .inbound_values import parse_values
+
+        try:
+            parsed = parse_values(root, syntax)
+        except ImportError:
+            parsed = {
+                "parsed": {},
+                "reconciliation": {},
+                "parsing_state": "unavailable",
+                "reconciliation_state": "not_run",
+                "findings": ["Install django-xrechnung[inbound] for CII parsing."],
+            }
+        except (ValueError, ArithmeticError, TypeError) as exc:
+            parsed = {
+                "parsed": {},
+                "reconciliation": {},
+                "parsing_state": "rejected",
+                "reconciliation_state": "not_run",
+                "findings": [str(exc)[:1000]],
+            }
+        snapshot_path.write_text(json.dumps(parsed))
     return {
-        "syntax": syntaxes.get(root_tag, "unknown_xml"),
+        "syntax": syntax,
         "profile": profile,
         "detected_media_type": "application/xml",
     }
@@ -118,9 +141,17 @@ def main():
                     - result["expanded_bytes"]
                     + extracted.stat().st_size,
                 }
-                result.update(inspect_xml(extracted, xml_limits))
+                result.update(
+                    inspect_xml(
+                        extracted,
+                        xml_limits,
+                        snapshot_path=source.with_name("parsed.json"),
+                    )
+                )
         else:
-            result = inspect_xml(source, limits)
+            result = inspect_xml(
+                source, limits, snapshot_path=source.with_name("parsed.json")
+            )
     except ImportError:
         result = {
             "unavailable": "Install django-xrechnung[inbound] for PDF extraction."

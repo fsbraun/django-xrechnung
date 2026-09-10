@@ -100,7 +100,30 @@ def test_corpus_receipts(case, accountant):
         assert attempt.detected_media_type == "application/pdf"
     if case["file"] == "multiple.pdf":
         assert not attempt.extracted_xml and len(attempt.evidence["attachments"]) == 2
-    assert attempt.parsing_state == attempt.reconciliation_state == "not_run"
+    if case["file"] in {
+        "ubl.xml",
+        "ubl-credit.xml",
+        "basic.xml",
+        "en16931.xml",
+        "xrechnung-cii.xml",
+        "xrechnung-cii-valid.xml",
+        "hybrid.pdf",
+        "misnamed.pdf",
+    }:
+        assert attempt.parsing_state == attempt.reconciliation_state == "accepted"
+    elif case["file"] == "rejected-cii.xml":
+        assert attempt.parsing_state == "accepted"
+        assert attempt.reconciliation_state == "rejected"
+    elif case["file"] in {
+        "minimum.xml",
+        "basicwl.xml",
+        "extended.xml",
+        "unsupported-profile.xml",
+    }:
+        assert attempt.parsing_state == "accepted"
+        assert attempt.reconciliation_state in {"accepted", "unsupported"}
+    else:
+        assert attempt.parsing_state == attempt.reconciliation_state == "not_run"
 
 
 @pytest.mark.parametrize("associated", [False, True])

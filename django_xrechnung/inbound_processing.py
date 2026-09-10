@@ -98,6 +98,8 @@ class ReceiptResult:
     report: bytes = b""
     extracted_xml: bytes = b""
     evidence: dict = field(default_factory=dict)
+    parsed: dict = field(default_factory=dict)
+    reconciliation: dict = field(default_factory=dict)
 
 
 def process_receipt(original, settings, limits):
@@ -178,11 +180,32 @@ def process_receipt(original, settings, limits):
             result.detected_media_type = (
                 "application/pdf" if is_pdf else inspected["detected_media_type"]
             )
+            parsed_file = work / "parsed.json"
+            if parsed_file.is_file():
+                with parsed_file.open("rb") as stream:
+                    snapshot = stream.read(
+                        max(limits["report_bytes"], limits["expanded_bytes"]) + 1
+                    )
+                if len(snapshot) > max(
+                    limits["report_bytes"], limits["expanded_bytes"]
+                ):
+                    raise ProcessingFailure(
+                        "Parsed snapshot exceeds the configured file limit."
+                    )
+                parsed = json.loads(snapshot)
+                for name in (
+                    "parsed",
+                    "reconciliation",
+                    "parsing_state",
+                    "reconciliation_state",
+                ):
+                    setattr(result, name, parsed[name])
+                result.findings.extend(parsed["findings"])
             selected = route(result.syntax, result.profile)
             if selected is None:
-                result.findings = [
+                result.findings.append(
                     "This syntax/profile is not supported for validation yet."
-                ]
+                )
                 return result
             home = validator_home(configured=settings.get("KOSIT_HOME", ""))
             result.evidence.update(
@@ -230,13 +253,15 @@ def process_receipt(original, settings, limits):
                 assess_report(result.report, code)
             except ValidationError as exc:
                 result.validation_state = "rejected"
-                result.findings = [str(message)[:1000] for message in exc.messages[:20]]
+                result.findings.extend(
+                    str(message)[:1000] for message in exc.messages[:20]
+                )
             else:
                 result.validation_state = "accepted"
     except (ProcessingFailure, ValidatorUnavailable, OSError, ValueError) as exc:
         result.processing_state = "failed"
         result.validation_state = "unavailable"
-        result.findings = [str(exc)[:1000]]
+        result.findings.append(str(exc)[:1000])
     finally:
         result.evidence["duration_seconds"] = round(time.monotonic() - started, 3)
     return result

@@ -25,10 +25,12 @@ XML, PDF, and the validation report are stored together when finalization succee
   before issuing, and preserve finalized documents against edits through the app.
 - **Django integration:** use the supplied admin, review pages, JSON read endpoints,
   document downloads, and Python services in your own workflows.
-- **Incoming document retention:** receive immutable originals through Python,
+- **Incoming invoice review:** receive immutable originals through Python, a
+  management command, or admin upload;
   deduplicate within owned inboxes, retain validation evidence, and retry failures.
   Validate UBL/CII XRechnung and Factur-X XML, including XML extracted from PDFs
-  with the optional `inbound` extra. Parsed fields and reconciliation remain planned.
+  with the optional `inbound` extra. Review parsed parties, lines and totals,
+  reconciliation mismatches, and unsupported fields without changing originals.
 
 Invoice validation and PDF rendering run on your application host. Invoice data
 is not uploaded to an external validation service.
@@ -40,12 +42,13 @@ including credit notes and corrections. Automated tests exercise real KoSIT
 acceptance and rejection, PDF output, permissions, calculations, migrations, and
 installation from a built wheel.
 
-The current scope covers German sellers and buyers, EUR, standard VAT, exemptions and reverse charge, email
-electronic addresses, and SEPA transfers to German IBANs. See the
+The current outgoing invoice scope covers German sellers and buyers, EUR, standard
+VAT, exemptions and reverse charge, email electronic addresses, and SEPA transfers
+to German IBANs. See the
 [supported invoice scenarios](docs/reference/supported-invoices.rst) for exact limits.
 
-Discounts, charges, attachments, additional countries, and transmission
-integrations are not yet supported. Settlement tracking and cumulative credit
+Creating invoices with discounts, charges, attachments, or additional countries,
+and transmission integrations, are not yet supported. Settlement tracking and cumulative credit
 limits remain outside the app. PDFs are separate printable documents; PDF/A and
 ZUGFeRD/Factur-X output are not supported.
 
@@ -78,7 +81,7 @@ reference, and explanation:
   [HTTP endpoints](docs/reference/http-api.rst).
 - Understand [finalization](docs/explanation/lifecycle.rst) and
   [VAT calculations](docs/explanation/calculations.rst).
-- [Receive documents through Python](docs/how-to/receive-documents.rst).
+- [Receive and review documents](docs/how-to/receive-documents.rst).
 
 For repository development, see [contributing](CONTRIBUTING.md).
 

@@ -131,6 +131,8 @@ class ValidationAttempt(ImmutableEvidence):
     extracted_xml = models.BinaryField(blank=True, default=bytes, editable=False)
     extracted_xml_sha256 = models.CharField(max_length=64, blank=True, editable=False)
     evidence = models.JSONField(default=dict, blank=True)
+    parsed = models.JSONField(default=dict, blank=True)
+    reconciliation = models.JSONField(default=dict, blank=True)
 
     def save(self, *args, **kwargs):
         self.extracted_xml = bytes(self.extracted_xml)

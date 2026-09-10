@@ -80,3 +80,18 @@ Log in at ``http://127.0.0.1:8000/admin/`` and visit
 ``http://127.0.0.1:8000/xrechnung/`` to review and download the XML and PDF. The
 example enables debug mode and accepts local hosts only; use your own project's
 deployment settings for a hosted service.
+
+Receive the generated invoice
+-----------------------------
+
+After creating the demo invoice, exercise receipt, duplicate admission and retry:
+
+.. code-block:: console
+
+   python example/manage.py receive_demo_invoice --owner admin
+
+Use your existing superuser's login instead of ``admin``. Pass ``--number`` if
+you created a different invoice number. Each run creates a demonstration inbox,
+receives the stored XML twice, and appends a retry. It prints receipt/attempt
+IDs, validation/parsing/reconciliation outcomes and the admin review URL.
+The first attempt and original bytes remain unchanged.

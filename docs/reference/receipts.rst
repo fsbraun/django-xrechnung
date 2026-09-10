@@ -65,7 +65,41 @@ Processing support
   ``unavailable`` with ``processing_state='failed'``. Other completed inspections
   use ``processing_state='completed'``.
 
-Parsing into invoice fields and reconciling totals both remain ``not_run``.
+Parsed snapshots and reconciliation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Migration 0007 adds ``parsed`` and ``reconciliation`` JSON snapshots to each
+immutable attempt. Earlier attempts keep empty snapshots and their original states;
+retry explicitly to obtain parsed values. Neither snapshot is an outbound model.
+
+``parsed['version'] == 1`` identifies the value shape. It includes document
+identifiers, supplier/buyer dictionaries, payment details, ``lines``, ``taxes``
+and ``amounts``. Numeric values and dates remain strings exactly as asserted
+(including CII date formats); absent values are ``None``. CII uses the pinned
+``drafthorse==2025.2.0`` reader from the ``inbound`` extra, with a projection of the
+original XML that retains lexical values. No received invoice is reserialized.
+``unmodeled`` lists unconsumed XML values/attributes and their original paths;
+the original XML remains authoritative. Repeated singleton fields make parsing
+``rejected`` rather than silently selecting a unique value.
+
+Reconciliation uses Decimal arithmetic with cent rounding, ``ROUND_HALF_UP``.
+It supports EUR document types 380/381/384, unit prices with absent or unit base
+quantities, and VAT groups S at 7%/19% or E/AE at 0%. It compares each line net
+with quantity times price, tax bases with grouped line nets, group VAT with the
+rounded base times rate, and document net/tax/gross/due totals with their sums.
+Credit notes retain their asserted signs. Results contain ``checks`` with
+``field``, ``asserted``, ``expected`` and ``matches``; any mismatch is ``rejected``.
+
+``unsupported`` includes a ``reason`` when calculations cannot be completed:
+nonzero allowances, charges, prepayments or rounding; allowance/charge elements;
+unknown calculation fields; other currencies/rates; ambiguous values; or missing
+line/tax detail (for example MINIMUM and BASIC WL). Partial checks never imply
+acceptance. Numbers must be finite, at most 50 characters, within ±10^18, with
+at most 12 decimal places. These calculation limits do not reject admission.
+
+Parsing, reconciliation and KoSIT validation are independent outcomes. A failed
+validator does not erase a parsed snapshot. An accepted reconciliation is a
+comparison of the supported arithmetic, not schema, tax-treatment or legal approval.
 Received documents cannot be passed to outbound ``finalize_invoice()``.
 
 These checks validate invoice XML, not PDF/A conformance or visible-PDF/XML
@@ -99,7 +133,7 @@ configuration is captured once per processing attempt.
      - Maximum XML nesting and PDF attachment-tree depth; cycles are rejected.
    * - ``seconds``
      - 180
-     - Wall-clock budget shared by inspection and validator execution.
+     - Wall-clock budget shared by inspection, parsing and validator execution.
    * - ``report_bytes``
      - 2097152
      - Validator output-file size cap and maximum retained report size.
@@ -111,4 +145,29 @@ XML/PDF inspection runs in a separate process, disables DTD loading and entity/n
 resolution, and has a 512 MiB address-space cap. Limit violations terminate
 processing without deleting the receipt. PDF decompression has output limits;
 unsupported attachment compression filters are rejected. Archives are not expanded.
+Parsed JSON has a file-size cap of the larger of ``report_bytes`` and
+``expanded_bytes``; it is not sent through the diagnostic output stream.
 Retries apply current settings while preserving earlier evidence.
+
+Normalized value keys
+---------------------
+
+The shared dictionaries used by UBL and CII snapshots have these keys:
+
+* ``supplier`` / ``buyer``: ``name``, ``identifier``, ``street``, ``city``,
+  ``postcode``, ``country``, ``endpoint``, ``endpoint_scheme``, ``contact_name``,
+  ``contact_phone``, ``contact_email`` and ``tax_identifiers`` (a list of asserted
+  ``value`` / ``scheme`` pairs).
+* Each ``lines`` entry: ``id``, ``name``, ``quantity``, ``unit``, ``price``,
+  ``base_quantity``, ``net``, ``category``, ``rate`` and ``tax_scheme``.
+* Each ``taxes`` entry: ``net``, ``tax``, ``category``, ``rate``, ``tax_scheme``,
+  ``exemption_reason`` and ``exemption_reason_code``.
+* ``amounts``: ``line_net``, ``net``, ``tax``, ``gross``, ``due``, ``prepaid``,
+  ``rounding``, ``allowance`` and ``charge``.
+* ``payment``: ``means``, ``reference``, ``account``, ``account_name``, ``terms``
+  and ``due_date``. UBL invoices can also assert ``due_date`` at document level.
+
+Read ``unmodeled`` for other fields, including richer addresses, alternative
+identifiers and delivery details. The parser does not choose among ambiguous
+singleton values or turn missing data into zero. ``unsupported_calculation_fields``
+lists paths that prevent complete reconciliation.

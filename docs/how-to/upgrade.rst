@@ -40,3 +40,7 @@ Existing receipts and reports remain unchanged; old attempts have empty extracti
 fields. Install the optional ``inbound`` extra and explicitly retry a receipt to
 produce new extraction/validation evidence. Reversing ``0006`` discards extracted
 XML evidence; back up the database before changing the migration state.
+
+Migration ``0007`` adds immutable parsed-value and reconciliation snapshots. Old
+attempts retain empty snapshots and their original outcomes; use explicit retry
+to parse previously received invoices. Install the ``inbound`` extra for CII parsing.

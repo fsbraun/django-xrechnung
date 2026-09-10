@@ -9,3 +9,7 @@ See the [example guide](../docs/how-to/example-project.rst) for environment setu
 migrations, and document generation. The app uses a local SQLite database and is
 intended for development. The secret comes from `DJANGO_SECRET_KEY`; local data
 and exports default to the ignored `example/var/` directory.
+
+After generating an invoice, run `python example/manage.py receive_demo_invoice
+--owner admin` with your existing superuser login. It demonstrates receipt,
+idempotent admission and append-only retry, and prints the admin review URL.

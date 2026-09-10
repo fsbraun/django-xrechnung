@@ -11,11 +11,33 @@ from django.conf import settings
 settings.configure(
     SECRET_KEY="installed-inbound-smoke",
     INSTALLED_APPS=[
+        "django.contrib.admin",
+        "django.contrib.sessions",
+        "django.contrib.messages",
         "django.contrib.auth",
         "django.contrib.contenttypes",
         "django_xrechnung",
     ],
     DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+    ALLOWED_HOSTS=["testserver"],
+    ROOT_URLCONF=__name__,
+    MIDDLEWARE=[
+        "django.contrib.sessions.middleware.SessionMiddleware",
+        "django.contrib.auth.middleware.AuthenticationMiddleware",
+        "django.contrib.messages.middleware.MessageMiddleware",
+    ],
+    TEMPLATES=[
+        {
+            "BACKEND": "django.template.backends.django.DjangoTemplates",
+            "APP_DIRS": True,
+            "OPTIONS": {
+                "context_processors": [
+                    "django.contrib.auth.context_processors.auth",
+                    "django.contrib.messages.context_processors.messages",
+                ]
+            },
+        }
+    ],
     DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
     DJANGO_XRECHNUNG={
         "KOSIT_HOME": os.environ["KOSIT_HOME"],
@@ -24,11 +46,16 @@ settings.configure(
 )
 django.setup()
 
+from django.contrib import admin  # noqa: E402
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.core.management import call_command  # noqa: E402
+from django.test import Client  # noqa: E402
+from django.urls import path, reverse  # noqa: E402
 
 import django_xrechnung  # noqa: E402
 from django_xrechnung.inbound import create_inbox, ingest_document  # noqa: E402
+
+urlpatterns = [path("admin/", admin.site.urls)]
 
 assert Path(django_xrechnung.__file__).is_relative_to(Path(sys.prefix))
 call_command("migrate", verbosity=0)
@@ -47,6 +74,19 @@ assert (
 )
 assert attempt.evidence["facturx_version"] == "6.8"
 assert attempt.report
+assert attempt.parsing_state == attempt.reconciliation_state == "accepted"
+assert attempt.parsed["supplier"]["name"]
+call_command(
+    "receive_document", user="smoke", inbox=inbox.pk, file=corpus / "hybrid.pdf"
+)
+assert receipt.attempts.count() == 1
+client = Client()
+client.force_login(user)
+review = client.get(reverse("admin:xrechnung_receipt", args=[receipt.pk]))
+assert review.status_code == 200
+assert b"Lieferant GmbH" in review.content
+assert b"Matches" in review.content
+assert client.get(reverse("admin:xrechnung_upload")).status_code == 200
 print(
-    "Installed inbound extra: PDF extraction, CII profile validation and retained evidence passed."
+    "Installed inbound extra: PDF extraction, CII validation/parsing/reconciliation, command and admin review passed."
 )

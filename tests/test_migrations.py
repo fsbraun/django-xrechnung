@@ -50,13 +50,18 @@ def test_upgrade_preserves_legacy_records_and_makes_them_drafts():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_extraction_migration_preserves_receipt_evidence():
+@pytest.mark.parametrize(
+    "old_name",
+    [
+        "0005_inbox_receiveddocument_validationattempt_and_more",
+        "0006_validationattempt_extracted_xml_and_more",
+    ],
+)
+def test_extraction_migration_preserves_receipt_evidence(old_name):
     import hashlib
 
     executor = MigrationExecutor(connection)
-    old = [
-        ("django_xrechnung", "0005_inbox_receiveddocument_validationattempt_and_more")
-    ]
+    old = [("django_xrechnung", old_name)]
     latest = executor.loader.graph.leaf_nodes()
     try:
         executor.migrate(old)
@@ -80,6 +85,14 @@ def test_extraction_migration_preserves_receipt_evidence():
             validation_state="unsupported",
             report=b"legacy report",
             evidence={"legacy": True},
+            **(
+                {
+                    "extracted_xml": b"<legacy/>",
+                    "extracted_xml_sha256": hashlib.sha256(b"<legacy/>").hexdigest(),
+                }
+                if old_name.startswith("0006")
+                else {}
+            ),
         )
         executor = MigrationExecutor(connection)
         executor.migrate(latest)
@@ -89,7 +102,16 @@ def test_extraction_migration_preserves_receipt_evidence():
         )
         assert bytes(upgraded.report) == b"legacy report"
         assert upgraded.evidence == {"legacy": True}
+        assert upgraded.parsed == upgraded.reconciliation == {}
+        assert upgraded.parsing_state == upgraded.reconciliation_state == "not_run"
         assert bytes(upgraded.document.original) == data
-        assert not upgraded.extracted_xml and upgraded.extracted_xml_sha256 == ""
+        if old_name.startswith("0006"):
+            assert bytes(upgraded.extracted_xml) == b"<legacy/>"
+            assert (
+                upgraded.extracted_xml_sha256
+                == hashlib.sha256(b"<legacy/>").hexdigest()
+            )
+        else:
+            assert not upgraded.extracted_xml and upgraded.extracted_xml_sha256 == ""
     finally:
         MigrationExecutor(connection).migrate(latest)

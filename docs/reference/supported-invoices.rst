@@ -8,7 +8,9 @@ These restrictions apply to creating outgoing invoices. The separate
 :doc:`receipt services <receipts>` retain incoming bytes, including malformed
 and unsupported documents. Receipt validation uses the pinned validator for
 UBL/CII XRechnung and documented Factur-X profiles, including XML extracted
-from PDFs. Parsed fields and total reconciliation are not yet available.
+from PDFs. Read-only parsed fields and Decimal reconciliation cover the current
+outbound arithmetic subset. Broader documents retain their asserted values and
+unsupported XML paths; unsupported calculations are reported explicitly.
 
 .. list-table:: Accepted finalization values
    :header-rows: 1

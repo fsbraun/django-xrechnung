@@ -79,3 +79,22 @@ def test_missing_owner_fails_without_creating_invoice(demo_runtime):
     with pytest.raises(CommandError, match="active superuser"):
         call_command(Command(), owner="missing")
     assert not XRechnungInvoice.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_receive_demo_preserves_first_attempt(demo_runtime, demo_owner):
+    from django_xrechnung.models import ReceivedDocument
+    from example.demo.management.commands.receive_demo_invoice import (
+        Command as ReceiveCommand,
+    )
+
+    invoice = create_demo_invoice(demo_owner)
+    output = StringIO()
+    call_command(ReceiveCommand(), owner=demo_owner.username, stdout=output)
+    receipt = ReceivedDocument.objects.get()
+    assert bytes(receipt.original) == invoice.xml_content.encode("utf-8")
+    assert receipt.attempts.count() == 2
+    assert all(a.reconciliation_state == "accepted" for a in receipt.attempts.all())
+    assert "created=False" in output.getvalue()
+    with pytest.raises(CommandError):
+        call_command(ReceiveCommand(), owner="missing")

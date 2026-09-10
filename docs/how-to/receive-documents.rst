@@ -2,8 +2,8 @@ Receive documents in your Django project
 ===========================================
 
 Receipt ingestion preserves incoming files separately from outgoing invoices.
-It is available through Python services; upload screens, an ingestion management
-command, parsed invoice fields, and total reconciliation are not yet provided.
+Use the Python services, the ``receive_document`` management command, or the
+Django admin upload to receive and review invoices. All three use the same service.
 
 After upgrading the package, run ``python manage.py migrate``. The receiving
 process needs a POSIX host for isolated processing and resource limits. Configure
@@ -17,7 +17,7 @@ optional dependencies alongside your package version:
 
    python -m pip install 'django-xrechnung[inbound] @ git+https://codeberg.org/fsbraun/django-xrechnung.git'
 
-The extra pins the PDF extractor and Factur-X rules. It uses the same local
+The extra pins the CII reader, PDF extractor and Factur-X rules. It uses the same local
 KoSIT/Java installation; processing does not call an external validation service.
 Missing optional dependencies leave an ``unavailable`` result and retained original.
 
@@ -73,8 +73,11 @@ Re-ingesting identical bytes into the same inbox returns the same receipt with
 ``created=False`` and does not reprocess it or replace its original metadata.
 The same bytes received in another inbox produce a separate receipt.
 
-Validation acceptance does not mean invoice fields were imported or totals
-reconciled. These are separate states and remain ``not_run`` in this release.
+Check ``parsing_state`` and ``reconciliation_state`` separately from validation.
+``attempt.parsed`` contains asserted party, line, payment, tax and total values.
+``attempt.reconciliation`` contains comparisons or an explicit reason that the
+calculation was not supported. Parsed values are read-only; they do not create
+outgoing invoices.
 See :doc:`../reference/receipts` for supported processing and outcome meanings.
 
 Receive a PDF with embedded XML
@@ -111,3 +114,32 @@ appends evidence; it never changes the original file or earlier attempts. An inb
 receipt, or attempt cannot be edited or deleted through the application's model
 methods. Related rows and owners are protected against cascading deletion.
 Your host application remains responsible for backups and retention administration.
+
+Use the management command
+--------------------------
+
+Use the login of an existing user with the permissions listed above and an inbox
+created through ``create_inbox()``:
+
+.. code-block:: console
+
+   python manage.py receive_document --user receiver --inbox 1 --file invoice.xml
+   python manage.py receive_document --user receiver --retry 42
+
+The command prints JSON with the receipt and attempt IDs, whether admission was
+new, and the processing outcomes. Rejected or unsupported invoices are retained
+and reported as outcomes; admission and permission errors fail the command.
+
+Upload and review in the admin
+------------------------------
+
+The receiving user also needs ``is_staff=True`` for Django admin access. Open
+**Received documents**, choose **Receive invoice**, select an accessible inbox,
+and upload XML or PDF. Open **Review receipt** to read asserted fields,
+reconciliation comparisons, unsupported XML paths and the history of attempts.
+Original, report and extracted-XML downloads return stored bytes as attachments.
+**Append processing attempt** reruns processing using current configuration.
+
+Upload and retry require CSRF-protected POST requests and run outside
+``ATOMIC_REQUESTS`` for all configured database aliases. Inboxes and receipt evidence
+have no admin edit/delete actions; create inboxes through the Python service.
