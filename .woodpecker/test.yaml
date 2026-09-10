@@ -6,7 +6,7 @@
 # the installed-wheel step can use the same pinned distribution.
 
 when:
-  - event: [push, pull_request, manual]
+  - event: [push, pull_request, manual, tag]
 
 matrix:
   include:
@@ -34,6 +34,7 @@ steps:
     environment:
       KOSIT_HOME: ${CI_WORKSPACE}/.kosit
       JAVA_BIN: java
+      XRECHNUNG_TEST_VALIDATOR_TIMEOUT: '180'
       XRECHNUNG_TEST_DB: ${DATABASE}
       XRECHNUNG_TEST_DB_HOST: postgres
       XRECHNUNG_TEST_DB_PORT: "5432"
@@ -45,7 +46,7 @@ steps:
       - apt-get update -qq
       - apt-get install -y --no-install-recommends default-jre-headless libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
       - python -m pip install --upgrade pip
-      - python -m pip install '.[test]' '${DJANGO}' build ruff
+      - python -m pip install '.[test,postgres]' '${DJANGO}' build ruff
       - python -c "import django; print('Django', django.__version__)"
       - python -m django_xrechnung.kosit "$KOSIT_HOME"
       - python -m pytest --require-kosit --cov=django_xrechnung --cov-branch --cov-report=term-missing

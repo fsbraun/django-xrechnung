@@ -83,6 +83,9 @@ warnings treated as errors.
 Where continuous integration runs
 ---------------------------------
 
+The workflows in ``.forgejo/workflows/`` can run on a Codeberg account runner;
+see :doc:`account-runner` for setup and reporting results on pull requests.
+
 The canonical pipelines are ``.woodpecker/test.yaml`` and
 ``.woodpecker/docs.yaml``, run by `Codeberg CI <https://ci.codeberg.org>`_ for
 the Codeberg repository. These files define the tested Python/Django
@@ -91,7 +94,12 @@ definitions under ``.github/workflows/`` serve an optional GitHub mirror and are
 not the canonical gate.
 
 With Docker and `act <https://nektosact.com/>`_ installed, run the GitHub mirror
-locally with ``act push``. PostgreSQL services use dynamically assigned host
-ports so parallel jobs do not collide with each other or a local database.
-Under act, test jobs connect directly to the ``postgres`` service on the
-container network.
+locally with ``act push``. Test jobs run in Python containers and connect to
+the ``postgres`` service on their private Docker network. No database port is
+published on the host, so parallel jobs do not collide with each other or a
+local database.
+
+CI allows 180 seconds per KoSIT invocation to accommodate slower runners.
+For local tests, set ``XRECHNUNG_TEST_VALIDATOR_TIMEOUT=180`` to use the same
+limit. This changes only the test settings; the application's default remains
+60 seconds.

@@ -10,6 +10,7 @@ import threading
 import pytest
 from django.db import connections
 
+from django_xrechnung.config import config
 from django_xrechnung.models import XRechnungInvoice
 from django_xrechnung.services import finalize_invoice
 
@@ -42,7 +43,7 @@ def test_concurrent_finalization_stores_one_set_of_artifacts(invoice):
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(timeout=120)
+        thread.join(timeout=int(config.get("VALIDATOR_TIMEOUT")) + 60)
         assert not thread.is_alive(), "finalization deadlocked"
 
     for outcome in results:
@@ -73,7 +74,7 @@ def test_concurrent_finalization_of_distinct_invoices_keeps_documents_separate(
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(timeout=120)
+        thread.join(timeout=int(config.get("VALIDATOR_TIMEOUT")) + 60)
         assert not thread.is_alive(), "finalization deadlocked"
 
     for outcome in results:

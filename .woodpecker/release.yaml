@@ -1,0 +1,45 @@
+# Publish only version tags after all test matrix entries and docs succeed.
+when:
+  - event: tag
+    ref: refs/tags/[0-9]*.[0-9]*.[0-9]*
+
+depends_on:
+  - test
+  - docs
+
+steps:
+  - name: build-release
+    image: python:3.12
+    commands:
+      - |
+        python - <<'PY'
+        import os
+        import re
+        import runpy
+        import tomllib
+        from pathlib import Path
+
+        version = tomllib.loads(Path('pyproject.toml').read_text())['project']['version']
+        package_version = runpy.run_path('django_xrechnung/__init__.py')['__version__']
+        tag = os.environ['CI_COMMIT_TAG']
+        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', tag):
+            raise SystemExit(f'Release tag must be numeric x.y.z: {tag}')
+        if tag != version or package_version != version:
+            raise SystemExit(
+                f'Release version mismatch: tag={tag}, metadata={version}, package={package_version}'
+            )
+        PY
+      - python -m pip install build twine
+      - python -m build --outdir release-dist
+      - python -m twine check --strict release-dist/*
+
+  - name: publish-pypi
+    image: python:3.12
+    environment:
+      TWINE_USERNAME: __token__
+      TWINE_PASSWORD:
+        from_secret: pypi_token
+      TWINE_NON_INTERACTIVE: '1'
+    commands:
+      - python -m pip install twine
+      - python -m twine upload --repository-url https://upload.pypi.org/legacy/ release-dist/*
