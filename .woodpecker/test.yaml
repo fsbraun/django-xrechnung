@@ -1,5 +1,5 @@
-# Canonical CI for codeberg.org/fsbraun/django-xrechnung, run by Woodpecker at
-# ci.codeberg.org. The matrix entries test the oldest supported Django/Python pair, the
+# Optional test mirror of .forgejo/workflows/tests.yml.
+# The matrix entries test the oldest supported Django/Python pair, the
 # newest supported pair, and one PostgreSQL run.
 #
 # The KoSIT validator is installed into the workspace so both the test step and

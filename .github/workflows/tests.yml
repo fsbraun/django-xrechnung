@@ -1,5 +1,5 @@
-# Optional mirror of the canonical Codeberg pipeline in .woodpecker/test.yaml.
-# Keep the matrix in both files identical.
+# Optional mirror of the canonical Codeberg workflow in .forgejo/workflows/tests.yml.
+# Keep the test matrices identical across mirrors.
 name: Tests
 on: [push, pull_request]
 permissions:

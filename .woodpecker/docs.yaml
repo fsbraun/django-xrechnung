@@ -1,4 +1,4 @@
-# Documentation build for codeberg.org/fsbraun/django-xrechnung (ci.codeberg.org).
+# Optional documentation mirror of .forgejo/workflows/tests.yml.
 # Warnings are errors, matching the documented repository gate.
 
 when:

@@ -83,15 +83,14 @@ warnings treated as errors.
 Where continuous integration runs
 ---------------------------------
 
-The workflows in ``.forgejo/workflows/`` can run on a Codeberg account runner;
-see :doc:`account-runner` for setup and reporting results on pull requests.
+The canonical workflow is ``.forgejo/workflows/tests.yml``, executed by the
+Codeberg account runner. It defines the Python/Django test combinations,
+PostgreSQL job, documentation build, and dependent tag publisher. See
+:doc:`account-runner` for setup and :doc:`release` for publication.
 
-The canonical pipelines are ``.woodpecker/test.yaml`` and
-``.woodpecker/docs.yaml``, run by `Codeberg CI <https://ci.codeberg.org>`_ for
-the Codeberg repository. These files define the tested Python/Django
-combinations, including the PostgreSQL job. The
-definitions under ``.github/workflows/`` serve an optional GitHub mirror and are
-not the canonical gate.
+The definitions under ``.github/workflows/`` and ``.woodpecker/`` remain optional
+test/documentation mirrors; they do not publish releases or replace a successful
+Codeberg Actions run.
 
 With Docker and `act <https://nektosact.com/>`_ installed, run the GitHub mirror
 locally with ``act push``. Test jobs run in Python containers and connect to
