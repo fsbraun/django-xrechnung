@@ -28,6 +28,7 @@ for profile, mode in [("xrechnung_3", "plain"), ("facturx_en16931", "facturx")]:
         invoice_type="384",
         adjustment_reason="Installed output verification",
     )
+    draft.due_date = date(2026, 10, 10)
     draft.xml_syntax, draft.xml_profile, draft.pdf_mode = "cii", profile, mode
     draft.save()
     invoice = finalize_invoice(draft)

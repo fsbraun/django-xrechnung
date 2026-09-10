@@ -49,6 +49,9 @@ Migration ``0008`` adds output selections and issuance evidence. Existing docume
 keep UBL/XRechnung/plain-PDF selections; finalized records are marked
 ``legacy-unattested``. Original XML, PDF and reports are unchanged, and no historical
 hash or hybrid conformance is invented. New issuance records hashes and evidence.
+Reversing ``0008`` drops the format selections, hashes and new reports. Once you
+have issued CII or hybrid documents, retain this schema and use a tested backup
+restore procedure when rolling back the application.
 
 PDF template overrides receive frozen invoice values instead of a live ORM model;
 field access and choice display labels remain available. Replace related-object

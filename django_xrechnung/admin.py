@@ -271,7 +271,13 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             super()
             .get_queryset(request)
             .visible_to(request.user)
-            .defer("xml_content", "pdf_content", "validation_report")
+            .defer(
+                "xml_content",
+                "pdf_content",
+                "validation_report",
+                "hybrid_report",
+                "embedded_validation_report",
+            )
         )
 
     def get_readonly_fields(self, request, obj=None):

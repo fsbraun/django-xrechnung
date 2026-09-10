@@ -67,7 +67,13 @@ class XRechnungInvoiceListView(InvoiceAccessMixin, ListView):
         queryset = (
             super()
             .get_queryset()
-            .defer("xml_content", "pdf_content", "validation_report")
+            .defer(
+                "xml_content",
+                "pdf_content",
+                "validation_report",
+                "hybrid_report",
+                "embedded_validation_report",
+            )
         )
         supplier = self.request.GET.get("supplier")
         if supplier:
@@ -147,7 +153,11 @@ class XRechnungInvoiceApiView:
     @api_permission
     def invoice_list_api(request):
         invoices = invoices_for(request.user).defer(
-            "xml_content", "pdf_content", "validation_report"
+            "xml_content",
+            "pdf_content",
+            "validation_report",
+            "hybrid_report",
+            "embedded_validation_report",
         )
         if request.GET.get("supplier"):
             invoices = invoices.filter(supplier_name__icontains=request.GET["supplier"])

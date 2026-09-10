@@ -222,3 +222,6 @@ htmlcov/
 
 # Local KoSIT validator installation used by CI and local runs
 .kosit/
+
+# Local pinned PDF/A checker
+.verapdf/

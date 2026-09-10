@@ -31,6 +31,7 @@ settings.configure(
     DJANGO_XRECHNUNG={
         "KOSIT_HOME": os.environ["KOSIT_HOME"],
         "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
+        "VALIDATOR_TIMEOUT": int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60")),
         "SELLER_DEFAULTS": {
             "supplier_name": "Test GmbH",
             "payment_account": "DE89370400440532013000",
@@ -58,7 +59,7 @@ urlpatterns = [path("xrechnung/", include("django_xrechnung.urls"))]
 assert Path(django_xrechnung.__file__).is_relative_to(Path(sys.prefix))
 call_command("migrate", verbosity=0)
 assert MigrationRecorder.Migration.objects.filter(
-    app="django_xrechnung", name="0005_inbox_receiveddocument_validationattempt_and_more"
+    app="django_xrechnung", name="0008_xrechnunginvoice_embedded_validation_report_and_more"
 ).exists()
 user = get_user_model().objects.create_superuser(
     "smoke", "smoke@example.org", "test-password"

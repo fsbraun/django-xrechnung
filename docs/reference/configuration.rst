@@ -39,7 +39,7 @@ dictionary. Overrides replace top-level values; dictionaries are not deep-merged
      - Pinned veraPDF 1.30.2 CLI jar; required only for Factur-X hybrid issuance.
 
 One configuration snapshot is used for all stages of a finalization. XML input,
-reports and diagnostics are bounded; PDF size is capped by ``expanded_bytes``.
+reports and diagnostics are bounded; hybrid PDF size is capped by ``expanded_bytes``.
 Missing tools, corrupt installations and limit violations leave the draft unissued.
 
 Seller defaults

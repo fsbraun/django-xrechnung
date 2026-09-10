@@ -42,6 +42,7 @@ settings.configure(
     DJANGO_XRECHNUNG={
         "KOSIT_HOME": os.environ["KOSIT_HOME"],
         "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
+        "VALIDATOR_TIMEOUT": int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60")),
     },
 )
 django.setup()
