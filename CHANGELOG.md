@@ -8,6 +8,14 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Added
 
+- Selectable CII XRechnung / Factur-X EN 16931 output using drafthorse and one
+  frozen calculated snapshot shared with UBL and WeasyPrint.
+- Factur-X PDF/A-3b output with exact CII attachment, XMP/ICC checks, pinned
+  veraPDF runtime validation and revalidation of extracted XML. Separate `cii`
+  and `hybrid` extras and a checksum-pinned veraPDF CLI installer.
+- Migration 0008 adds format choices, artifact hashes and XML/PDF/A evidence;
+  existing issued bytes stay unchanged and are marked legacy/unattested.
+
 - Read-only inbound party/line/amount snapshots, Decimal reconciliation with
   explicit unsupported outcomes, and preservation of unmodeled XML paths.
   Migration 0007 leaves earlier attempts unchanged. CII parsing uses drafthorse
@@ -32,6 +40,9 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 - Real validator, PDF, migration, and installed-package checks.
 
 ### Changed
+
+- Outbound validation uses the shared bounded, profile-specific result interface.
+  PDF overrides receive frozen values; issuance requires a POSIX host.
 
 - Project metadata and documentation link to the canonical Codeberg repository.
 - Added a documented compatibility and deprecation policy for future releases.

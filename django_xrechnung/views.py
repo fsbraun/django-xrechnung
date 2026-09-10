@@ -120,6 +120,11 @@ def serialize_invoice(invoice):
         "status": invoice.status,
         "supplier_name": invoice.supplier_name,
         "invoice_type": invoice.invoice_type,
+        "xml_syntax": invoice.xml_syntax,
+        "xml_profile": invoice.xml_profile,
+        "pdf_mode": invoice.pdf_mode,
+        "xml_sha256": invoice.xml_sha256,
+        "pdf_sha256": invoice.pdf_sha256,
         "adjustment_reason": invoice.adjustment_reason,
         "preceding_invoice": {
             "id": invoice.preceding_invoice_id,

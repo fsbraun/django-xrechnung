@@ -1,6 +1,4 @@
-import subprocess
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured, ValidationError
@@ -41,24 +39,49 @@ def test_report_error_ids_surface():
 def test_missing_validator_fails_closed(settings):
     settings.DJANGO_XRECHNUNG = {}
     with pytest.raises(ValidatorUnavailable, match="KOSIT_HOME"):
-        validate_xml(b"<Invoice/>")
+        validate_xml(
+            (Path(__file__).parent / "fixtures/valid_invoice.xml").read_bytes()
+        )
 
 
-def test_missing_report_and_timeout_fail_closed(monkeypatch, settings):
+def test_missing_report_and_timeout_fail_closed(monkeypatch, settings, tmp_path):
+    import json
+
+    from django_xrechnung.inbound_processing import ProcessingFailure
+    from django_xrechnung.inbound_profiles import XRECHNUNG_PROFILE
+
+    (tmp_path / "manifest.json").write_text("{}")
     monkeypatch.setattr(
-        "django_xrechnung.validation.validator_home", lambda: Path("/tmp/example-kosit")
+        "django_xrechnung.inbound_processing.validator_home", lambda **kwargs: tmp_path
+    )
+    outputs = iter(
+        [
+            (
+                0,
+                json.dumps(
+                    {
+                        "syntax": "ubl_invoice",
+                        "profile": XRECHNUNG_PROFILE,
+                        "detected_media_type": "application/xml",
+                    }
+                ).encode(),
+                b"",
+            ),
+            (0, b"", b""),
+        ]
     )
     monkeypatch.setattr(
-        "django_xrechnung.validation.subprocess.run",
-        Mock(return_value=Mock(returncode=0)),
+        "django_xrechnung.inbound_processing.run_bounded",
+        lambda *args, **kwargs: next(outputs),
     )
-    with pytest.raises(ValidatorUnavailable, match="no validation report"):
+    with pytest.raises(ValidatorUnavailable, match="no report"):
         validate_xml(b"<Invoice/>")
-    monkeypatch.setattr(
-        "django_xrechnung.validation.subprocess.run",
-        Mock(side_effect=subprocess.TimeoutExpired("java", 1)),
-    )
-    with pytest.raises(ValidatorUnavailable, match="timed out"):
+
+    def timed_out(*args, **kwargs):
+        raise ProcessingFailure("Processing exceeded the configured time limit.")
+
+    monkeypatch.setattr("django_xrechnung.inbound_processing.run_bounded", timed_out)
+    with pytest.raises(ValidatorUnavailable, match="time limit"):
         validate_xml(b"<Invoice/>")
 
 
@@ -135,3 +158,26 @@ def test_kosit_report_messages_include_rule_ids():
         ValidationError, match="BR-CO-26: Seller identification is missing"
     ):
         assess_report(report, 1)
+
+
+@pytest.mark.parametrize(
+    "supplied", [{"invalid": 1}, [], {"input_bytes": True}, {"seconds": 0}]
+)
+def test_output_limits_reject_invalid_configuration(supplied):
+    from django_xrechnung.validation import validate_document
+
+    with pytest.raises(ValueError):
+        validate_document(b"<x/>", settings={"VALIDATION_LIMITS": supplied})
+
+
+def test_output_limit_and_empty_acceptance_are_not_valid():
+    from django_xrechnung.inbound_processing import ReceiptResult
+    from django_xrechnung.validation import require_accepted, validate_document
+
+    result = validate_document(
+        b"<x/>", settings={"VALIDATION_LIMITS": {"input_bytes": 1}}
+    )
+    with pytest.raises(ValidationError, match="byte limit"):
+        require_accepted(result)
+    with pytest.raises(ValidationError):
+        require_accepted(ReceiptResult(validation_state="accepted"))

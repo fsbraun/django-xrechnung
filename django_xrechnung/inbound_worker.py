@@ -128,7 +128,11 @@ def main():
     try:
         source = Path(task["source"])
         result = {}
-        if task["mode"] == "pdf":
+        if task["mode"] == "hybrid":
+            from .hybrid import check_structure
+
+            result = check_structure(source, Path(task["expected"]), limits)
+        elif task["mode"] == "pdf":
             from .inbound_pdf import extract_xml
 
             extracted = source.with_name("extracted.xml")
@@ -154,7 +158,11 @@ def main():
             )
     except ImportError:
         result = {
-            "unavailable": "Install django-xrechnung[inbound] for PDF extraction."
+            "unavailable": (
+                "Install django-xrechnung[hybrid] for hybrid checking."
+                if task["mode"] == "hybrid"
+                else "Install django-xrechnung[inbound] for PDF extraction."
+            )
         }
     except Exception as exc:
         result["error"] = str(exc)[:1000]

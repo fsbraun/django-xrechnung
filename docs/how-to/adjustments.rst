@@ -81,3 +81,8 @@ For the syntax, see the `UBL credit-note reference
 `preceding-invoice reference rule
 <https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-peppol/DE-R-026/>`_.
 Finalization uses this application's pinned XRechnung KoSIT rules.
+
+CII output carries the same type codes, preceding-invoice reference, dates and
+reason through its CII binding. Adjustments inherit syntax/profile/PDF selections
+from their source, but remain editable drafts until finalized. See
+:doc:`output-formats` to select a different supported format on the new draft.

@@ -2,6 +2,7 @@
 
 from lxml import etree
 
+from .snapshot import freeze_invoice
 from .vat import exemption_details
 
 CUSTOMIZATION_ID = (
@@ -79,8 +80,10 @@ def tax_category(parent, name, category, rate, reasons=None):
     element(element(node, "cac:TaxScheme"), "cbc:ID", "VAT")
 
 
-def render_ubl(invoice, lines, totals):
+def render_ubl(invoice, lines=None, totals=None):
     """Serialize validated data. Public downloads use finalized artifacts only."""
+    invoice = freeze_invoice(invoice, lines, totals)
+    lines, totals = invoice.lines, invoice.totals
     credit = invoice.is_credit_note
     document = "CreditNote" if credit else "Invoice"
     namespaces = NS | {

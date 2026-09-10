@@ -19,6 +19,8 @@ class XRechnungConfig:
         "VALIDATOR_TIMEOUT": 60,
         "SELLER_DEFAULTS": {},
         "INBOUND_LIMITS": {},
+        "VALIDATION_LIMITS": {},
+        "VERAPDF_JAR": "",
     }
 
     def get(self, key, default=None):

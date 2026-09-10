@@ -6,6 +6,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django_xrechnung.defaults import get_seller_defaults
 from django_xrechnung.models import XRechnungInvoice
 from django_xrechnung.services import create_invoice, finalize_invoice
+from tests.validation_helpers import accepted_validation
 
 from .test_admin import admin_url, form_data
 
@@ -106,7 +107,7 @@ def test_finalized_documents_do_not_change_with_defaults(
     invoice, seller_defaults, monkeypatch
 ):
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_xml", lambda xml: "accepted-report"
+        "django_xrechnung.validation.validate_document", accepted_validation
     )
     finished = finalize_invoice(invoice)
     seller_defaults["supplier_name"] = "Changed Seller"

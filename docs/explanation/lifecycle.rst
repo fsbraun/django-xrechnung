@@ -7,15 +7,18 @@ stored data, validated XML, and printable PDF must describe the same invoice.
 
 Finalization reloads the persisted invoice and lines under a database transaction
 lock. It checks required fields and supported business cases, reconciles totals,
-serializes UBL XML, runs the local KoSIT validator, and renders the PDF with
+freezes the calculated invoice values, serializes the selected UBL/CII XML,
+runs the local KoSIT validator, and renders the PDF with
 WeasyPrint. Only when these steps succeed does it store both documents, the
 validation report, validator label, and finalization timestamp together.
 A failure leaves the invoice as a draft.
 
 The PDF and XML serve different readers. XML is the structured electronic invoice;
 the PDF is a human-readable rendering of the same data. The PDF is generated
-from the invoice and calculated totals, rather than embedded inside the XML or
-combined into a Factur-X file.
+from the same frozen invoice values and calculated totals as the XML. In hybrid
+mode, the PDF embeds the validated XML as a Factur-X file. That mode
+checks PDF/A-3b with veraPDF, verifies the attachment and metadata, and validates
+the extracted XML before committing the issued artifacts.
 
 Finalized invoices are immutable through the supported model, admin, and view
 interfaces. Repeating finalization returns the stored artifacts. Downloads do

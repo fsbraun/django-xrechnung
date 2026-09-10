@@ -13,7 +13,7 @@ Services
 .. py:function:: django_xrechnung.services.finalize_invoice(invoice)
 
    Reload a saved invoice and its lines under a transaction lock, validate,
-   generate XML and PDF, and store both with the KoSIT report. Returns the refreshed
+   freeze calculated values, generate the selected XML and PDF, and store both with the KoSIT report. Returns the refreshed
    invoice. Save pending changes before calling. Repeated calls on a finalized
    invoice return its stored artifacts. Caller authorization is the integration's
    responsibility.
@@ -44,6 +44,14 @@ Services
    ``ValidationError`` and leaves no partial copy. Callers enforce authorization.
    See :doc:`../how-to/adjustments` for the review and issuance workflow.
 
+.. py:function:: django_xrechnung.validation.validate_document(xml, *, settings=None)
+
+   Return the structured bounded validation result, including ``validation_state``,
+   original ``report`` bytes, findings, profile and tool evidence. Supports the same
+   pinned routes as receipt validation. ``require_accepted(result)`` returns report
+   text or raises ``ValidationError`` / ``ValidatorUnavailable``. The existing
+   ``validate_xml(xml)`` report-or-exception API remains available.
+
 Invoice model
 -------------
 
@@ -67,9 +75,14 @@ Invoice model
   reverse relation ``adjustments``) and ``adjustment_reason`` (500 characters).
 * VAT exemption: ``tax_exemption_reason`` (500 characters), required when E lines
   are present, and empty otherwise at finalization.
+* Output: ``xml_syntax`` (``ubl``/``cii``), ``xml_profile`` (``xrechnung_3``/
+  ``facturx_en16931``), and ``pdf_mode`` (``plain``/``facturx``).
 * Calculated fields: ``net_amount``, ``tax_amount``, ``total_amount``.
 * Stored artifacts: ``xml_content`` (text), ``pdf_content`` (binary),
-  ``validation_report`` (text), and ``validator_version``.
+  ``validation_report`` (text), and ``validator_version``. New issuance also stores
+  ``xml_sha256``, ``pdf_sha256``, ``report_sha256``, and an ``evidence`` manifest.
+  Hybrid issuance additionally retains ``hybrid_report`` and
+  ``embedded_validation_report`` (text); their hashes are in ``evidence["hybrid"]``.
 
 Use ``bytes(invoice.pdf_content)`` to obtain portable PDF bytes. Amounts and
 artifacts are managed by the app. Drafts can be incomplete; finalization enforces

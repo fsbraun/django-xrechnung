@@ -2,6 +2,7 @@
 
 from django.template.loader import render_to_string
 
+from .snapshot import freeze_invoice
 from .vat import PDF_LABELS, exemption_details
 
 
@@ -14,7 +15,9 @@ def _no_external_resources(url, *args, **kwargs):
     raise ValueError("External resources are disabled for invoice PDFs.")
 
 
-def render_pdf(invoice, lines, totals):
+def render_pdf(invoice, lines=None, totals=None, *, xml=None):
+    invoice = freeze_invoice(invoice, lines, totals)
+    lines, totals = invoice.lines, invoice.totals
     try:
         from weasyprint import HTML
     except (ImportError, OSError) as exc:
@@ -57,4 +60,23 @@ def render_pdf(invoice, lines, totals):
             ],
         },
     )
-    return HTML(string=html, url_fetcher=_no_external_resources).write_pdf()
+    document = HTML(string=html, url_fetcher=_no_external_resources)
+    if invoice.pdf_mode == "facturx":
+        from weasyprint import Attachment
+
+        from .hybrid import metadata
+
+        if not xml:
+            raise ValueError("Hybrid PDF rendering requires validated CII bytes.")
+        rendered = document.render()
+        rendered.metadata.attachments = [
+            Attachment(
+                string=xml,
+                name="factur-x.xml",
+                relationship="Alternative",
+                url_fetcher=_no_external_resources,
+            )
+        ]
+        rendered.metadata.xmp_metadata = [metadata()]
+        return rendered.write_pdf(pdf_variant="pdf/a-3b")
+    return document.write_pdf()

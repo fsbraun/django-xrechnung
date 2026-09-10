@@ -44,6 +44,7 @@
     {% endif %}
     {% if invoice.is_credit_note %}<p>This document credits the buyer. Amounts are positive credit amounts.</p>{% endif %}
     <p><strong>Status:</strong> {{ invoice.get_status_display }}</p>
+    <p><strong>Output:</strong> {{ invoice.get_xml_syntax_display }} · {{ invoice.get_xml_profile_display }} · {{ invoice.get_pdf_mode_display }}</p>
     {% if errors %}
     <div role="alert" class="invoice-section">
         <h3>Invoice could not be finalized</h3>

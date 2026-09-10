@@ -20,7 +20,7 @@ dictionary. Overrides replace top-level values; dictionaries are not deep-merged
      - Java executable name or absolute path.
    * - ``VALIDATOR_TIMEOUT``
      - ``60``
-     - Validation subprocess timeout in seconds.
+     - Time budget for each XML validation or hybrid-checking stage, in seconds.
    * - ``PAGINATION_SIZE``
      - ``20``
      - HTML list page size, clamped to 1–200.
@@ -30,6 +30,17 @@ dictionary. Overrides replace top-level values; dictionaries are not deep-merged
    * - ``INBOUND_LIMITS``
      - ``{}``
      - Overrides for the bounded receipt limits in :doc:`receipts`.
+
+   * - ``VALIDATION_LIMITS``
+     - ``{}``
+     - Outbound validation limits; same keys/defaults as :doc:`receipts`, with ``seconds`` defaulting to ``VALIDATOR_TIMEOUT``.
+   * - ``VERAPDF_JAR``
+     - ``""``
+     - Pinned veraPDF 1.30.2 CLI jar; required only for Factur-X hybrid issuance.
+
+One configuration snapshot is used for all stages of a finalization. XML input,
+reports and diagnostics are bounded; PDF size is capped by ``expanded_bytes``.
+Missing tools, corrupt installations and limit violations leave the draft unissued.
 
 Seller defaults
 ---------------

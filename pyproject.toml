@@ -43,6 +43,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+cii = ["drafthorse==2025.2.0", "factur-x==6.8"]
+hybrid = ["drafthorse==2025.2.0", "pypdf==6.18.0", "factur-x==6.8"]
 inbound = [
     "drafthorse==2025.2.0",
     "pypdf==6.18.0",
@@ -95,6 +97,7 @@ python_files = ["tests.py", "test_*.py", "*_tests.py"]
 testpaths = ["tests"]
 markers = [
     "kosit: requires the pinned local KoSIT validator and Java",
+    "hybrid: requires the pinned veraPDF conformance checker",
     "concurrency: requires a backend with real row locking (PostgreSQL)",
 ]
 addopts = [

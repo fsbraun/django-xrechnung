@@ -4,7 +4,8 @@ Install the development tools from a checkout:
 
 ```bash
 python -m pip install -e '.[test,postgres]' build ruff
-KOSIT_HOME=/path/to/kosit JAVA_BIN=java python -m pytest --require-kosit --cov=django_xrechnung --cov-branch --cov-report=term-missing
+python -m django_xrechnung.verapdf /path/to/verapdf --java java
+KOSIT_HOME=/path/to/kosit VERAPDF_JAR=/path/to/verapdf/cli-1.30.2.jar JAVA_BIN=java python -m pytest --require-kosit --require-hybrid --cov=django_xrechnung --cov-branch --cov-report=term-missing
 python -m django check --settings=tests.settings
 python -m django makemigrations --check --dry-run --settings=tests.settings
 ruff check django_xrechnung tests docs example
@@ -28,7 +29,9 @@ to get the required coverage support. The combined line and branch coverage
 threshold is 91%.
 
 Pull request checks are configured in `.forgejo/workflows/tests.yml`.
-Required checks include real KoSIT validation, branch coverage, migrations,
+Use Java 21 for the pinned veraPDF checker. Hybrid checks must run with both
+`--require-kosit` and `--require-hybrid`; missing tools fail collection.
+Required checks include real KoSIT and veraPDF validation, branch coverage, migrations,
 package installation, example smoke checks and Sphinx warnings as errors.
 Publishing is configured separately in `.forgejo/workflows/publish.yml` and runs
 on version tags without running or waiting for tests and docs. Numeric `x.y.z`

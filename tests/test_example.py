@@ -9,6 +9,7 @@ from django_xrechnung.models import XRechnungInvoice
 from django_xrechnung.validation import ValidatorUnavailable
 from example.demo.first_invoice import create_demo_invoice
 from example.demo.management.commands.create_demo_invoice import Command
+from tests.validation_helpers import accepted_validation
 
 pytestmark = pytest.mark.django_db
 
@@ -24,7 +25,7 @@ def demo_owner(django_user_model):
 def demo_runtime(settings, tmp_path, monkeypatch):
     settings.DATA_DIR = tmp_path
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_xml", lambda xml: "accepted"
+        "django_xrechnung.validation.validate_document", accepted_validation
     )
     monkeypatch.setattr("django_xrechnung.pdf.render_pdf", lambda *args: b"%PDF-demo")
 
@@ -36,10 +37,10 @@ def test_demo_requires_existing_superuser(accountant):
 
 
 def test_validator_failure_rolls_back_fixture(demo_owner, monkeypatch):
-    def fail(xml):
+    def fail(xml, **kwargs):
         raise ValidatorUnavailable("Unavailable for test")
 
-    monkeypatch.setattr("django_xrechnung.validation.validate_xml", fail)
+    monkeypatch.setattr("django_xrechnung.validation.validate_document", fail)
     with pytest.raises(ValidatorUnavailable):
         create_demo_invoice(demo_owner)
     assert not XRechnungInvoice.objects.exists()

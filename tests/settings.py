@@ -121,6 +121,7 @@ TESTING = True
 
 DJANGO_XRECHNUNG = {
     "KOSIT_HOME": os.environ.get("KOSIT_HOME", ""),
+    "VERAPDF_JAR": os.environ.get("VERAPDF_JAR", ""),
     "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
     "VALIDATOR_TIMEOUT": int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60")),
 }

@@ -1,8 +1,6 @@
 """Run the official local validator and fail closed on missing or rejected reports."""
 
 import json
-import subprocess
-import tempfile
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
@@ -79,39 +77,46 @@ def assess_report(report, returncode):
     return report.decode("utf-8")
 
 
+def validation_limits(settings):
+    from .inbound import DEFAULT_LIMITS
+
+    supplied = settings.get("VALIDATION_LIMITS", {})
+    if not isinstance(supplied, dict) or supplied.keys() - DEFAULT_LIMITS.keys():
+        raise ValueError("VALIDATION_LIMITS must use documented processing limit keys.")
+    limits = {
+        **DEFAULT_LIMITS,
+        "seconds": settings.get("VALIDATOR_TIMEOUT", 60),
+        **supplied,
+    }
+    if any(type(value) is not int or value <= 0 for value in limits.values()):
+        raise ValueError("Validation limits must be positive integers.")
+    return limits
+
+
+def validate_document(xml, *, settings=None):
+    """Return bounded, profile-specific validation and immutable evidence values."""
+    from .inbound_processing import ReceiptResult, process_receipt
+
+    settings = config.snapshot() if settings is None else settings
+    limits = validation_limits(settings)
+    if len(xml) > limits["input_bytes"]:
+        return ReceiptResult(
+            validation_state="rejected",
+            findings=["XML exceeds the configured validation byte limit."],
+        )
+    return process_receipt(xml, settings, limits)
+
+
+def require_accepted(result):
+    if result.validation_state == "unavailable":
+        raise ValidatorUnavailable("; ".join(result.findings))
+    if result.validation_state != "accepted" or not result.report:
+        raise ValidationError(
+            result.findings or ["Invoice validation did not accept the document."]
+        )
+    return bytes(result.report).decode("utf-8")
+
+
 def validate_xml(xml):
-    home = validator_home()
-    with tempfile.TemporaryDirectory(prefix="xrechnung-validation-") as directory:
-        work = Path(directory)
-        source = work / "invoice.xml"
-        source.write_bytes(xml)
-        command = [
-            str(config.get("JAVA_BIN")),
-            "-Xmx512m",
-            "-jar",
-            str(home / JAR_NAME),
-            "-s",
-            str(home / "scenarios.xml"),
-            "-r",
-            str(home),
-            "-o",
-            str(work),
-            str(source),
-        ]
-        try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                timeout=int(config.get("VALIDATOR_TIMEOUT")),
-                check=False,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise ValidatorUnavailable(
-                "KoSIT could not run or timed out. Check Java and the validator installation."
-            ) from exc
-        report = work / "invoice-report.xml"
-        if not report.is_file():
-            raise ValidatorUnavailable(
-                "KoSIT produced no validation report. Check the validator installation."
-            )
-        return assess_report(report.read_bytes(), result.returncode)
+    """Compatibility API: accepted report text, otherwise the existing exceptions."""
+    return require_accepted(validate_document(xml))

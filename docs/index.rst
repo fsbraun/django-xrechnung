@@ -25,6 +25,7 @@ solving a problem, looking up facts, and understanding the design.
    how-to/adjustments
    how-to/seller-defaults
    how-to/permissions
+   how-to/output-formats
    how-to/customize-pdf
    how-to/troubleshoot
    how-to/upgrade

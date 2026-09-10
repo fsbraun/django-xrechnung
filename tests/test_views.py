@@ -3,6 +3,8 @@ from django.contrib.auth.models import Permission
 from django.test import Client
 from django.urls import reverse
 
+from tests.validation_helpers import accepted_validation
+
 pytestmark = pytest.mark.django_db
 
 
@@ -86,7 +88,7 @@ def test_draft_downloads_rejected(client, accountant, invoice):
 
 def test_finalize_and_both_downloads(client, accountant, invoice, monkeypatch):
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_xml", lambda xml: "accepted-report"
+        "django_xrechnung.validation.validate_document", accepted_validation
     )
     client.force_login(accountant)
     assert client.get(url("invoice_finalize", invoice)).status_code == 405

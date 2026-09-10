@@ -69,6 +69,23 @@ class XRechnungInvoice(models.Model):
         DRAFT = "draft", _("Draft")
         FINALIZED = "finalized", _("Finalized")
 
+    xml_syntax = models.CharField(
+        max_length=10, default="ubl", choices=[("ubl", "UBL 2.1"), ("cii", "CII")]
+    )
+    xml_profile = models.CharField(
+        max_length=30,
+        default="xrechnung_3",
+        choices=[
+            ("xrechnung_3", "XRechnung 3.0"),
+            ("facturx_en16931", "Factur-X EN 16931"),
+        ],
+    )
+    pdf_mode = models.CharField(
+        max_length=10,
+        default="plain",
+        choices=[("plain", "Printable PDF"), ("facturx", "Factur-X PDF/A-3b")],
+    )
+
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -192,6 +209,12 @@ class XRechnungInvoice(models.Model):
     pdf_content = models.BinaryField(blank=True, default=bytes, editable=False)
     validation_report = models.TextField(blank=True, editable=False)
     validator_version = models.CharField(max_length=100, blank=True, editable=False)
+    xml_sha256 = models.CharField(max_length=64, blank=True, editable=False)
+    pdf_sha256 = models.CharField(max_length=64, blank=True, editable=False)
+    report_sha256 = models.CharField(max_length=64, blank=True, editable=False)
+    evidence = models.JSONField(default=dict, blank=True, editable=False)
+    hybrid_report = models.TextField(blank=True, editable=False)
+    embedded_validation_report = models.TextField(blank=True, editable=False)
     finalized_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -222,6 +245,15 @@ class XRechnungInvoice(models.Model):
     def clean(self):
         super().clean()
         errors = {}
+        if self.xml_syntax == "ubl" and self.xml_profile != "xrechnung_3":
+            errors["xml_profile"] = "UBL output requires the XRechnung profile."
+        if self.pdf_mode == "facturx" and (self.xml_syntax, self.xml_profile) != (
+            "cii",
+            "facturx_en16931",
+        ):
+            errors["pdf_mode"] = (
+                "Hybrid output requires CII and the Factur-X EN 16931 profile."
+            )
         if self.invoice_type in {"381", "384"}:
             if not self.preceding_invoice_id:
                 errors["preceding_invoice"] = (
@@ -287,6 +319,12 @@ class XRechnungInvoice(models.Model):
                 "pdf_content",
                 "validation_report",
                 "validator_version",
+                "xml_sha256",
+                "pdf_sha256",
+                "report_sha256",
+                "evidence",
+                "hybrid_report",
+                "embedded_validation_report",
                 "finalized_at",
             )
             defaults = type(self)()

@@ -44,3 +44,15 @@ XML evidence; back up the database before changing the migration state.
 Migration ``0007`` adds immutable parsed-value and reconciliation snapshots. Old
 attempts retain empty snapshots and their original outcomes; use explicit retry
 to parse previously received invoices. Install the ``inbound`` extra for CII parsing.
+
+Migration ``0008`` adds output selections and issuance evidence. Existing documents
+keep UBL/XRechnung/plain-PDF selections; finalized records are marked
+``legacy-unattested``. Original XML, PDF and reports are unchanged, and no historical
+hash or hybrid conformance is invented. New issuance records hashes and evidence.
+
+PDF template overrides receive frozen invoice values instead of a live ORM model;
+field access and choice display labels remain available. Replace related-object
+queries or model-method calls in overrides with the supplied values. The existing
+``render_ubl(invoice, lines, totals)``, ``render_pdf(invoice, lines, totals)`` and
+``validate_xml(xml)`` calling conventions remain supported. Finalization now uses
+bounded POSIX validation workers for every output syntax.

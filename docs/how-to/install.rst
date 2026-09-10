@@ -9,8 +9,8 @@ See the Python and Django version badges in the
 release compatibility. For a source installation, ``pyproject.toml`` declares
 the dependencies that pip resolves.
 
-The application host needs Java 11+ for KoSIT and Pango 1.44+ with fonts for WeasyPrint 70.
-CI uses Java 21. On Debian/Ubuntu, install the PDF dependencies:
+The application host needs POSIX process/resource limits, Java 11+ for KoSIT,
+and Pango 1.44+ with fonts for WeasyPrint 70. Use Java 21 for hybrid output. On Debian/Ubuntu, install the PDF dependencies:
 
 .. code-block:: console
 
@@ -79,3 +79,5 @@ and ``--rules-archive PATH`` to the same command. The same checksums apply.
 Now follow :doc:`../tutorials/first-invoice` or assign staff permissions using
 :doc:`permissions`. Use your project's normal deployment process for database
 backups, authentication, and serving Django.
+
+For CII and PDF/A-3b with embedded invoice XML, follow :doc:`output-formats`.

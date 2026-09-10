@@ -77,6 +77,10 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         "status",
         "finalized_at",
         "validator_version",
+        "xml_sha256",
+        "pdf_sha256",
+        "report_sha256",
+        "evidence",
         "created_at",
         "updated_at",
         "downloads",
@@ -91,6 +95,9 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                     "invoice_date",
                     "service_date",
                     "invoice_type",
+                    "xml_syntax",
+                    "xml_profile",
+                    "pdf_mode",
                     "preceding_invoice",
                     "adjustment_reason",
                     "buyer_reference",
@@ -155,6 +162,10 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                 "fields": (
                     "finalized_at",
                     "validator_version",
+                    "xml_sha256",
+                    "pdf_sha256",
+                    "report_sha256",
+                    "evidence",
                     "created_at",
                     "updated_at",
                 ),
@@ -398,6 +409,7 @@ class XRechnungLineItemAdmin(admin.ModelAdmin):
         return (obj is None or editable(obj.invoice)) and super().has_delete_permission(
             request, obj
         )
+
 
 # Register the separate, immutable inbound evidence views.
 from . import inbound_admin  # noqa: E402, F401

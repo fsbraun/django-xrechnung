@@ -1,8 +1,11 @@
 """Calculations and the transaction that turns a draft into a finished invoice."""
 
+import copy
+import hashlib
 import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
+from importlib.metadata import version
 
 from django.core.exceptions import ValidationError
 from django.db import models, router, transaction
@@ -276,10 +279,14 @@ def finalize_invoice(invoice):
     Permissions belong to the caller (admin/view); trusted Python integrations can
     call this service directly. No remote service receives invoice data.
     """
+    from .cii import render_cii, require_cii
+    from .config import config
+    from .hybrid import checker, validate_hybrid
     from .models import XRechnungInvoice
     from .pdf import render_pdf
+    from .snapshot import freeze_invoice
     from .ubl import render_ubl
-    from .validation import VALIDATOR_LABEL, validate_xml
+    from .validation import VALIDATOR_LABEL, require_accepted, validate_document
 
     if not isinstance(invoice, XRechnungInvoice):
         raise ValidationError("Only outbound invoice drafts can be finalized.")
@@ -293,9 +300,53 @@ def finalize_invoice(invoice):
             return current
         lines = list(current.line_items.using(using).order_by("position"))
         totals = validate_invoice(current, lines)
-        xml = render_ubl(current, lines, totals)
-        report = validate_xml(xml)
-        pdf = render_pdf(current, lines, totals)
+        settings = copy.deepcopy(config.snapshot())
+        if current.xml_syntax == "cii":
+            require_cii()
+        if current.pdf_mode == "facturx":
+            checker(settings)
+        snapshot = freeze_invoice(current, lines, totals)
+        xml = (
+            render_cii(snapshot)
+            if current.xml_syntax == "cii"
+            else render_ubl(snapshot)
+        )
+        validation = validate_document(xml, settings=settings)
+        report = require_accepted(validation)
+        if current.pdf_mode == "facturx":
+            pdf = render_pdf(snapshot, xml=xml)
+            hybrid = validate_hybrid(pdf, xml, settings)
+        else:
+            pdf = render_pdf(snapshot, snapshot.lines, snapshot.totals)
+            hybrid = None
+        hashes = {
+            "xml_sha256": hashlib.sha256(xml).hexdigest(),
+            "pdf_sha256": hashlib.sha256(pdf).hexdigest(),
+            "report_sha256": hashlib.sha256(report.encode("utf-8")).hexdigest(),
+        }
+        evidence = {
+            "provenance": "issued",
+            "syntax": current.xml_syntax,
+            "profile": current.xml_profile,
+            "profile_identifier": validation.profile,
+            "pdf_mode": current.pdf_mode,
+            "validation": validation.evidence,
+            "weasyprint": version("weasyprint"),
+            **hashes,
+        }
+        if current.xml_syntax == "cii":
+            evidence["drafthorse"] = version("drafthorse")
+        if hybrid:
+            evidence["hybrid"] = {
+                **hybrid.evidence,
+                "report_sha256": hashlib.sha256(
+                    hybrid.report.encode("utf-8")
+                ).hexdigest(),
+                "embedded_report_sha256": hashlib.sha256(
+                    hybrid.embedded_report.encode("utf-8")
+                ).hexdigest(),
+            }
+
         now = timezone.now()
         models.QuerySet.update(
             XRechnungInvoice.objects.using(using).filter(pk=current.pk),
@@ -304,6 +355,10 @@ def finalize_invoice(invoice):
             pdf_content=pdf,
             validation_report=report,
             validator_version=VALIDATOR_LABEL,
+            **hashes,
+            evidence=evidence,
+            hybrid_report=hybrid.report if hybrid else "",
+            embedded_validation_report=hybrid.embedded_report if hybrid else "",
             finalized_at=now,
             updated_at=now,
         )

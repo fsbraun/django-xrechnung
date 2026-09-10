@@ -13,7 +13,9 @@ autoescaping enabled for invoice data.
 
 The template receives:
 
-* ``invoice``: the invoice model instance.
+* ``invoice``: a frozen copy of invoice business fields, calculated totals,
+  display labels and the preceding invoice number/date. Read attributes as before;
+  ORM methods and related-object queries are not available in this rendering snapshot.
 * ``lines``: dictionaries with ``position``, ``description``, ``quantity``,
   ``unit_code``, ``unit_price``, ``tax_rate``, ``tax_category``, ``tax_label``, and ``net``.
 * ``net`` and ``payable``: amounts formatted with two decimal places.
@@ -25,5 +27,6 @@ Line quantities have three decimal places; unit prices retain up to six. VAT
 rates and line net amounts have two. Check long descriptions, multiple pages,
 German characters, and mixed VAT rates when changing the template.
 
-Changes affect future finalizations. Stored PDFs remain unchanged. The output is
-a separate printable PDF, not PDF/A or a ZUGFeRD/Factur-X document containing XML.
+Changes affect future finalizations. Stored PDFs remain unchanged. The default is a separate printable PDF. For validated PDF/A-3b with embedded
+CII, select the hybrid mode described in :doc:`output-formats`. Template changes
+are subject to the same runtime conformance checks.

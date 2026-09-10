@@ -18,7 +18,7 @@ unsupported XML paths; unsupported calculations are reported explicitly.
    * - Property
      - Supported value
    * - Format
-     - XRechnung 3.0.2, UBL 2.1, types 380 (invoice), 381 (credit note), 384 (corrected invoice)
+     - XRechnung 3.0.2 UBL 2.1 or CII; Factur-X 1.09 EN 16931 CII, optionally embedded in PDF/A-3b. Types 380, 381 and 384.
    * - Parties / currency
      - German seller and buyer (DE); EUR
    * - VAT
@@ -52,7 +52,9 @@ See :doc:`../how-to/vat-categories` for the category rules.
 
 Zero-rated (Z), outside-scope (O), exports, intra-community supplies, discounts, charges,
 attachments, other countries, and transmission integrations are not supported.
-The PDF is printable, with no PDF/A or embedded-XML hybrid conformance claim.
+PDFs default to separate printable documents. Optional Factur-X output embeds
+CII in a PDF/A-3b invoice and requires runtime veraPDF checks. Other hybrid
+profiles and extra attachments are not supported. See :doc:`../how-to/output-formats`.
 
 Pinned validation artifacts
 ---------------------------

@@ -69,6 +69,11 @@ def invoice(invoice_factory, accountant):
 
 def pytest_addoption(parser):
     parser.addoption(
+        "--require-hybrid",
+        action="store_true",
+        help="Require veraPDF and real hybrid checks",
+    )
+    parser.addoption(
         "--require-kosit",
         action="store_true",
         help="Fail instead of skipping when KoSIT is not configured",
@@ -90,6 +95,20 @@ def pytest_collection_modifyitems(config, items):
                     )
                 )
 
+    if not os.environ.get("VERAPDF_JAR"):
+        if config.getoption("--require-hybrid"):
+            raise pytest.UsageError(
+                "VERAPDF_JAR is required for hybrid validation tests"
+            )
+        for item in items:
+            if "hybrid" in item.keywords:
+                item.add_marker(
+                    pytest.mark.skip(
+                        reason="Set VERAPDF_JAR to run PDF/A conformance checks"
+                    )
+                )
+    if config.getoption("--require-hybrid") and not os.environ.get("KOSIT_HOME"):
+        raise pytest.UsageError("KOSIT_HOME is required for hybrid XML validation")
     if os.environ.get("KOSIT_HOME"):
         return
     if config.getoption("--require-kosit"):
