@@ -4,12 +4,17 @@ Build and publish the documentation
 Build locally
 -------------
 
-From the repository root, use a Python 3.12 virtual environment:
+From the repository root, run:
 
 .. code-block:: console
 
-   python -m pip install -r docs/requirements.txt
-   python -m sphinx -b html -W --keep-going docs docs/_build/html
+   make -C docs html
+
+The Makefile creates ``docs/.venv`` using ``python3``, installs the pinned docs
+requirements, and reuses the environment on subsequent builds. It reinstalls
+dependencies when ``requirements.txt`` changes. No environment activation is
+needed. To select Python 3.12 when first creating the environment, use
+``make -C docs html PYTHON=python3.12``. From inside ``docs/``, ``make`` is enough.
 
 Open ``docs/_build/html/index.html``. The build treats warnings as errors and
 requires no Django settings, database, Java, or PDF libraries. Sphinx reads the
@@ -19,7 +24,10 @@ To check external links separately (this requires network access):
 
 .. code-block:: console
 
-   python -m sphinx -b linkcheck docs docs/_build/linkcheck
+   make -C docs linkcheck
+
+Use ``make -C docs clean`` to remove generated documentation while keeping the
+virtual environment.
 
 Publish on Read the Docs
 ------------------------

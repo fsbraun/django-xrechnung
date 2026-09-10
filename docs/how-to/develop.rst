@@ -85,8 +85,7 @@ Where continuous integration runs
 
 The canonical workflow is ``.forgejo/workflows/tests.yml``, executed by the
 Codeberg account runner. It defines the Python/Django test combinations,
-PostgreSQL job, documentation build, and dependent tag publisher. See
-:doc:`account-runner` for setup and :doc:`release` for publication.
+PostgreSQL job, documentation build, and dependent tag publisher.
 
 The definitions under ``.github/workflows/`` and ``.woodpecker/`` remain optional
 test/documentation mirrors; they do not publish releases or replace a successful

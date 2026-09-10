@@ -67,6 +67,6 @@ Run the supported test matrix, required real-validator cases, migration and lint
 checks, the documentation build, and clean installed-wheel/example checks. Confirm
 metadata points to Codeberg and inspect both distributions for required templates,
 migrations and docs, and for accidental secrets or generated data. Follow
-:doc:`../how-to/develop` for the current commands and :doc:`../how-to/release`
-for numeric-tag publication through Codeberg Actions. A configured publisher
+:doc:`../how-to/develop` for the current commands. Numeric-tag publication runs
+through Codeberg Actions. A configured publisher
 does not establish that a release has been published.
