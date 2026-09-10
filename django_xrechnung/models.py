@@ -1,5 +1,6 @@
 """Editable invoice drafts and immutable, validated invoice artifacts."""
 
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -8,6 +9,25 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, router, transaction
 from django.utils.translation import gettext_lazy as _
+
+# Characters that XML 1.0 forbids outright: the C0 controls except tab, newline
+# and carriage return. SQLite stores them and PostgreSQL rejects NUL at the
+# driver, so the application rejects them itself to behave the same on both.
+ILLEGAL_XML_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def reject_illegal_text(instance):
+    """Raise ValidationError for text no supported backend may store or serialize."""
+    errors = {
+        field.name: "Remove control characters; they cannot appear in an invoice."
+        for field in instance._meta.concrete_fields
+        if field.editable
+        and isinstance(field, (models.CharField, models.TextField))
+        and isinstance(getattr(instance, field.attname), str)
+        and ILLEGAL_XML_TEXT.search(getattr(instance, field.attname))
+    }
+    if errors:
+        raise ValidationError(errors)
 
 
 class InvoiceQuerySet(models.QuerySet):
@@ -245,6 +265,7 @@ class XRechnungInvoice(models.Model):
     def save(self, *args, **kwargs):
         from .services import apply_totals, calculate_totals
 
+        reject_illegal_text(self)
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):
             previous = (
@@ -350,6 +371,7 @@ class XRechnungLineItem(models.Model):
     def save(self, *args, **kwargs):
         from .services import line_amount, recalculate_invoice
 
+        reject_illegal_text(self)
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):
             parent = (

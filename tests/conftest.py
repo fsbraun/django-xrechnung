@@ -78,6 +78,18 @@ def pytest_addoption(parser):
 def pytest_collection_modifyitems(config, items):
     import os
 
+    from django.conf import settings
+
+    # Concurrency tests need independent connections and real row locking.
+    if settings.DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql":
+        for item in items:
+            if "concurrency" in item.keywords:
+                item.add_marker(
+                    pytest.mark.skip(
+                        reason="Set XRECHNUNG_TEST_DB=postgres to run concurrency tests"
+                    )
+                )
+
     if os.environ.get("KOSIT_HOME"):
         return
     if config.getoption("--require-kosit"):

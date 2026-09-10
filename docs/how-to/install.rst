@@ -4,8 +4,12 @@ Install in a Django project
 Requirements
 ------------
 
-Use Python 3.10+ with Django 5.2, or Python 3.12+ with Django 6.0. The application
-host also needs Java 11+ for KoSIT and Pango 1.44+ with fonts for WeasyPrint 70.
+See the Python and Django version badges in the
+`README <https://codeberg.org/fsbraun/django-xrechnung#readme>`_ for published
+release compatibility. For a source installation, ``pyproject.toml`` declares
+the dependencies that pip resolves.
+
+The application host needs Java 11+ for KoSIT and Pango 1.44+ with fonts for WeasyPrint 70.
 CI uses Java 21. On Debian/Ubuntu, install the PDF dependencies:
 
 .. code-block:: console

@@ -1,5 +1,9 @@
 # django-xrechnung
 
+[![PyPI version](https://badge.fury.io/py/django-xrechnung.svg)](https://pypi.org/project/django-xrechnung/)
+[![Python versions](https://img.shields.io/pypi/pyversions/django-xrechnung)](https://pypi.org/project/django-xrechnung/)
+[![Django versions](https://img.shields.io/pypi/frameworkversions/django/django-xrechnung)](https://pypi.org/project/django-xrechnung/)
+
 **Create validated XRechnung XML and printable PDF invoices in Django.**
 
 Bring invoicing into your existing Django project: prepare drafts in admin or
@@ -51,9 +55,9 @@ python -m pip install git+https://codeberg.org/fsbraun/django-xrechnung.git
 ```
 
 Follow the **[first-invoice tutorial](docs/tutorials/first-invoice.rst)** to install
-into a Django project and generate your first XML and PDF. The app supports
-Django 5.2 and 6.0; the [installation guide](docs/how-to/install.rst) covers Python,
-Java, and WeasyPrint's system dependencies.
+into a Django project and generate your first XML and PDF. The
+[installation guide](docs/how-to/install.rst) covers Java and WeasyPrint's
+system dependencies.
 
 ## Documentation
 

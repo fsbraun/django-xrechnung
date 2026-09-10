@@ -1,0 +1,68 @@
+# Canonical CI for codeberg.org/fsbraun/django-xrechnung, run by Woodpecker at
+# ci.codeberg.org. The matrix entries test the oldest supported Django/Python pair, the
+# newest supported pair, and one PostgreSQL run.
+#
+# The KoSIT validator is installed into the workspace so both the test step and
+# the installed-wheel step can use the same pinned distribution.
+
+when:
+  - event: [push, pull_request, manual]
+
+matrix:
+  include:
+    - PYTHON: "3.10"
+      DJANGO: "Django>=5.2,<5.3"
+      DATABASE: sqlite
+    - PYTHON: "3.14"
+      DJANGO: "Django>=6.1,<6.2"
+      DATABASE: sqlite
+    - PYTHON: "3.12"
+      DJANGO: "Django>=5.2,<5.3"
+      DATABASE: postgres
+
+services:
+  - name: postgres
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: xrechnung
+      POSTGRES_PASSWORD: xrechnung
+      POSTGRES_DB: xrechnung_test
+
+steps:
+  - name: test
+    image: python:${PYTHON}
+    environment:
+      KOSIT_HOME: ${CI_WORKSPACE}/.kosit
+      JAVA_BIN: java
+      XRECHNUNG_TEST_DB: ${DATABASE}
+      XRECHNUNG_TEST_DB_HOST: postgres
+      XRECHNUNG_TEST_DB_PORT: "5432"
+      XRECHNUNG_TEST_DB_NAME: xrechnung_test
+      XRECHNUNG_TEST_DB_USER: xrechnung
+      XRECHNUNG_TEST_DB_PASSWORD: xrechnung
+    commands:
+      # WeasyPrint needs Pango and a font; the KoSIT validator needs a JRE.
+      - apt-get update -qq
+      - apt-get install -y --no-install-recommends default-jre-headless libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+      - python -m pip install --upgrade pip
+      - python -m pip install '.[test]' '${DJANGO}' build ruff
+      - python -c "import django; print('Django', django.__version__)"
+      - python -m django_xrechnung.kosit "$KOSIT_HOME"
+      - python -m pytest --require-kosit --cov=django_xrechnung --cov-branch --cov-report=term-missing
+      - python -m django check --settings=tests.settings
+      - python -m django makemigrations --check --dry-run --settings=tests.settings
+      - ruff check django_xrechnung tests docs example
+      - python -m build
+
+  - name: installed-wheel
+    image: python:${PYTHON}
+    environment:
+      KOSIT_HOME: ${CI_WORKSPACE}/.kosit
+      JAVA_BIN: java
+    commands:
+      - apt-get update -qq
+      - apt-get install -y --no-install-recommends default-jre-headless libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+      - python -m venv /tmp/installed
+      - /tmp/installed/bin/pip install dist/*.whl '${DJANGO}'
+      - cd /tmp && /tmp/installed/bin/python ${CI_WORKSPACE}/tests/installed_smoke.py
+      - cd /tmp && /tmp/installed/bin/python ${CI_WORKSPACE}/tests/example_smoke.py

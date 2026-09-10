@@ -219,3 +219,6 @@ htmlcov/
 
 # Runnable example: local database, exports, and credentials
 /example/var/
+
+# Local KoSIT validator installation used by CI and local runs
+.kosit/

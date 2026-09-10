@@ -58,13 +58,34 @@ TEMPLATES = [
     },
 ]
 
-# Database
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": ":memory:",
+# Database. SQLite is the default; set XRECHNUNG_TEST_DB=postgres to run the
+# documented PostgreSQL matrix entry, which the concurrency tests require because
+# SQLite has no real row locking. See docs/how-to/develop.rst.
+TEST_DATABASE_BACKEND = os.environ.get("XRECHNUNG_TEST_DB", "sqlite").lower()
+
+if TEST_DATABASE_BACKEND in {"postgres", "postgresql"}:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ.get("XRECHNUNG_TEST_DB_NAME", "xrechnung_test"),
+            "USER": os.environ.get("XRECHNUNG_TEST_DB_USER", "xrechnung"),
+            "PASSWORD": os.environ.get("XRECHNUNG_TEST_DB_PASSWORD", "xrechnung"),
+            "HOST": os.environ.get("XRECHNUNG_TEST_DB_HOST", "localhost"),
+            "PORT": os.environ.get("XRECHNUNG_TEST_DB_PORT", "5432"),
+        }
     }
-}
+elif TEST_DATABASE_BACKEND == "sqlite":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": ":memory:",
+        }
+    }
+else:
+    raise ValueError(
+        f"Unsupported XRECHNUNG_TEST_DB={TEST_DATABASE_BACKEND!r}. "
+        "Use 'sqlite' or 'postgres'; other backends are untested."
+    )
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [

@@ -286,8 +286,14 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return editable(obj) and super().has_delete_permission(request, obj)
 
-    def get_actions(self, request):
-        actions = super().get_actions(request)
+    def get_actions(self, request, action_location=None):
+        # Django 6.1 added action_location and deprecates the one-argument
+        # signature, which it detects by parameter name. Declaring the parameter
+        # and forwarding it only when supplied works on both 5.2 and 6.1.
+        if action_location is None:
+            actions = super().get_actions(request)
+        else:
+            actions = super().get_actions(request, action_location=action_location)
         actions.pop("delete_selected", None)
         if not self.can_create_adjustment(request):
             actions.pop("adjust_selected", None)

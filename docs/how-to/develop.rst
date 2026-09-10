@@ -16,7 +16,7 @@ Run the application tests:
    python -m pytest
 
 Official validation tests are skipped unless ``KOSIT_HOME`` is set. To require
-these tests, as the application's CI workflow does:
+these tests, as the application's CI pipeline does:
 
 .. code-block:: console
 
@@ -26,21 +26,72 @@ these tests, as the application's CI workflow does:
    ruff check django_xrechnung tests docs example
    python -m build
 
+Choose a database backend
+-------------------------
+
+Tests run on SQLite by default. Set ``XRECHNUNG_TEST_DB=postgres`` to use
+PostgreSQL, which the concurrency tests require because they need independent
+connections and real row locking:
+
+.. code-block:: console
+
+   XRECHNUNG_TEST_DB=postgres \
+   XRECHNUNG_TEST_DB_NAME=xrechnung_test \
+   XRECHNUNG_TEST_DB_USER=xrechnung \
+   XRECHNUNG_TEST_DB_PASSWORD=xrechnung \
+   python -m pytest --require-kosit
+
+``XRECHNUNG_TEST_DB_HOST`` and ``XRECHNUNG_TEST_DB_PORT`` default to
+``localhost`` and ``5432``. Install the driver with
+``python -m pip install 'psycopg[binary]>=3.2'``. Tests marked ``concurrency``
+are skipped on SQLite.
+
+Measure branch coverage
+-----------------------
+
+Coverage is measured with branch coverage enabled, and the configured
+``fail_under`` gate fails the run if total coverage regresses:
+
+.. code-block:: console
+
+   KOSIT_HOME=/path/to/kosit JAVA_BIN=java python -m pytest --require-kosit \
+       --cov=django_xrechnung --cov-branch --cov-report=term-missing
+
+Raise the gate in ``pyproject.toml`` when coverage improves; do not lower it to
+make a run pass. Skipping the official validation tests lowers coverage well
+below the gate, so measure with ``--require-kosit``.
+
 Tests cover mixed VAT, seller defaults, credit notes and corrections, permissions,
 CSRF, immutable artifacts, failure rollback, XML escaping, German PDF text and
 pagination, migrations, and real KoSIT acceptance and rejection. A representative
 XML document is in ``tests/fixtures/valid_invoice.xml``; see :doc:`troubleshoot`
 for direct validator invocation.
 
-The application CI workflow also installs a built wheel in a fresh environment
+The application CI pipeline also installs a built wheel in a fresh environment
 outside the checkout and runs ``tests/installed_smoke.py``. That script migrates
 an empty database and creates and downloads validated XML and PDF documents,
 including credit notes and corrected invoices.
 
-The same workflow runs ``tests/example_smoke.py`` against that wheel. It copies the
+The same pipeline runs ``tests/example_smoke.py`` against that wheel. It copies the
 runnable example to a temporary directory, migrates, supplies a test superuser,
 runs ``create_demo_invoice``, and checks the project's admin and protected downloads.
 The tutorial and command share ``example/demo/first_invoice.py``.
 
 For documentation changes, follow :doc:`documentation` to build Sphinx with
 warnings treated as errors.
+
+Where continuous integration runs
+---------------------------------
+
+The canonical pipelines are ``.woodpecker/test.yaml`` and
+``.woodpecker/docs.yaml``, run by `Codeberg CI <https://ci.codeberg.org>`_ for
+the Codeberg repository. These files define the tested Python/Django
+combinations, including the PostgreSQL job. The
+definitions under ``.github/workflows/`` serve an optional GitHub mirror and are
+not the canonical gate.
+
+With Docker and `act <https://nektosact.com/>`_ installed, run the GitHub mirror
+locally with ``act push``. PostgreSQL services use dynamically assigned host
+ports so parallel jobs do not collide with each other or a local database.
+Under act, test jobs connect directly to the ``postgres`` service on the
+container network.

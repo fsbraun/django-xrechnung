@@ -22,6 +22,24 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 - Project metadata and documentation link to the canonical Codeberg repository.
 - Added a documented compatibility and deprecation policy for future releases.
+- Supported Django versions are now 5.2 LTS and 6.1; the requirement widened from
+  `Django>=5.2,<6.1` to `Django>=5.2,<6.2`, and Python 3.13 and 3.14 are declared.
+  Django 6.0 installs but is not exercised by any job.
+- Invoice and line-item text containing control characters that XML forbids is
+  now rejected when saving, instead of relying on the database to refuse it.
+  SQLite previously stored such text and PostgreSQL raised a driver error.
+- `XRechnungInvoiceAdmin.get_actions()` accepts Django 6.1's `action_location`
+  argument, removing a deprecation that becomes an error in Django 7.0.
+
+### Testing
+
+- Continuous integration runs on Codeberg CI (Woodpecker) via `.woodpecker/`,
+  covering the oldest and newest supported Django/Python pairs and a PostgreSQL
+  job. `.github/workflows/` is retained as an optional mirror.
+- Tests run against PostgreSQL with `XRECHNUNG_TEST_DB=postgres`, including new
+  concurrent-finalization tests that require real row locking.
+- Branch coverage is enabled with a non-regressing `fail_under` gate, and every
+  failure exit in validation, finalization, and access control is exercised.
 
 ### Upgrade notes
 

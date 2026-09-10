@@ -1,0 +1,13 @@
+# Documentation build for codeberg.org/fsbraun/django-xrechnung (ci.codeberg.org).
+# Warnings are errors, matching the documented repository gate.
+
+when:
+  - event: [push, pull_request, manual]
+
+steps:
+  - name: sphinx
+    image: python:3.12
+    commands:
+      - python -m pip install --upgrade pip
+      - python -m pip install -r docs/requirements.txt
+      - python -m sphinx -b html -W --keep-going docs docs/_build/html

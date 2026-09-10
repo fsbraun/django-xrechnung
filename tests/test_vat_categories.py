@@ -97,13 +97,23 @@ def test_nonzero_rate_is_rejected_on_finalization(invoice, category):
     )
 
 
-@pytest.mark.parametrize("reason", ["", "   ", "Bad\x00reason"])
-def test_exemption_reason_required_and_xml_safe(invoice, reason):
+@pytest.mark.parametrize("reason", ["", "   "])
+def test_exemption_reason_required(invoice, reason):
     set_category(invoice, "E")
     invoice.tax_exemption_reason = reason
     invoice.save()
     with pytest.raises(ValidationError):
         finalize_invoice(invoice)
+
+
+def test_exemption_reason_rejects_control_characters_before_storage(invoice):
+    """Rejected at save on every backend, not left to the database to refuse."""
+    set_category(invoice, "E")
+    invoice.tax_exemption_reason = "Bad\x00reason"
+    with pytest.raises(ValidationError, match="control characters"):
+        invoice.save()
+    invoice.refresh_from_db()
+    assert "\x00" not in invoice.tax_exemption_reason
 
 
 def test_reason_not_allowed_on_standard_invoice(invoice):

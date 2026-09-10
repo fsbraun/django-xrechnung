@@ -19,6 +19,7 @@ classifiers = [
     "Framework :: Django",
     "Framework :: Django :: 5.2",
     "Framework :: Django :: 6.0",
+    "Framework :: Django :: 6.1",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: BSD License",
     "Operating System :: OS Independent",
@@ -27,13 +28,15 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Office/Business :: Financial :: Accounting",
 ]
 keywords = ["django", "xrechnung", "invoice", "german", "electronic", "billing"]
 requires-python = ">=3.10"
 dependencies = [
-    "Django>=5.2,<6.1",
+    "Django>=5.2,<6.2",
     "lxml>=5.3,<7",
     "weasyprint>=70,<71",
     "tomli>=2; python_version < '3.11'",
@@ -60,6 +63,9 @@ test = [
     "pytest-cov>=4.0.0",
     "pypdf>=5",
 ]
+postgres = [
+    "psycopg[binary]>=3.2",
+]
 
 [project.urls]
 Homepage = "https://codeberg.org/fsbraun/django-xrechnung"
@@ -76,7 +82,10 @@ django_xrechnung = ["templates/**/*.html", "static/**/*", "locale/**/*"]
 DJANGO_SETTINGS_MODULE = "tests.settings"
 python_files = ["tests.py", "test_*.py", "*_tests.py"]
 testpaths = ["tests"]
-markers = ["kosit: requires the pinned local KoSIT validator and Java"]
+markers = [
+    "kosit: requires the pinned local KoSIT validator and Java",
+    "concurrency: requires a backend with real row locking (PostgreSQL)",
+]
 addopts = [
     "--verbose",
     "--tb=short",
@@ -85,6 +94,7 @@ addopts = [
 ]
 
 [tool.coverage.run]
+branch = true
 source = ["django_xrechnung"]
 omit = [
     "*/migrations/*",
@@ -96,6 +106,10 @@ omit = [
 ]
 
 [tool.coverage.report]
+# Branch coverage measured on 2026-09-10 with --require-kosit: 91.22%.
+# Raise this when coverage improves; never lower it to make a run pass.
+fail_under = 91
+show_missing = true
 exclude_lines = [
     "pragma: no cover",
     "def __repr__",
