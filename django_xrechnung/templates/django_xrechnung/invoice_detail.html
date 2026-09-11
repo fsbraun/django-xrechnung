@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% load i18n %}<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -21,6 +21,9 @@
         .btn:hover { background: #0056b3; }
         .btn-secondary { background: #6c757d; }
         .btn-secondary:hover { background: #545b62; }
+        .readiness { border-left: 4px solid #ffc107; background: #fff9e6; }
+        .readiness ul { margin: 10px 0 0; }
+        .ready { border-left: 4px solid #28a745; background: #eefaf0; }
     </style>
 </head>
 <body>
@@ -50,6 +53,24 @@
         <h3>Invoice could not be finalized</h3>
         <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
     </div>
+    {% endif %}
+    {% if invoice.status != 'finalized' %}
+        {% if blocking_issues %}
+        <div role="status" class="invoice-section readiness">
+            <h3>{% translate "Still needed before this invoice can be issued" %}</h3>
+            <ul>
+                {% for issue in blocking_issues %}
+                <li><strong>{{ issue.label }}:</strong> {{ issue.messages|join:" " }}</li>
+                {% endfor %}
+            </ul>
+            <p><em>{% translate "The official rules are checked against the finished document when you finalize." %}</em></p>
+        </div>
+        {% else %}
+        <div role="status" class="invoice-section ready">
+            <h3>{% translate "Ready to finalize" %}</h3>
+            <p>{% translate "Every detail this app requires is present. Finalizing validates the invoice against the official rules and locks it." %}</p>
+        </div>
+        {% endif %}
     {% endif %}
     <p><strong>Delivery/service date:</strong> {{ invoice.service_date }}</p>
     <p><strong>Buyer reference:</strong> {{ invoice.buyer_reference }}</p>

@@ -334,24 +334,24 @@ class XRechnungInvoice(models.Model):
         super().clean()
         errors = {}
         if self.xml_syntax == "ubl" and self.xml_profile != "xrechnung_3":
-            errors["xml_profile"] = "UBL output requires the XRechnung profile."
+            errors["xml_profile"] = _("UBL output requires the XRechnung profile.")
         if self.pdf_mode == "facturx" and (self.xml_syntax, self.xml_profile) != (
             "cii",
             "facturx_en16931",
         ):
             errors["pdf_mode"] = (
-                "Hybrid output requires CII and the Factur-X EN 16931 profile."
+                _("Hybrid output requires CII and the Factur-X EN 16931 profile.")
             )
         if self.invoice_type in {"381", "384"}:
             if not self.preceding_invoice_id:
                 errors["preceding_invoice"] = (
-                    "Select the finalized invoice being adjusted."
+                    _("Select the finalized invoice being adjusted.")
                 )
             if not (self.adjustment_reason or "").strip():
-                errors["adjustment_reason"] = "Explain the credit or correction."
+                errors["adjustment_reason"] = _("Explain the credit or correction.")
         elif self.preceding_invoice_id or self.adjustment_reason:
             errors["invoice_type"] = (
-                "Use a credit note or corrected invoice for adjustments."
+                _("Use a credit note or corrected invoice for adjustments.")
             )
         if self.preceding_invoice_id:
             source = (
@@ -369,14 +369,14 @@ class XRechnungInvoice(models.Model):
                 or source.invoice_type not in {"380", "384"}
             ):
                 errors["preceding_invoice"] = (
-                    "Reference a finalized invoice or corrected invoice."
+                    _("Reference a finalized invoice or corrected invoice.")
                 )
             elif (
                 isinstance(self.invoice_date, date)
                 and self.invoice_date < source.invoice_date
             ):
                 errors["invoice_date"] = (
-                    "The adjustment must not predate its preceding invoice."
+                    _("The adjustment must not predate its preceding invoice.")
                 )
         if errors:
             raise ValidationError(errors)
@@ -404,7 +404,7 @@ class XRechnungInvoice(models.Model):
                 else None
             )
             if previous and previous.status == self.Status.FINALIZED:
-                raise ValidationError("Finalized invoices cannot be edited.")
+                raise ValidationError(_("Finalized invoices cannot be edited."))
             protected = (
                 "status",
                 "xml_content",
@@ -445,7 +445,7 @@ class XRechnungInvoice(models.Model):
                 type(self).objects.using(using).select_for_update().get(pk=self.pk)
             )
             if current.status == self.Status.FINALIZED:
-                raise ValidationError("Finalized invoices cannot be deleted.")
+                raise ValidationError(_("Finalized invoices cannot be deleted."))
             return super().delete(using=using, keep_parents=keep_parents)
 
 
@@ -541,14 +541,14 @@ class XRechnungLineItem(models.Model):
                 .get(pk=self.invoice_id)
             )
             if parent.status == XRechnungInvoice.Status.FINALIZED:
-                raise ValidationError("Lines of finalized invoices cannot be edited.")
+                raise ValidationError(_("Lines of finalized invoices cannot be edited."))
             previous = (
                 type(self).objects.using(using).filter(pk=self.pk).first()
                 if self.pk
                 else None
             )
             if previous and previous.invoice_id != self.invoice_id:
-                raise ValidationError("A line cannot be moved to another invoice.")
+                raise ValidationError(_("A line cannot be moved to another invoice."))
             # Merge partial updates with persisted input before recalculating.
             if previous and kwargs.get("update_fields") is not None:
                 for field in self._meta.concrete_fields:
@@ -575,7 +575,7 @@ class XRechnungLineItem(models.Model):
                 .get(pk=self.invoice_id)
             )
             if parent.status == XRechnungInvoice.Status.FINALIZED:
-                raise ValidationError("Lines of finalized invoices cannot be deleted.")
+                raise ValidationError(_("Lines of finalized invoices cannot be deleted."))
             result = super().delete(using=using, keep_parents=keep_parents)
             recalculate_invoice(parent, using)
             return result

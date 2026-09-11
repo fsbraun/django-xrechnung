@@ -76,6 +76,23 @@ user. Validation runs locally; invoice data is not sent to the download servers.
 To install from previously downloaded archives, pass ``--validator-archive PATH``
 and ``--rules-archive PATH`` to the same command. The same checksums apply.
 
+Verify the installation
+-----------------------
+
+One command checks everything issuing an invoice needs, so a missing Java runtime or
+a WeasyPrint without Pango is reported here instead of when someone finalizes:
+
+.. code-block:: console
+
+   python manage.py xrechnung_doctor
+
+It reports the configuration, Java, the validator installation and its prepared
+scenarios, PDF rendering, and the optional extras, and exits non-zero if anything
+required is missing. ``--skip-pdf`` leaves out the WeasyPrint import, which is the
+slow part. ``manage.py check`` additionally reports the cheap parts of this on every
+command: an unset ``KOSIT_HOME`` is a warning, because drafting works without it,
+while a configured-but-broken path is an error.
+
 Optional: validate through one long-lived validator
 ---------------------------------------------------
 

@@ -1,20 +1,22 @@
 """Permission-checked invoice views and downloads of finalized artifacts."""
 
+import re
 from datetime import date
 from functools import wraps
 
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
-from django.core.exceptions import ValidationError
+from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import content_disposition_header
+from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import DetailView, ListView
 
 from .config import config
 from .models import XRechnungInvoice
 from .pdf import PDFUnavailable
-from .services import calculate_totals, finalize_invoice
+from .services import calculate_totals, finalize_invoice, validate_invoice
 from .validation import ValidatorUnavailable
 from .vat import exemption_details
 
@@ -91,11 +93,48 @@ class XRechnungInvoiceListView(InvoiceAccessMixin, ListView):
         return queryset
 
 
+def issue_label(invoice, name):
+    """A name the reader recognises for whatever validation complained about."""
+    if not name or name == "__all__":
+        return gettext("Invoice")
+    if name == "line_items":
+        return gettext("Invoice lines")
+    position = re.match(r"line_(\d+)", name)
+    if position:
+        return gettext("Line %(position)s") % {"position": position.group(1)}
+    try:
+        return invoice._meta.get_field(name).verbose_name
+    except FieldDoesNotExist:
+        return name.replace("_", " ")
+
+
+def blocking_issues(invoice, lines):
+    """What still prevents issuing this draft, found without trying to issue it.
+
+    validate_invoice() is pure Python and needs no validator, so a draft can be
+    checked while it is edited instead of only when finalization fails. It does not
+    replace finalization: the official rules are applied by the validator, which
+    needs the complete document.
+    """
+    if invoice.status == XRechnungInvoice.Status.FINALIZED:
+        return []
+    try:
+        validate_invoice(invoice, lines)
+    except ValidationError as exc:
+        grouped = getattr(exc, "message_dict", None) or {"__all__": exc.messages}
+        return [
+            {"label": issue_label(invoice, field), "messages": messages}
+            for field, messages in sorted(grouped.items())
+        ]
+    return []
+
+
 def detail_context(invoice, user, errors=None):
     lines = list(invoice.line_items.all())
     return {
         "invoice": invoice,
         "line_items": lines,
+        "blocking_issues": blocking_issues(invoice, lines),
         "vat_breakdown": calculate_totals(lines).breakdown,
         "tax_notes": [
             exemption_details(invoice, category)

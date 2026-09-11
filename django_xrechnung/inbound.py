@@ -10,6 +10,7 @@ from django.core.exceptions import (
     ValidationError,
 )
 from django.db import connections, router, transaction
+from django.utils.translation import gettext_lazy as _
 
 from .config import config
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt
@@ -73,7 +74,7 @@ def _read(source, limit):
     if isinstance(source, (bytes, bytearray, memoryview)):
         if len(source) > limit:
             raise ValidationError(
-                "Document exceeds the configured admission byte limit."
+                _("Document exceeds the configured admission byte limit.")
             )
         return bytes(source)
     if not hasattr(source, "read"):
@@ -87,7 +88,7 @@ def _read(source, limit):
         total += len(chunk)
         if total > limit:
             raise ValidationError(
-                "Document exceeds the configured admission byte limit."
+                _("Document exceeds the configured admission byte limit.")
             )
         if not chunk:
             return b"".join(chunks)
@@ -111,7 +112,7 @@ def ingest_document(inbox_id, source, *, user, filename="", media_type=""):
             or any(ord(c) < 32 for c in value)
         ):
             raise ValidationError(
-                "Filename/media type contains invalid or excessive metadata."
+                _("Filename/media type contains invalid or excessive metadata.")
             )
     checksum = hashlib.sha256(original).hexdigest()
     # A committed row exists before any untrusted parsing or validator execution.

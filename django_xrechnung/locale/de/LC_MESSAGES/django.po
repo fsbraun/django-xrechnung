@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: django-xrechnung 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-11 21:29+0000\n"
+"POT-Creation-Date: 2026-09-11 22:09+0000\n"
 "PO-Revision-Date: 2026-09-11 00:00+0200\n"
 "Last-Translator: django-xrechnung contributors\n"
 "Language-Team: German\n"
@@ -82,7 +82,8 @@ msgstr "Metadaten"
 
 #: admin.py:254
 msgid "Draft created. Review lines and payment details before finalizing."
-msgstr "Entwurf erstellt. Prüfen Sie Positionen und Zahlungsdaten vor dem Abschluss."
+msgstr ""
+"Entwurf erstellt. Prüfen Sie Positionen und Zahlungsdaten vor dem Abschluss."
 
 #: admin.py:267 admin.py:282 admin.py:387
 msgid "Create credit note or corrected invoice"
@@ -126,7 +127,7 @@ msgid "%(number)s: finalized. XML and PDF are available."
 msgstr "%(number)s: abgeschlossen. XML und PDF sind verfügbar."
 
 #: admin.py:436 models.py:120 models.py:461
-#: templates/admin/django_xrechnung/receipt_review.html:15
+#: templates/admin/django_xrechnung/receipt_review.html:15 views.py:99
 msgid "Invoice"
 msgstr "Rechnung"
 
@@ -141,6 +142,15 @@ msgstr "Preis und Steuer"
 #: apps.py:8
 msgid "Django XRechnung"
 msgstr "Django XRechnung"
+
+#: inbound.py:77 inbound.py:91
+msgid "Document exceeds the configured admission byte limit."
+msgstr "Das Dokument überschreitet die konfigurierte Annahmegrenze in Byte."
+
+#: inbound.py:115
+msgid "Filename/media type contains invalid or excessive metadata."
+msgstr ""
+"Dateiname oder Medientyp enthält ungültige oder zu umfangreiche Metadaten."
 
 #: inbound_admin.py:23 inbound_models.py:72 inbound_models.py:82
 msgid "Inbox"
@@ -655,6 +665,43 @@ msgstr "Kann eine Rechnung validieren und abschließen"
 msgid "Can access invoices belonging to any owner"
 msgstr "Kann auf Rechnungen aller Eigentümer zugreifen"
 
+#: models.py:337
+msgid "UBL output requires the XRechnung profile."
+msgstr "UBL-Ausgabe erfordert das XRechnung-Profil."
+
+#: models.py:343
+msgid "Hybrid output requires CII and the Factur-X EN 16931 profile."
+msgstr "Hybride Ausgabe erfordert CII und das Profil Factur-X EN 16931."
+
+#: models.py:348
+msgid "Select the finalized invoice being adjusted."
+msgstr "Wählen Sie die abgeschlossene Rechnung, die korrigiert wird."
+
+#: models.py:351
+msgid "Explain the credit or correction."
+msgstr "Begründen Sie die Gutschrift oder Korrektur."
+
+#: models.py:354
+msgid "Use a credit note or corrected invoice for adjustments."
+msgstr ""
+"Verwenden Sie für Korrekturen eine Gutschrift oder eine berichtigte Rechnung."
+
+#: models.py:372
+msgid "Reference a finalized invoice or corrected invoice."
+msgstr "Verweisen Sie auf eine abgeschlossene oder eine berichtigte Rechnung."
+
+#: models.py:379
+msgid "The adjustment must not predate its preceding invoice."
+msgstr "Die Korrektur darf nicht vor der zugehörigen Vorrechnung liegen."
+
+#: models.py:407
+msgid "Finalized invoices cannot be edited."
+msgstr "Abgeschlossene Rechnungen können nicht bearbeitet werden."
+
+#: models.py:448
+msgid "Finalized invoices cannot be deleted."
+msgstr "Abgeschlossene Rechnungen können nicht gelöscht werden."
+
 #: models.py:466
 msgid "Position"
 msgstr "Position"
@@ -727,6 +774,131 @@ msgstr "XRechnungsposition"
 msgid "XRechnung Line Items"
 msgstr "XRechnungspositionen"
 
+#: models.py:544
+msgid "Lines of finalized invoices cannot be edited."
+msgstr "Positionen abgeschlossener Rechnungen können nicht bearbeitet werden."
+
+#: models.py:551
+msgid "A line cannot be moved to another invoice."
+msgstr "Eine Position kann nicht in eine andere Rechnung verschoben werden."
+
+#: models.py:578
+msgid "Lines of finalized invoices cannot be deleted."
+msgstr "Positionen abgeschlossener Rechnungen können nicht gelöscht werden."
+
+#: services.py:28
+msgid "Amount exceeds the supported invoice range."
+msgstr "Der Betrag überschreitet den unterstützten Rechnungsbereich."
+
+#: services.py:38
+msgid "Quantity and unit price must be finite decimal numbers."
+msgstr "Menge und Einzelpreis müssen endliche Dezimalzahlen sein."
+
+#: services.py:84
+msgid "Finalized invoices cannot be recalculated."
+msgstr "Abgeschlossene Rechnungen können nicht neu berechnet werden."
+
+#: services.py:92
+msgid "Supply the actual delivery or service date."
+msgstr "Geben Sie das tatsächliche Liefer- oder Leistungsdatum an."
+
+#: services.py:95
+msgid "A seller identifier is required when no VAT ID is supplied (BR-CO-26)."
+msgstr "Ohne USt-IdNr. ist eine Verkäuferkennung erforderlich (BR-CO-26)."
+
+#: services.py:109
+msgid "Remove characters that cannot be represented in XML."
+msgstr "Entfernen Sie Zeichen, die in XML nicht darstellbar sind."
+
+#: services.py:130
+msgid "Required to finalize an XRechnung invoice."
+msgstr "Für den Abschluss einer XRechnung erforderlich."
+
+#: services.py:133
+msgid "Supply a seller VAT ID or national tax registration number."
+msgstr ""
+"Geben Sie die USt-IdNr. oder die nationale Steuernummer des Verkäufers an."
+
+#: services.py:138
+msgid "Enter a German VAT ID: DE followed by nine digits."
+msgstr "Geben Sie eine deutsche USt-IdNr. ein: DE gefolgt von neun Ziffern."
+
+#: services.py:141
+msgid "Enter a five-digit German postal code."
+msgstr "Geben Sie eine fünfstellige deutsche Postleitzahl ein."
+
+#: services.py:143
+msgid "Supply a due date or payment terms."
+msgstr "Geben Sie ein Fälligkeitsdatum oder Zahlungsbedingungen an."
+
+#: services.py:145
+msgid "Due date must not precede the invoice date."
+msgstr "Das Fälligkeitsdatum darf nicht vor dem Rechnungsdatum liegen."
+
+#: services.py:152
+msgid "Enter a valid German IBAN without spaces."
+msgstr "Geben Sie eine gültige deutsche IBAN ohne Leerzeichen ein."
+
+#: services.py:154
+msgid "At least one invoice line is required."
+msgstr "Mindestens eine Rechnungsposition ist erforderlich."
+
+#: services.py:159
+msgid "Supply a reason for VAT exemption (BR-E-10)."
+msgstr "Geben Sie einen Grund für die Umsatzsteuerbefreiung an (BR-E-10)."
+
+#: services.py:163
+msgid "Remove the exemption reason when there are no exempt (E) lines."
+msgstr ""
+"Entfernen Sie den Befreiungsgrund, wenn keine befreiten (E) Positionen "
+"vorhanden sind."
+
+#: services.py:167
+msgid "A buyer VAT ID is required for reverse charge (BR-AE-02)."
+msgstr ""
+"Für Reverse Charge ist die USt-IdNr. des Käufers erforderlich (BR-AE-02)."
+
+#: services.py:179
+msgid "Only standard-rated German VAT at 7 or 19 percent is supported."
+msgstr "Unterstützt wird nur die deutsche Regelbesteuerung mit 7 oder 19 Prozent."
+
+#: services.py:183
+msgid "Exempt and reverse-charge lines must have a zero VAT rate."
+msgstr ""
+"Befreite und Reverse-Charge-Positionen müssen einen Steuersatz von 0 haben."
+
+#: services.py:187
+msgid "An item or service name is required."
+msgstr "Eine Artikel- oder Leistungsbezeichnung ist erforderlich."
+
+#: services.py:191
+msgid "Stored line total is inconsistent; save the line again."
+msgstr ""
+"Der gespeicherte Positionsbetrag ist inkonsistent; speichern Sie die "
+"Position erneut."
+
+#: services.py:200
+msgid "Stored totals do not reconcile with the invoice lines."
+msgstr ""
+"Die gespeicherten Summen stimmen nicht mit den Rechnungspositionen überein."
+
+#: services.py:203
+msgid "The invoice payable amount must be positive."
+msgstr "Der Zahlbetrag der Rechnung muss positiv sein."
+
+#: services.py:240
+msgid "Only finalized invoices can be credited or corrected."
+msgstr ""
+"Nur abgeschlossene Rechnungen können gutgeschrieben oder berichtigt werden."
+
+#: services.py:244
+msgid "Choose credit note (381) or corrected invoice (384)."
+msgstr "Wählen Sie Gutschrift (381) oder berichtigte Rechnung (384)."
+
+#: services.py:293
+msgid "Only outbound invoice drafts can be finalized."
+msgstr "Nur ausgehende Rechnungsentwürfe können abgeschlossen werden."
+
 #: templates/admin/django_xrechnung/receipt_review.html:4
 msgid "bytes"
 msgstr "Bytes"
@@ -775,7 +947,7 @@ msgstr "Verkäufer"
 msgid "Buyer"
 msgstr "Käufer"
 
-#: templates/admin/django_xrechnung/receipt_review.html:23
+#: templates/admin/django_xrechnung/receipt_review.html:23 views.py:101
 msgid "Invoice lines"
 msgstr "Rechnungspositionen"
 
@@ -875,3 +1047,31 @@ msgstr "Berichtigungsdetails"
 #: templates/django_xrechnung/admin_adjustment.html:12
 msgid "Create draft"
 msgstr "Entwurf erstellen"
+
+#: templates/django_xrechnung/invoice_detail.html:60
+msgid "Still needed before this invoice can be issued"
+msgstr "Noch erforderlich, bevor diese Rechnung ausgestellt werden kann"
+
+#: templates/django_xrechnung/invoice_detail.html:66
+msgid ""
+"The official rules are checked against the finished document when you "
+"finalize."
+msgstr ""
+"Die offiziellen Regeln werden beim Abschluss am fertigen Dokument geprüft."
+
+#: templates/django_xrechnung/invoice_detail.html:70
+msgid "Ready to finalize"
+msgstr "Bereit zum Abschluss"
+
+#: templates/django_xrechnung/invoice_detail.html:71
+msgid ""
+"Every detail this app requires is present. Finalizing validates the invoice "
+"against the official rules and locks it."
+msgstr ""
+"Alle von dieser Anwendung benötigten Angaben liegen vor. Der Abschluss prüft "
+"die Rechnung gegen die offiziellen Regeln und sperrt sie."
+
+#: views.py:104
+#, python-format
+msgid "Line %(position)s"
+msgstr "Position %(position)s"

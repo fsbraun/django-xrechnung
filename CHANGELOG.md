@@ -39,7 +39,24 @@ See the [compatibility and release policy](docs/reference/releases.rst).
   fixture, with a command requiring an existing superuser.
 - Real validator, PDF, migration, and installed-package checks.
 
+### Added
+
+- `manage.py xrechnung_doctor` verifies Java, the validator installation and its
+  prepared scenarios, PDF rendering, the optional extras and a configured daemon, and
+  exits non-zero when something required is missing. `manage.py check` now also reports
+  the parts of this that cost nothing to probe: an unset `KOSIT_HOME` is a warning
+  because drafting works without it, a broken path or URL is an error
+  (`django_xrechnung.W001`–`W002`, `E005`–`E007`).
+- The review page lists what still prevents issuing a draft, using `validate_invoice()`
+  so no validator is needed, instead of only reporting it when finalization fails.
+
 ### Changed
+
+- Validation messages are translatable and translated into German. Field labels were
+  already localized, but the message a user has to act on was not. Messages that mean
+  the Python API was called incorrectly stay in English, because a developer reads
+  those. "Only standard-rated German VAT at 7% or 19% is supported." lost its literal
+  percent signs, which made gettext treat it as a printf format string.
 
 - Each validation route now loads only the scenarios it can actually select. The
   XRechnung route no longer compiles the installation's Extension, CVD and generic
