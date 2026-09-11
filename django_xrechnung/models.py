@@ -292,9 +292,6 @@ class XRechnungInvoice(models.Model):
     )
     evidence = models.JSONField(_("Evidence"), default=dict, blank=True, editable=False)
     hybrid_report = models.TextField(_("Hybrid report"), blank=True, editable=False)
-    embedded_validation_report = models.TextField(
-        _("Embedded validation report"), blank=True, editable=False
-    )
     finalized_at = models.DateTimeField(
         _("Finalized at"), null=True, blank=True, editable=False
     )
@@ -416,7 +413,6 @@ class XRechnungInvoice(models.Model):
                 "report_sha256",
                 "evidence",
                 "hybrid_report",
-                "embedded_validation_report",
                 "finalized_at",
             )
             defaults = type(self)()

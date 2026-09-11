@@ -108,8 +108,8 @@ Invoice model
 * Stored artifacts: ``xml_content`` (text), ``pdf_content`` (binary),
   ``validation_report`` (text), and ``validator_version``. New issuance also stores
   ``xml_sha256``, ``pdf_sha256``, ``report_sha256``, and an ``evidence`` manifest.
-  Hybrid issuance additionally retains ``hybrid_report`` and
-  ``embedded_validation_report`` (text); their hashes are in ``evidence["hybrid"]``.
+  Hybrid issuance additionally retains ``hybrid_report`` (text), whose hash and the
+  embedded invoice's ``attachment_sha256`` are in ``evidence["hybrid"]``.
 
 Use ``bytes(invoice.pdf_content)`` to obtain portable PDF bytes. Amounts and
 artifacts are managed by the app. Drafts can be incomplete; finalization enforces

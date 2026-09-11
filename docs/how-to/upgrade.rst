@@ -52,7 +52,7 @@ Migration ``0009`` adds output selections and issuance evidence. Existing docume
 keep UBL/XRechnung/plain-PDF selections; finalized records are marked
 ``legacy-unattested``. Original XML, PDF and reports are unchanged, and no historical
 hash or hybrid conformance is invented. New issuance records hashes and evidence.
-Reversing ``0009`` drops the format selections, hashes and new reports. Once you
+Reversing ``0009`` drops the format selections, hashes and the hybrid report. Once you
 have issued CII or hybrid documents, retain this schema and use a tested backup
 restore procedure when rolling back the application.
 

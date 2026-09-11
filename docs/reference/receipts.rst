@@ -69,6 +69,12 @@ Processing support
 Scenario repository
 ~~~~~~~~~~~~~~~~~~~
 
+The installation is verified against its manifest once per process and reused until
+manifest.json changes, because hashing every file costs about as much as reading the
+installation. A file replaced in place without touching the manifest is noticed when
+the process restarts; the check catches a wrong, partial or corrupted installation,
+and anything able to rewrite files inside it can rewrite the manifest too.
+
 KoSIT refuses resources outside the repository it is given (``-r``), so the Factur-X
 routes need one built from the verified rule sets. It is prepared once per process
 and reused, rather than copied for every validation, and the installation itself is

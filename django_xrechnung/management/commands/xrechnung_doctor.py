@@ -5,6 +5,7 @@ import subprocess
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management.base import BaseCommand, CommandError
 
 from django_xrechnung.config import config
@@ -28,9 +29,17 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.failures = 0
-        settings = config.snapshot()
+        # Reported before anything else reads the settings: a rejected setting would
+        # otherwise crash this command instead of being the thing it reports.
         self.stdout.write(self.style.MIGRATE_HEADING("Configuration"))
         self.check_settings()
+        try:
+            settings = config.snapshot()
+        except ImproperlyConfigured as exc:
+            self.stdout.write("")
+            raise CommandError(
+                "The settings above cannot be read, so nothing else can be checked."
+            ) from exc
         self.stdout.write(self.style.MIGRATE_HEADING("Required for issuing invoices"))
         self.check_java(settings)
         self.check_validator(settings)

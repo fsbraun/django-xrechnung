@@ -26,11 +26,6 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name='xrechnunginvoice',
-            name='embedded_validation_report',
-            field=models.TextField(blank=True, editable=False, verbose_name='Embedded validation report'),
-        ),
-        migrations.AddField(
-            model_name='xrechnunginvoice',
             name='evidence',
             field=models.JSONField(blank=True, default=dict, editable=False, verbose_name='Evidence'),
         ),

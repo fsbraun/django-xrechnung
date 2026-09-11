@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: django-xrechnung 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-11 22:09+0000\n"
+"POT-Creation-Date: 2026-09-11 22:21+0000\n"
 "PO-Revision-Date: 2026-09-11 00:00+0200\n"
 "Last-Translator: django-xrechnung contributors\n"
 "Language-Team: German\n"
@@ -85,7 +85,7 @@ msgid "Draft created. Review lines and payment details before finalizing."
 msgstr ""
 "Entwurf erstellt. Prüfen Sie Positionen und Zahlungsdaten vor dem Abschluss."
 
-#: admin.py:267 admin.py:282 admin.py:387
+#: admin.py:267 admin.py:282 admin.py:386
 msgid "Create credit note or corrected invoice"
 msgstr "Gutschrift oder berichtigte Rechnung erstellen"
 
@@ -93,49 +93,49 @@ msgstr "Gutschrift oder berichtigte Rechnung erstellen"
 msgid "Select one finalized invoice or corrected invoice."
 msgstr "Wählen Sie eine abgeschlossene oder berichtigte Rechnung aus."
 
-#: admin.py:364
+#: admin.py:363
 msgid "Documents"
 msgstr "Dokumente"
 
-#: admin.py:367
+#: admin.py:366
 msgid "Save the invoice and its lines first."
 msgstr "Speichern Sie zuerst die Rechnung und ihre Positionen."
 
-#: admin.py:371
+#: admin.py:370
 msgid "Review and finalize invoice"
 msgstr "Rechnung prüfen und abschließen"
 
-#: admin.py:376
+#: admin.py:375
 msgid "Download XML"
 msgstr "XML herunterladen"
 
-#: admin.py:378
+#: admin.py:377
 msgid "Download PDF"
 msgstr "PDF herunterladen"
 
-#: admin.py:392
+#: admin.py:391
 msgid "Validate and finalize selected invoices"
 msgstr "Ausgewählte Rechnungen prüfen und abschließen"
 
-#: admin.py:398
+#: admin.py:397
 msgid "Finalize permission required."
 msgstr "Berechtigung zum Abschließen erforderlich."
 
-#: admin.py:416
+#: admin.py:415
 #, python-format
 msgid "%(number)s: finalized. XML and PDF are available."
 msgstr "%(number)s: abgeschlossen. XML und PDF sind verfügbar."
 
-#: admin.py:436 models.py:120 models.py:461
-#: templates/admin/django_xrechnung/receipt_review.html:15 views.py:99
+#: admin.py:435 models.py:120 models.py:457
+#: templates/admin/django_xrechnung/receipt_review.html:15 views.py:98
 msgid "Invoice"
 msgstr "Rechnung"
 
-#: admin.py:438
+#: admin.py:437
 msgid "Item details"
 msgstr "Positionsdetails"
 
-#: admin.py:442
+#: admin.py:441
 msgid "Pricing and tax"
 msgstr "Preis und Steuer"
 
@@ -218,7 +218,7 @@ msgstr "Name"
 msgid "Owner"
 msgstr "Eigentümer"
 
-#: inbound_models.py:69 inbound_models.py:130 models.py:301
+#: inbound_models.py:69 inbound_models.py:130 models.py:298
 msgid "Created at"
 msgstr "Erstellt am"
 
@@ -638,151 +638,147 @@ msgid "Hybrid report"
 msgstr "Hybrid-Validierungsbericht"
 
 #: models.py:296
-msgid "Embedded validation report"
-msgstr "Eingebetteter Validierungsbericht"
-
-#: models.py:299
 msgid "Finalized at"
 msgstr "Abgeschlossen am"
 
-#: models.py:302
+#: models.py:299
 msgid "Updated at"
 msgstr "Aktualisiert am"
 
-#: models.py:307
+#: models.py:304
 msgid "XRechnung Invoice"
 msgstr "XRechnung"
 
-#: models.py:308
+#: models.py:305
 msgid "XRechnung Invoices"
 msgstr "XRechnungen"
 
-#: models.py:313
+#: models.py:310
 msgid "Can validate and finalize an invoice"
 msgstr "Kann eine Rechnung validieren und abschließen"
 
-#: models.py:317
+#: models.py:314
 msgid "Can access invoices belonging to any owner"
 msgstr "Kann auf Rechnungen aller Eigentümer zugreifen"
 
-#: models.py:337
+#: models.py:334
 msgid "UBL output requires the XRechnung profile."
 msgstr "UBL-Ausgabe erfordert das XRechnung-Profil."
 
-#: models.py:343
+#: models.py:340
 msgid "Hybrid output requires CII and the Factur-X EN 16931 profile."
 msgstr "Hybride Ausgabe erfordert CII und das Profil Factur-X EN 16931."
 
-#: models.py:348
+#: models.py:345
 msgid "Select the finalized invoice being adjusted."
 msgstr "Wählen Sie die abgeschlossene Rechnung, die korrigiert wird."
 
-#: models.py:351
+#: models.py:348
 msgid "Explain the credit or correction."
 msgstr "Begründen Sie die Gutschrift oder Korrektur."
 
-#: models.py:354
+#: models.py:351
 msgid "Use a credit note or corrected invoice for adjustments."
 msgstr ""
 "Verwenden Sie für Korrekturen eine Gutschrift oder eine berichtigte Rechnung."
 
-#: models.py:372
+#: models.py:369
 msgid "Reference a finalized invoice or corrected invoice."
 msgstr "Verweisen Sie auf eine abgeschlossene oder eine berichtigte Rechnung."
 
-#: models.py:379
+#: models.py:376
 msgid "The adjustment must not predate its preceding invoice."
 msgstr "Die Korrektur darf nicht vor der zugehörigen Vorrechnung liegen."
 
-#: models.py:407
+#: models.py:404
 msgid "Finalized invoices cannot be edited."
 msgstr "Abgeschlossene Rechnungen können nicht bearbeitet werden."
 
-#: models.py:448
+#: models.py:444
 msgid "Finalized invoices cannot be deleted."
 msgstr "Abgeschlossene Rechnungen können nicht gelöscht werden."
 
-#: models.py:466
+#: models.py:462
 msgid "Position"
 msgstr "Position"
 
-#: models.py:469 templates/admin/django_xrechnung/receipt_review.html:23
+#: models.py:465 templates/admin/django_xrechnung/receipt_review.html:23
 msgid "Description"
 msgstr "Beschreibung"
 
-#: models.py:469
+#: models.py:465
 msgid "Item or service name"
 msgstr "Bezeichnung des Artikels oder der Leistung"
 
-#: models.py:472 templates/admin/django_xrechnung/receipt_review.html:23
+#: models.py:468 templates/admin/django_xrechnung/receipt_review.html:23
 msgid "Quantity"
 msgstr "Menge"
 
-#: models.py:479 models.py:483
+#: models.py:475 models.py:479
 msgid "Unit"
 msgstr "Einheit"
 
-#: models.py:484
+#: models.py:480
 msgid "Hour"
 msgstr "Stunde"
 
-#: models.py:485
+#: models.py:481
 msgid "Day"
 msgstr "Tag"
 
-#: models.py:486
+#: models.py:482
 msgid "Kilogram"
 msgstr "Kilogramm"
 
-#: models.py:490 templates/admin/django_xrechnung/receipt_review.html:23
+#: models.py:486 templates/admin/django_xrechnung/receipt_review.html:23
 msgid "Unit price"
 msgstr "Einzelpreis"
 
-#: models.py:496
+#: models.py:492
 msgid "Line total"
 msgstr "Positionssumme"
 
-#: models.py:503
+#: models.py:499
 msgid "Tax category"
 msgstr "Steuerkategorie"
 
-#: models.py:507
+#: models.py:503
 msgid "Standard rated"
 msgstr "Regelbesteuert"
 
-#: models.py:508
+#: models.py:504
 msgid "Exempt from VAT"
 msgstr "Umsatzsteuerbefreit"
 
-#: models.py:509
+#: models.py:505
 msgid "Reverse charge"
 msgstr "Steuerschuldnerschaft des Leistungsempfängers"
 
-#: models.py:511
+#: models.py:507
 msgid "Use rate 0 for E and AE; standard-rated lines use 7 or 19."
 msgstr "Für E und AE Satz 0 verwenden; regelbesteuerte Positionen 7 oder 19."
 
-#: models.py:514
+#: models.py:510
 msgid "Tax rate"
 msgstr "Steuersatz"
 
-#: models.py:524
+#: models.py:520
 msgid "XRechnung Line Item"
 msgstr "XRechnungsposition"
 
-#: models.py:525
+#: models.py:521
 msgid "XRechnung Line Items"
 msgstr "XRechnungspositionen"
 
-#: models.py:544
+#: models.py:540
 msgid "Lines of finalized invoices cannot be edited."
 msgstr "Positionen abgeschlossener Rechnungen können nicht bearbeitet werden."
 
-#: models.py:551
+#: models.py:547
 msgid "A line cannot be moved to another invoice."
 msgstr "Eine Position kann nicht in eine andere Rechnung verschoben werden."
 
-#: models.py:578
+#: models.py:574
 msgid "Lines of finalized invoices cannot be deleted."
 msgstr "Positionen abgeschlossener Rechnungen können nicht gelöscht werden."
 
@@ -860,7 +856,8 @@ msgstr ""
 
 #: services.py:179
 msgid "Only standard-rated German VAT at 7 or 19 percent is supported."
-msgstr "Unterstützt wird nur die deutsche Regelbesteuerung mit 7 oder 19 Prozent."
+msgstr ""
+"Unterstützt wird nur die deutsche Regelbesteuerung mit 7 oder 19 Prozent."
 
 #: services.py:183
 msgid "Exempt and reverse-charge lines must have a zero VAT rate."
@@ -898,6 +895,10 @@ msgstr "Wählen Sie Gutschrift (381) oder berichtigte Rechnung (384)."
 #: services.py:293
 msgid "Only outbound invoice drafts can be finalized."
 msgstr "Nur ausgehende Rechnungsentwürfe können abgeschlossen werden."
+
+#: services.py:352
+msgid "The embedded invoice does not match the validated document."
+msgstr "Die eingebettete Rechnung stimmt nicht mit dem geprüften Dokument überein."
 
 #: templates/admin/django_xrechnung/receipt_review.html:4
 msgid "bytes"
@@ -947,7 +948,7 @@ msgstr "Verkäufer"
 msgid "Buyer"
 msgstr "Käufer"
 
-#: templates/admin/django_xrechnung/receipt_review.html:23 views.py:101
+#: templates/admin/django_xrechnung/receipt_review.html:23 views.py:100
 msgid "Invoice lines"
 msgstr "Rechnungspositionen"
 
@@ -1071,7 +1072,7 @@ msgstr ""
 "Alle von dieser Anwendung benötigten Angaben liegen vor. Der Abschluss prüft "
 "die Rechnung gegen die offiziellen Regeln und sperrt sie."
 
-#: views.py:104
+#: views.py:103
 #, python-format
 msgid "Line %(position)s"
 msgstr "Position %(position)s"

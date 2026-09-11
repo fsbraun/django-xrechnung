@@ -138,3 +138,53 @@ def test_detail_page_shows_readiness(client, accountant, invoice, invoice_factor
     assert "Payment account" in page
     with override("de"):
         assert "Noch erforderlich" in body(incomplete)
+
+
+def test_embedded_invoice_must_match_the_validated_document(invoice, monkeypatch):
+    """The hash confirmation replaces a second validator run, so it must bite."""
+    import hashlib
+
+    from django_xrechnung.hybrid import HybridEvidence
+    from django_xrechnung.services import finalize_invoice
+    from tests.validation_helpers import accepted_validation
+
+    invoice.xml_syntax, invoice.xml_profile, invoice.pdf_mode = (
+        "cii",
+        "facturx_en16931",
+        "facturx",
+    )
+    invoice.save()
+    monkeypatch.setattr("django_xrechnung.hybrid.checker", lambda settings: None)
+    monkeypatch.setattr(
+        "django_xrechnung.validation.validate_generated", accepted_validation
+    )
+    monkeypatch.setattr(
+        "django_xrechnung.hybrid.validate_hybrid",
+        lambda pdf, xml, config, **kw: HybridEvidence(
+            "pdf-report", {"attachment_sha256": hashlib.sha256(b"different").hexdigest()}
+        ),
+    )
+    with pytest.raises(ValidationError, match="does not match the validated document"):
+        finalize_invoice(invoice)
+    invoice.refresh_from_db()
+    assert invoice.status == "draft" and not invoice.evidence
+
+
+def test_installation_is_verified_once_per_process(tmp_path):
+    """Hashing the whole installation per document dominated validation cost."""
+    import time
+
+    from django_xrechnung.kosit_runner import ValidatorUnavailable, validator_home
+    from tests.validation_helpers import fake_kosit_home
+
+    home = fake_kosit_home(tmp_path / "kosit")
+    validator_home(configured=str(home))
+    start = time.perf_counter()
+    for _ in range(50):
+        validator_home(configured=str(home))
+    assert (time.perf_counter() - start) / 50 < 0.002
+
+    # A changed manifest invalidates what was verified.
+    (home / "manifest.json").write_text('{"version": "wrong", "files": {}}')
+    with pytest.raises(ValidatorUnavailable):
+        validator_home(configured=str(home))

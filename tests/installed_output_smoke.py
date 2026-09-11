@@ -39,7 +39,9 @@ for profile, mode in [("xrechnung_3", "plain"), ("facturx_en16931", "facturx")]:
     assert invoice.evidence["profile"] == profile
     if mode == "facturx":
         assert PdfReader(BytesIO(pdf)).attachments["factur-x.xml"] == [xml]
-        assert invoice.hybrid_report and invoice.embedded_validation_report
+        assert invoice.hybrid_report
+        assert invoice.evidence["hybrid"]["embedded_matches_validated"] is True
+        assert invoice.evidence["hybrid"]["attachment_sha256"] == invoice.xml_sha256
         assert invoice.evidence["hybrid"]["verapdf"] == "1.30.2"
 print(
     "Installed hybrid extra: CII XRechnung and Factur-X issuance, hashes, extracted XML and veraPDF passed."

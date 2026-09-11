@@ -52,6 +52,17 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Changed
 
+- Hybrid issuance no longer validates the embedded XML a second time. The extracted
+  bytes are already compared byte for byte with the document the validator accepted,
+  and finalization now confirms independently that their SHA-256 equals the issued
+  `xml_sha256`, which is a stronger claim than re-running a deterministic validator on
+  identical input. This removes a JVM start and a full validation per hybrid invoice.
+  The `embedded_validation_report` field is gone; `evidence["hybrid"]` records
+  `attachment_sha256` and `embedded_matches_validated` instead.
+- The validator installation is verified once per process rather than once per
+  document, and re-verified when manifest.json changes. Hashing a 16 MB installation
+  took about as long as reading it, on every single validation.
+
 - Validation messages are translatable and translated into German. Field labels were
   already localized, but the message a user has to act on was not. Messages that mean
   the Python API was called incorrectly stay in English, because a developer reads

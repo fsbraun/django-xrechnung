@@ -82,12 +82,17 @@ selected syntax; a hybrid PDF contains exactly the stored CII bytes in
 PDF/A-3b with embedded fonts, an sRGB output intent, and Factur-X XMP properties.
 
 Every hybrid issuance runs independent veraPDF conformance checking plus checks
-of the attachment, metadata, color profile and selected XML profile. The XML
-extracted from the final PDF is validated again. A missing checker, rejected PDF,
-wrong attachment, or mismatching embedded XML prevents finalization.
+of the attachment, metadata, color profile and selected XML profile. The XML is
+extracted from the finished PDF and compared byte for byte with the document the
+validator accepted, and finalization independently confirms that its SHA-256 equals
+the issued ``xml_sha256``. It is not validated a second time: the validator is
+deterministic, so re-running it on bytes already proven identical adds nothing. A
+missing checker, rejected PDF, wrong attachment, or mismatching embedded XML
+prevents finalization.
 
-``validation_report`` retains the first XML report, ``hybrid_report`` the veraPDF
-report, and ``embedded_validation_report`` the extracted-XML report. ``evidence``
+``validation_report`` retains the XML report and ``hybrid_report`` the veraPDF
+report. ``evidence["hybrid"]`` records ``attachment_sha256`` and
+``embedded_matches_validated``. ``evidence``
 records tool/profile identifiers and report/artifact hashes. ``xml_sha256`` and
 ``pdf_sha256`` identify the issued documents. No reports or bytes are replaced on
 repeat finalization. These safeguards are not digital signatures.

@@ -314,7 +314,6 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                 "pdf_content",
                 "validation_report",
                 "hybrid_report",
-                "embedded_validation_report",
             )
         )
 

@@ -74,7 +74,6 @@ class XRechnungInvoiceListView(InvoiceAccessMixin, ListView):
                 "pdf_content",
                 "validation_report",
                 "hybrid_report",
-                "embedded_validation_report",
             )
         )
         supplier = self.request.GET.get("supplier")
@@ -196,7 +195,6 @@ class XRechnungInvoiceApiView:
             "pdf_content",
             "validation_report",
             "hybrid_report",
-            "embedded_validation_report",
         )
         if request.GET.get("supplier"):
             invoices = invoices.filter(supplier_name__icontains=request.GET["supplier"])

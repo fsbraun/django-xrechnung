@@ -137,9 +137,12 @@ def test_cii_and_hybrid_types_match_ubl(varied_invoice, kind, profile, mode):
         assert pdf.attachments["factur-x.xml"] == [finished.xml_content.encode()]
         assert finished.evidence["hybrid"]["verapdf"] == "1.30.2"
         assert 'isCompliant="true"' in finished.hybrid_report
-        assert "accept" in finished.embedded_validation_report
+        # The embedded XML is confirmed by hash against the issued document rather
+        # than validated a second time.
+        assert finished.evidence["hybrid"]["embedded_matches_validated"] is True
+        assert finished.evidence["hybrid"]["attachment_sha256"] == finished.xml_sha256
     else:
-        assert not finished.hybrid_report and not finished.embedded_validation_report
+        assert not finished.hybrid_report
     saved = (
         finished.xml_content,
         bytes(finished.pdf_content),
@@ -258,8 +261,13 @@ def test_hybrid_failure_is_atomic_and_retry_can_succeed(invoice, monkeypatch):
     )
     monkeypatch.setattr(
         "django_xrechnung.hybrid.validate_hybrid",
-        lambda *args, **kwargs: HybridEvidence(
-            "pdf-report", "xml-report", {"test_substitute": True}
+        # The hash must match the issued XML, which is what finalization confirms.
+        lambda pdf, xml, config, **kwargs: HybridEvidence(
+            "pdf-report",
+            {
+                "test_substitute": True,
+                "attachment_sha256": hashlib.sha256(xml).hexdigest(),
+            },
         ),
     )
     finished = finalize_invoice(invoice)
@@ -267,7 +275,7 @@ def test_hybrid_failure_is_atomic_and_retry_can_succeed(invoice, monkeypatch):
         finished.evidence["hybrid"]["report_sha256"]
         == hashlib.sha256(b"pdf-report").hexdigest()
     )
-    assert finished.embedded_validation_report == "xml-report"
+    assert finished.evidence["hybrid"]["embedded_matches_validated"] is True
     adjusted = create_adjustment(
         finished,
         invoice_number="COPY",
@@ -341,7 +349,9 @@ def test_all_stages_use_one_configuration_snapshot(invoice, monkeypatch, setting
     def hybrid(pdf, xml, config, *, jar=None):
         assert config["JAVA_BIN"] == "original-java"
         assert config["VALIDATION_LIMITS"]["seconds"] == 90
-        return HybridEvidence("report", "embedded", {})
+        return HybridEvidence(
+            "report", {"attachment_sha256": hashlib.sha256(xml).hexdigest()}
+        )
 
     monkeypatch.setattr("django_xrechnung.validation.validate_generated", validate)
     monkeypatch.setattr("django_xrechnung.hybrid.validate_hybrid", hybrid)

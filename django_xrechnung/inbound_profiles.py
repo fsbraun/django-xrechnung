@@ -158,6 +158,53 @@ def _write_config(home, destination, profiles, *, keep=None):
     return destination
 
 
+def build_repository(home, destination, rules=None):
+    """Write the mirror and every route's configuration into ``destination``.
+
+    Exposed so a long-lived validator can be started from a durable directory:
+    ``scenario_repository()`` keeps its own copy only for the life of the process.
+    Returns {route: scenario configuration digest}.
+    """
+    if rules is None:
+        try:
+            rules, _ = facturx_rules()
+        except ValidatorUnavailable:
+            rules = None
+    destination.mkdir(parents=True, exist_ok=True)
+    _mirror(home, destination)
+    # Only the three scenarios route() can select; the stock configuration also
+    # compiles the Extension, CVD and generic EN 16931 rules, which no document
+    # reaching the validator can ever match.
+    configs = {
+        "xrechnung": digest(
+            _write_config(
+                home, destination / XRECHNUNG_CONFIG, {}, keep=selects_xrechnung
+            )
+        )
+    }
+    if rules is None:
+        return configs
+    for level in FACTURX_PROFILES.values():
+        target = destination / f"facturx-{level}"
+        if not target.exists():
+            shutil.copytree(rules.joinpath(f"facturx-{level}"), target)
+    for profile, level in FACTURX_PROFILES.items():
+        configs[level] = digest(
+            _write_config(
+                home, destination / f"scenarios-{level}.xml", {profile: level}
+            )
+        )
+    configs["all"] = digest(
+        _write_config(
+            home,
+            destination / MERGED_CONFIG,
+            FACTURX_PROFILES,
+            keep=lambda scenario: True,
+        )
+    )
+    return configs
+
+
 def _repository(home):
     """Build once per installation: the mirror and one configuration per route.
 
@@ -180,36 +227,7 @@ def _repository(home):
         if key not in _REPOSITORIES:
             holder = tempfile.TemporaryDirectory(prefix="xrechnung-scenarios-")
             repository = Path(holder.name)
-            _mirror(home, repository)
-            configs = {}
-            # Only the three scenarios route() can select; the stock configuration
-            # also compiles the Extension, CVD and generic EN 16931 rules, which no
-            # document reaching the validator can ever match.
-            configs["xrechnung"] = digest(
-                _write_config(
-                    home, repository / XRECHNUNG_CONFIG, {}, keep=selects_xrechnung
-                )
-            )
-            if rules is not None:
-                for level in FACTURX_PROFILES.values():
-                    shutil.copytree(
-                        rules.joinpath(f"facturx-{level}"),
-                        repository / f"facturx-{level}",
-                    )
-                for profile, level in FACTURX_PROFILES.items():
-                    configs[level] = digest(
-                        _write_config(
-                            home, repository / f"scenarios-{level}.xml", {profile: level}
-                        )
-                    )
-                configs["all"] = digest(
-                    _write_config(
-                        home,
-                        repository / MERGED_CONFIG,
-                        FACTURX_PROFILES,
-                        keep=lambda scenario: True,
-                    )
-                )
+            configs = build_repository(home, repository, rules)
             # The handle keeps the repository alive for the life of the process.
             _REPOSITORIES[key] = (
                 holder,

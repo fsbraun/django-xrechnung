@@ -25,6 +25,7 @@ DAEMON_NS = "http://www.xoev.de/de/validator/framework/1/daemon"
 # rejects. Anything else means it could not deliver a verdict.
 DAEMON_ACCEPTED, DAEMON_REJECTED = 200, 406
 _DAEMONS = {}
+_VERIFIED = {}
 
 
 class ValidatorUnavailable(Exception):
@@ -32,6 +33,15 @@ class ValidatorUnavailable(Exception):
 
 
 def validator_home(*, configured=None):
+    """Return the verified installation directory.
+
+    Every file in the manifest is hashed, which costs about as much as reading the
+    installation, so the result is kept for the life of the process and reused until
+    manifest.json changes. A file replaced in place without touching the manifest is
+    therefore not noticed until the process restarts; the check exists to catch a
+    wrong, partial or corrupted installation, and anything able to rewrite files
+    inside the installation can rewrite the manifest with them.
+    """
     if configured is None:
         from .config import config
 
@@ -41,6 +51,15 @@ def validator_home(*, configured=None):
             "Configure KOSIT_HOME with the pinned KoSIT installation before finalizing."
         )
     home = Path(configured).resolve()
+    try:
+        stat = (home / "manifest.json").stat()
+        fingerprint = (str(home), stat.st_size, stat.st_mtime_ns)
+    except OSError as exc:
+        raise ValidatorUnavailable(
+            "KoSIT installation is missing or changed. Reinstall the pinned distribution."
+        ) from exc
+    if _VERIFIED.get(str(home)) == fingerprint:
+        return home
     try:
         manifest = json.loads((home / "manifest.json").read_text(encoding="utf-8"))
         if manifest["version"] != VALIDATOR_LABEL:
@@ -56,6 +75,7 @@ def validator_home(*, configured=None):
         raise ValidatorUnavailable(
             "KoSIT installation is missing or changed. Reinstall the pinned distribution."
         ) from exc
+    _VERIFIED[str(home)] = fingerprint
     return home
 
 

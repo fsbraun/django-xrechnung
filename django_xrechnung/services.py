@@ -344,14 +344,19 @@ def finalize_invoice(invoice):
         if current.xml_syntax == "cii":
             evidence["drafthorse"] = version("drafthorse")
         if hybrid:
+            # Independent confirmation, in this process, that the XML inside the
+            # issued PDF is the document the validator accepted. It replaces a second
+            # validator run over bytes already proven identical.
+            if hybrid.evidence.get("attachment_sha256") != hashes["xml_sha256"]:
+                raise ValidationError(
+                    _("The embedded invoice does not match the validated document.")
+                )
             evidence["hybrid"] = {
                 **hybrid.evidence,
                 "report_sha256": hashlib.sha256(
                     hybrid.report.encode("utf-8")
                 ).hexdigest(),
-                "embedded_report_sha256": hashlib.sha256(
-                    hybrid.embedded_report.encode("utf-8")
-                ).hexdigest(),
+                "embedded_matches_validated": True,
             }
 
         now = timezone.now()
@@ -365,7 +370,6 @@ def finalize_invoice(invoice):
             **hashes,
             evidence=evidence,
             hybrid_report=hybrid.report if hybrid else "",
-            embedded_validation_report=hybrid.embedded_report if hybrid else "",
             finalized_at=now,
             updated_at=now,
         )

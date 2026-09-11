@@ -195,13 +195,12 @@ def checker(settings):
 @dataclass(frozen=True)
 class HybridEvidence:
     report: str
-    embedded_report: str
     evidence: dict
 
 
 def validate_hybrid(pdf, xml, settings, *, jar=None):
     """Check the generated hybrid. ``jar`` reuses an already verified checker path."""
-    from .validation import require_accepted, validate_document, validation_limits
+    from .validation import validation_limits
 
     limits = validation_limits(settings)
     jar = checker(settings) if jar is None else jar
@@ -290,21 +289,20 @@ def validate_hybrid(pdf, xml, settings, *, jar=None):
                 raise ValidationError(
                     "veraPDF rejected the generated PDF/A-3b invoice."
                 )
-            # Validate the bytes extracted from the final PDF, retaining this report too.
-            extracted = (work / "embedded.xml").read_bytes()
-            result = validate_document(extracted, settings=settings)
-            embedded_report = require_accepted(result)
         except (ProcessingFailure, OSError, ValueError, etree.XMLSyntaxError) as exc:
             raise ValidatorUnavailable(
                 "Hybrid conformance checking could not complete: " + str(exc)[:500]
             ) from exc
+        # The XML in the finished PDF is not validated a second time: check_structure
+        # compared it byte for byte with the document the validator already accepted,
+        # and the validator is deterministic. finalize_invoice() confirms the same
+        # thing independently, by comparing attachment_sha256 with the issued
+        # xml_sha256 it computes itself.
         return HybridEvidence(
             report.decode("utf-8"),
-            embedded_report,
             {
                 **inspected,
                 "verapdf": VERAPDF_VERSION,
                 "verapdf_sha256": VERAPDF_SHA256,
-                "embedded_validation": result.evidence,
             },
         )
