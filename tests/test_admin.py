@@ -1,7 +1,21 @@
 import pytest
 from django.urls import reverse
+from django.utils.functional import Promise
+from django.utils.translation import override
 
-from django_xrechnung.models import XRechnungInvoice
+from django_xrechnung.admin import XRechnungInvoiceAdmin, XRechnungLineItemAdmin
+from django_xrechnung.inbound_admin import (
+    InboxAdmin,
+    ReceivedDocumentAdmin,
+    ValidationAttemptAdmin,
+)
+from django_xrechnung.models import (
+    Inbox,
+    ReceivedDocument,
+    ValidationAttempt,
+    XRechnungInvoice,
+    XRechnungLineItem,
+)
 from tests.validation_helpers import accepted_validation
 
 pytestmark = pytest.mark.django_db
@@ -12,6 +26,62 @@ def admin_url(action, invoice=None):
         f"admin:django_xrechnung_xrechnunginvoice_{action}",
         args=[invoice.pk] if invoice else [],
     )
+
+
+def test_admin_model_labels_are_localized():
+    models = (
+        XRechnungInvoice,
+        XRechnungLineItem,
+        Inbox,
+        ReceivedDocument,
+        ValidationAttempt,
+    )
+    for model in models:
+        assert isinstance(model._meta.verbose_name, Promise)
+        assert isinstance(model._meta.verbose_name_plural, Promise)
+        for field in model._meta.fields:
+            if field.auto_created:
+                continue
+            assert isinstance(
+                field.verbose_name, Promise
+            ), f"{model.__name__}.{field.name} does not have a localized label"
+            for _value, label in field.choices or ():
+                assert isinstance(label, Promise)
+
+    with override("de"):
+        assert str(XRechnungInvoice._meta.verbose_name_plural) == "XRechnungen"
+        assert (
+            str(XRechnungInvoice._meta.get_field("invoice_number").verbose_name)
+            == "Rechnungsnummer"
+        )
+        assert str(ReceivedDocument._meta.verbose_name_plural) == (
+            "Empfangene Dokumente"
+        )
+
+
+def test_admin_forms_have_task_oriented_fieldsets():
+    admin_classes = (
+        XRechnungInvoiceAdmin,
+        XRechnungLineItemAdmin,
+        InboxAdmin,
+        ReceivedDocumentAdmin,
+        ValidationAttemptAdmin,
+    )
+    for admin_class in admin_classes:
+        assert len(admin_class.fieldsets) >= 2
+        assert all(
+            isinstance(title, Promise) for title, _options in admin_class.fieldsets
+        )
+
+    invoice_sections = [
+        str(title) for title, _options in XRechnungInvoiceAdmin.fieldsets
+    ]
+    assert invoice_sections[:4] == [
+        "Invoice details",
+        "Adjustment",
+        "Supplier details",
+        "Supplier address",
+    ]
 
 
 def test_admin_views_and_owner_filter(client, accountant, invoice, invoice_factory):
@@ -26,6 +96,16 @@ def test_admin_views_and_owner_filter(client, accountant, invoice, invoice_facto
     response = client.get(admin_url("change", other))
     assert response.status_code in (302, 404)
     assert other.supplier_name not in response.content.decode()
+
+
+def test_invoice_admin_uses_german_labels_and_fieldsets(client, accountant):
+    client.force_login(accountant)
+    with override("de"):
+        content = client.get(admin_url("add")).content.decode()
+    assert "Rechnungsdetails" in content
+    assert "Rechnungsnummer" in content
+    assert "Verkäuferdetails" in content
+    assert "Steuer und Summen" in content
 
 
 def form_data(invoice):

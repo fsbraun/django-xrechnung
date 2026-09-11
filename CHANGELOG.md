@@ -13,7 +13,7 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 - Factur-X PDF/A-3b output with exact CII attachment, XMP/ICC checks, pinned
   veraPDF runtime validation and revalidation of extracted XML. Separate `cii`
   and `hybrid` extras and a checksum-pinned veraPDF CLI installer.
-- Migration 0008 adds format choices, artifact hashes and XML/PDF/A evidence;
+- Migration 0009 adds format choices, artifact hashes and XML/PDF/A evidence;
   existing issued bytes stay unchanged and are marked legacy/unattested.
 
 - Read-only inbound party/line/amount snapshots, Decimal reconciliation with
@@ -110,10 +110,11 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Upgrade notes
 
-- Apply migrations through `0008` before using the current features. `0002` turns
+- Apply migrations through `0009` before using the current features. `0002` turns
   prototype records into unassigned drafts; `0003` adds adjustment references;
   `0004` adds exemption reasons and VAT categories; `0005`–`0007` add inbound
-  receipts, extracted XML and parsed snapshots; `0008` adds output selections and
+  receipts, extracted XML and parsed snapshots; `0008` adds translated labels and
+  `0009` adds output selections and
   issuance evidence. The [upgrade guide](docs/how-to/upgrade.rst) describes each
   migration and what reversing it discards.
 - Invalid `DJANGO_XRECHNUNG` values now raise `ImproperlyConfigured` consistently

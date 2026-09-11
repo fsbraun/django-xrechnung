@@ -6,6 +6,7 @@ from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
 
 from .defaults import get_seller_defaults
 from .models import XRechnungInvoice, XRechnungLineItem
@@ -16,14 +17,19 @@ from .validation import ValidatorUnavailable
 
 class AdjustmentForm(forms.Form):
     invoice_type = forms.ChoiceField(
-        choices=[("381", "Credit note"), ("384", "Corrected invoice")]
+        label=_("Invoice type"),
+        choices=[("381", _("Credit note")), ("384", _("Corrected invoice"))],
     )
-    invoice_number = forms.CharField(max_length=100)
+    invoice_number = forms.CharField(label=_("Invoice number"), max_length=100)
     invoice_date = forms.DateField(
-        initial=timezone.localdate, widget=forms.DateInput(attrs={"type": "date"})
+        label=_("Invoice date"),
+        initial=timezone.localdate,
+        widget=forms.DateInput(attrs={"type": "date"}),
     )
     adjustment_reason = forms.CharField(
-        max_length=500, widget=forms.Textarea(attrs={"rows": 3})
+        label=_("Adjustment reason"),
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
     )
 
 
@@ -87,37 +93,57 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
     ]
     fieldsets = (
         (
-            "Invoice",
+            _("Invoice details"),
             {
                 "fields": (
                     "owner",
                     "invoice_number",
+                    "invoice_type",
+                    "status",
                     "invoice_date",
                     "service_date",
-                    "invoice_type",
                     "xml_syntax",
                     "xml_profile",
                     "pdf_mode",
-                    "preceding_invoice",
-                    "adjustment_reason",
                     "buyer_reference",
-                    "status",
                     "downloads",
                 )
             },
         ),
         (
-            "Supplier",
+            _("Adjustment"),
+            {
+                "fields": ("preceding_invoice", "adjustment_reason"),
+                "classes": ("collapse",),
+                "description": _("Required for credit notes and corrected invoices."),
+            },
+        ),
+        (
+            _("Supplier details"),
             {
                 "fields": (
                     "supplier_name",
                     "supplier_vat_id",
                     "supplier_identifier",
                     "supplier_tax_id",
+                )
+            },
+        ),
+        (
+            _("Supplier address"),
+            {
+                "fields": (
                     "supplier_street",
                     "supplier_postcode",
                     "supplier_city",
                     "supplier_country",
+                )
+            },
+        ),
+        (
+            _("Supplier contact and routing"),
+            {
+                "fields": (
                     "supplier_contact_name",
                     "supplier_contact_phone",
                     "supplier_contact_email",
@@ -127,7 +153,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Buyer",
+            _("Buyer details"),
             {
                 "fields": (
                     "buyer_name",
@@ -142,7 +168,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             },
         ),
         (
-            "Payment",
+            _("Payment"),
             {
                 "fields": (
                     "currency",
@@ -154,10 +180,19 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                 )
             },
         ),
-        ("VAT exemption", {"fields": ("tax_exemption_reason",)}),
-        ("Calculated totals", {"fields": ("net_amount", "tax_amount", "total_amount")}),
         (
-            "Metadata",
+            _("Tax and totals"),
+            {
+                "fields": (
+                    "tax_exemption_reason",
+                    "net_amount",
+                    "tax_amount",
+                    "total_amount",
+                )
+            },
+        ),
+        (
+            _("Metadata"),
             {
                 "fields": (
                     "finalized_at",
@@ -215,7 +250,10 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             else:
                 self.message_user(
                     request,
-                    "Draft created. Review lines and payment details before finalizing.",
+                    _(
+                        "Draft created. Review lines and payment details before "
+                        "finalizing."
+                    ),
                     messages.SUCCESS,
                 )
                 return redirect(
@@ -226,7 +264,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             "django_xrechnung/admin_adjustment.html",
             {
                 **self.admin_site.each_context(request),
-                "title": "Create credit note or corrected invoice",
+                "title": _("Create credit note or corrected invoice"),
                 "opts": self.model._meta,
                 "source": source,
                 "form": form,
@@ -241,7 +279,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     @admin.action(
-        description="Create credit note or corrected invoice", permissions=["add"]
+        description=_("Create credit note or corrected invoice"), permissions=["add"]
     )
     def adjust_selected(self, request, queryset):
         if not self.can_create_adjustment(request):
@@ -254,7 +292,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         ):
             self.message_user(
                 request,
-                "Select one finalized invoice or corrected invoice.",
+                _("Select one finalized invoice or corrected invoice."),
                 messages.ERROR,
             )
             return
@@ -323,34 +361,42 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             actions.pop("finalize_selected", None)
         return actions
 
-    @admin.display(description="Documents")
+    @admin.display(description=_("Documents"))
     def downloads(self, obj):
         if not obj or not obj.pk:
-            return "Save the invoice and its lines first."
+            return _("Save the invoice and its lines first.")
         detail = reverse("django_xrechnung:invoice_detail", args=[obj.pk])
         if editable(obj):
-            return format_html('<a href="{}">Review and finalize invoice</a>', detail)
+            return format_html(
+                '<a href="{}">{}</a>', detail, _("Review and finalize invoice")
+            )
         links = format_html(
-            '<a href="{}">Download XML</a> · <a href="{}">Download PDF</a>',
+            '<a href="{}">{}</a> · <a href="{}">{}</a>',
             reverse("django_xrechnung:api_invoice_xml", args=[obj.pk]),
+            _("Download XML"),
             reverse("django_xrechnung:api_invoice_pdf", args=[obj.pk]),
+            _("Download PDF"),
         )
         if not obj.is_credit_note:
             return format_html(
-                '{} · <a href="{}">Create credit note or corrected invoice</a>',
+                '{} · <a href="{}">{}</a>',
                 links,
                 reverse(
                     "admin:django_xrechnung_xrechnunginvoice_adjust", args=[obj.pk]
                 ),
+                _("Create credit note or corrected invoice"),
             )
         return links
 
     @admin.action(
-        description="Validate and finalize selected invoices", permissions=["change"]
+        description=_("Validate and finalize selected invoices"),
+        permissions=["change"],
     )
     def finalize_selected(self, request, queryset):
         if not request.user.has_perm("django_xrechnung.finalize_xrechnunginvoice"):
-            self.message_user(request, "Finalize permission required.", messages.ERROR)
+            self.message_user(
+                request, _("Finalize permission required."), messages.ERROR
+            )
             return
         for invoice in queryset.visible_to(request.user):
             try:
@@ -367,7 +413,8 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             else:
                 self.message_user(
                     request,
-                    f"{invoice.invoice_number}: finalized. XML and PDF are available.",
+                    _("%(number)s: finalized. XML and PDF are available.")
+                    % {"number": invoice.invoice_number},
                     messages.SUCCESS,
                 )
 
@@ -385,6 +432,24 @@ class XRechnungLineItemAdmin(admin.ModelAdmin):
         "tax_rate",
     ]
     readonly_fields = ["line_total"]
+    fieldsets = (
+        (_("Invoice"), {"fields": ("invoice", "position")}),
+        (
+            _("Item details"),
+            {"fields": ("description", "quantity", "unit_code")},
+        ),
+        (
+            _("Pricing and tax"),
+            {
+                "fields": (
+                    "unit_price",
+                    "tax_category",
+                    "tax_rate",
+                    "line_total",
+                )
+            },
+        ),
+    )
     search_fields = ["description", "invoice__invoice_number"]
     ordering = ["invoice", "position"]
     actions = None

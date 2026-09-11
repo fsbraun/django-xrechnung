@@ -54,6 +54,7 @@ cover/
 # Translations
 *.mo
 *.pot
+!django_xrechnung/locale/**/*.mo
 
 # Django stuff:
 *.log
