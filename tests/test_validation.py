@@ -46,11 +46,17 @@ def test_missing_validator_fails_closed(settings):
 
 
 def test_missing_report_and_timeout_fail_closed(monkeypatch, settings, tmp_path):
+    """A missing report file and a timeout are properties of the spawned process.
+
+    KOSIT_URL is cleared explicitly: with a daemon there is no report file and no
+    subprocess to time out, so this exercises the command-line transport.
+    """
     import json
 
     from django_xrechnung.inbound_processing import ProcessingFailure
     from django_xrechnung.inbound_profiles import XRECHNUNG_PROFILE
 
+    settings.DJANGO_XRECHNUNG = {**settings.DJANGO_XRECHNUNG, "KOSIT_URL": ""}
     (tmp_path / "manifest.json").write_text("{}")
     monkeypatch.setattr(
         "django_xrechnung.inbound_processing.validator_home",
