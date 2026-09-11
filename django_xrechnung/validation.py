@@ -1,80 +1,77 @@
-"""Run the official local validator and fail closed on missing or rejected reports."""
+"""Validation policy: what gets validated how, and what counts as an accepted result.
 
-import json
+Two paths, deliberately separate:
+
+``validate_generated``  bytes this package just serialized. Syntax and profile are
+                        known from the invoice, so nothing is re-detected and the
+                        untrusted-input pipeline is skipped.
+``validate_document``   arbitrary, possibly hostile bytes. Runs the bounded,
+                        isolated receipt pipeline in ``inbound_processing``.
+
+Both end at the same pinned validator in ``kosit_runner``.
+"""
+
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError
-from lxml import etree
 
+from .bounded import ProcessingFailure, run_bounded
 from .config import config
-from .kosit import JAR_NAME, VALIDATOR_LABEL, digest
+from .kosit import (  # noqa: F401  (VALIDATOR_LABEL re-exported for services)
+    RULES_VERSION,
+    VALIDATOR_LABEL,
+    VALIDATOR_VERSION,
+    digest,
+)
+from .kosit_runner import (  # noqa: F401  (re-exported: documented import location)
+    REPORT_NS,
+    SVRL_NS,
+    ValidatorUnavailable,
+    assess_report,
+    kosit_command,
+    read_report,
+    validator_home,
+)
 
-REPORT_NS = "http://www.xoev.de/de/validator/varl/1"
-SVRL_NS = "http://purl.oclc.org/dsdl/svrl"
+CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
+RSM = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+RAM = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+UBL_INVOICE = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+UBL_CREDIT_NOTE = "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
+# Per invoice xml_syntax: the root elements a correct serializer can produce, mapped
+# to the routing vocabulary receipt detection uses, and the profile identifier path.
+GENERATED_SYNTAX = {
+    "ubl": (
+        {
+            f"{{{UBL_INVOICE}}}Invoice": "ubl_invoice",
+            f"{{{UBL_CREDIT_NOTE}}}CreditNote": "ubl_credit_note",
+        },
+        f"{{{CBC}}}CustomizationID",
+    ),
+    "cii": (
+        {f"{{{RSM}}}CrossIndustryInvoice": "cii"},
+        f"{{{RSM}}}ExchangedDocumentContext"
+        f"/{{{RAM}}}GuidelineSpecifiedDocumentContextParameter/{{{RAM}}}ID",
+    ),
+}
 
 
-class ValidatorUnavailable(Exception):
-    """The validator could not complete; this is not a valid invoice result."""
+@dataclass(frozen=True)
+class ValidationOutcome:
+    """What issuance needs: a verdict, the original report, and pinned evidence.
 
+    Deliberately narrower than ``ReceiptResult``, which additionally carries the
+    detection, extraction, parsing and reconciliation states a receipt needs.
+    """
 
-def validator_home(*, configured=None):
-    if configured is None:
-        configured = config.get("KOSIT_HOME")
-    if not configured:
-        raise ValidatorUnavailable(
-            "Configure KOSIT_HOME with the pinned KoSIT installation before finalizing."
-        )
-    home = Path(configured).resolve()
-    try:
-        manifest = json.loads((home / "manifest.json").read_text(encoding="utf-8"))
-        if manifest["version"] != VALIDATOR_LABEL:
-            raise ValueError("Wrong validator version")
-        files = manifest["files"]
-        if JAR_NAME not in files or "scenarios.xml" not in files:
-            raise ValueError("Incomplete validator installation")
-        for filename, checksum in files.items():
-            path = (home / filename).resolve()
-            if home not in path.parents or digest(path) != checksum:
-                raise ValueError("Modified validator installation")
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise ValidatorUnavailable(
-            "KoSIT installation is missing or changed. Reinstall the pinned distribution."
-        ) from exc
-    return home
-
-
-def assess_report(report, returncode):
-    try:
-        root = etree.fromstring(
-            report, parser=etree.XMLParser(resolve_entities=False, no_network=True)
-        )
-    except (etree.XMLSyntaxError, ValueError) as exc:
-        raise ValidatorUnavailable(
-            "KoSIT returned an unreadable validation report."
-        ) from exc
-    accepted = root.find(f"{{{REPORT_NS}}}assessment/{{{REPORT_NS}}}accept") is not None
-    failed = root.findall(f".//{{{SVRL_NS}}}failed-assert")
-    errors = []
-    for node in root.findall(f".//{{{REPORT_NS}}}message"):
-        if node.get("level") in {"error", "fatal"}:
-            message = " ".join("".join(node.itertext()).split())
-            errors.append(f"{node.get('code', 'Validation')}: {message}")
-    for node in failed:
-        if node.get("flag", node.get("role", "fatal")).lower() not in {
-            "warning",
-            "information",
-            "info",
-        }:
-            message = " ".join("".join(node.itertext()).split())
-            errors.append(f"{node.get('id', 'Validation')}: {message}")
-    if not accepted or errors:
-        raise ValidationError(
-            errors
-            or ["KoSIT rejected the invoice (schema or scenario validation failed)."]
-        )
-    if returncode != 0:
-        raise ValidatorUnavailable("KoSIT did not complete successfully.")
-    return report.decode("utf-8")
+    validation_state: str
+    report: bytes = b""
+    findings: tuple = ()
+    evidence: dict = field(default_factory=dict)
+    profile: str = ""
 
 
 def validation_limits(settings):
@@ -84,6 +81,8 @@ def validation_limits(settings):
     reported as a rejected or unavailable validation. ``django_xrechnung.checks``
     reports the same problems from ``manage.py check``.
     """
+    # Imported lazily: inbound pulls in the receipt models, and validation is
+    # imported by modules that load before the app registry is populated.
     from .inbound import DEFAULT_LIMITS
 
     supplied = settings.get("VALIDATION_LIMITS", {})
@@ -101,8 +100,102 @@ def validation_limits(settings):
     return limits
 
 
+def _declared_syntax(xml, syntax, profile):
+    """Confirm the bytes declare the selected syntax and profile; return the route key.
+
+    A cheap in-process guard against a serializer defect. It does not re-detect
+    anything: the expectation comes from the invoice, and only the routing key is
+    read back off the document, exactly as the receipt path routes a document.
+    """
+    from lxml import etree
+
+    if syntax not in GENERATED_SYNTAX:
+        raise ValidatorUnavailable(f"Cannot validate generated {syntax} output.")
+    roots, profile_path = GENERATED_SYNTAX[syntax]
+    try:
+        root = etree.fromstring(
+            xml, etree.XMLParser(resolve_entities=False, no_network=True)
+        )
+    except etree.XMLSyntaxError as exc:
+        raise ValidatorUnavailable(
+            f"Generated {syntax} is not well formed: {exc}"
+        ) from exc
+    if root.tag not in roots or root.findtext(profile_path) != profile:
+        raise ValidatorUnavailable(
+            f"Generated {syntax} does not declare the selected profile {profile}."
+        )
+    return roots[root.tag]
+
+
+def validate_generated(xml, *, syntax, profile, settings):
+    """Validate bytes this package produced; never call this on untrusted input.
+
+    Raises ``ValidatorUnavailable`` when the validator cannot deliver a verdict, so
+    an operator or tooling problem is never recorded as an invoice outcome.
+    """
+    from .inbound_profiles import facturx_scenario, route
+
+    started = time.monotonic()
+    limits = validation_limits(settings)
+    selected = route(_declared_syntax(xml, syntax, profile), profile)
+    if selected is None:
+        raise ValidatorUnavailable(
+            f"No pinned validation route for {syntax}/{profile}."
+        )
+    evidence = {"limits": dict(limits)}
+    try:
+        with TemporaryDirectory(prefix="xrechnung-issue-") as directory:
+            work = Path(directory)
+            source = work / "invoice.xml"
+            source.write_bytes(xml)
+            home = validator_home(configured=settings.get("KOSIT_HOME", ""))
+            evidence.update(
+                validator=VALIDATOR_VERSION,
+                rules=RULES_VERSION,
+                manifest_sha256=digest(home / "manifest.json"),
+            )
+            scenarios, repository = home / "scenarios.xml", home
+            if selected != "xrechnung":
+                scenarios, repository = work / "scenarios.xml", work
+                evidence.update(facturx_scenario(home, scenarios, profile))
+            code, _, diagnostics = run_bounded(
+                kosit_command(
+                    java=settings.get("JAVA_BIN", "java"),
+                    home=home,
+                    scenarios=scenarios,
+                    repository=repository,
+                    source=source,
+                    output=work,
+                ),
+                seconds=limits["seconds"],
+                output_bytes=limits["output_bytes"],
+            )
+            evidence["returncode"] = code
+            evidence["diagnostics"] = diagnostics.decode("utf-8", errors="replace")[
+                :2000
+            ]
+            report = read_report(work, limits["report_bytes"])
+    except (ProcessingFailure, OSError) as exc:
+        raise ValidatorUnavailable(
+            "Validation could not complete: " + str(exc)[:500]
+        ) from exc
+    finally:
+        evidence["duration_seconds"] = round(time.monotonic() - started, 3)
+    try:
+        assess_report(report, code)
+    except ValidationError as exc:
+        return ValidationOutcome(
+            "rejected",
+            report,
+            tuple(str(message)[:1000] for message in exc.messages[:20]),
+            evidence,
+            profile,
+        )
+    return ValidationOutcome("accepted", report, (), evidence, profile)
+
+
 def validate_document(xml, *, settings=None):
-    """Return bounded, profile-specific validation and immutable evidence values."""
+    """Return bounded, profile-specific validation of arbitrary bytes, plus evidence."""
     from .inbound_processing import ReceiptResult, process_receipt
 
     settings = config.snapshot() if settings is None else settings
@@ -116,11 +209,12 @@ def validate_document(xml, *, settings=None):
 
 
 def require_accepted(result):
+    """Report text for an accepted result; the matching exception otherwise."""
     if result.validation_state == "unavailable":
         raise ValidatorUnavailable("; ".join(result.findings))
     if result.validation_state != "accepted" or not result.report:
         raise ValidationError(
-            result.findings or ["Invoice validation did not accept the document."]
+            list(result.findings) or ["Invoice validation did not accept the document."]
         )
     return bytes(result.report).decode("utf-8")
 

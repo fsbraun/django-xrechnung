@@ -25,7 +25,7 @@ def demo_owner(django_user_model):
 def demo_runtime(settings, tmp_path, monkeypatch):
     settings.DATA_DIR = tmp_path
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_document", accepted_validation
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
     monkeypatch.setattr("django_xrechnung.pdf.render_pdf", lambda *args: b"%PDF-demo")
 
@@ -40,7 +40,7 @@ def test_validator_failure_rolls_back_fixture(demo_owner, monkeypatch):
     def fail(xml, **kwargs):
         raise ValidatorUnavailable("Unavailable for test")
 
-    monkeypatch.setattr("django_xrechnung.validation.validate_document", fail)
+    monkeypatch.setattr("django_xrechnung.validation.validate_generated", fail)
     with pytest.raises(ValidatorUnavailable):
         create_demo_invoice(demo_owner)
     assert not XRechnungInvoice.objects.exists()

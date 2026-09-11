@@ -107,7 +107,7 @@ def test_finalized_documents_do_not_change_with_defaults(
     invoice, seller_defaults, monkeypatch
 ):
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_document", accepted_validation
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
     finished = finalize_invoice(invoice)
     seller_defaults["supplier_name"] = "Changed Seller"

@@ -10,8 +10,8 @@ from pathlib import Path
 from django.core.exceptions import ValidationError
 from lxml import etree
 
-from .inbound_processing import ProcessingFailure, run_bounded
-from .validation import ValidatorUnavailable
+from .bounded import ProcessingFailure, run_bounded
+from .kosit_runner import ValidatorUnavailable
 
 VERAPDF_VERSION = "1.30.2"
 VERAPDF_SHA256 = "889075253fb9df4db5482efb8f8208fb3b4f2e00f5f7e1b1e31edf6fb4b69bb6"

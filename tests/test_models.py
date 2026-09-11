@@ -193,7 +193,7 @@ def test_orm_bulk_mutations_rejected(invoice):
 def test_finalize_stores_both_artifacts_and_is_idempotent(invoice, monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_document",
+        "django_xrechnung.validation.validate_generated",
         lambda xml, **kwargs: calls.append(xml) or accepted_validation(xml),
     )
     finished = finalize_invoice(invoice)
@@ -224,7 +224,7 @@ def test_finalize_stores_both_artifacts_and_is_idempotent(invoice, monkeypatch):
 
 def test_failed_finalization_is_atomic(invoice, monkeypatch):
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_document", accepted_validation
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
 
     def fail(*args):
@@ -244,7 +244,7 @@ def test_validator_rejection_keeps_draft(invoice, monkeypatch):
     def reject(xml, **kwargs):
         raise ValidationError("BR-test: rejected")
 
-    monkeypatch.setattr("django_xrechnung.validation.validate_document", reject)
+    monkeypatch.setattr("django_xrechnung.validation.validate_generated", reject)
     with pytest.raises(ValidationError, match="BR-test"):
         finalize_invoice(invoice)
     invoice.refresh_from_db()

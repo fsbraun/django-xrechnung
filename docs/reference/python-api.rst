@@ -44,13 +44,40 @@ Services
    ``ValidationError`` and leaves no partial copy. Callers enforce authorization.
    See :doc:`../how-to/adjustments` for the review and issuance workflow.
 
+Validation
+----------
+
+Two entry points, for two kinds of input. Both end at the same pinned validator.
+
 .. py:function:: django_xrechnung.validation.validate_document(xml, *, settings=None)
 
-   Return the structured bounded validation result, including ``validation_state``,
-   original ``report`` bytes, findings, profile and tool evidence. Supports the same
-   pinned routes as receipt validation. ``require_accepted(result)`` returns report
-   text or raises ``ValidationError`` / ``ValidatorUnavailable``. The existing
-   ``validate_xml(xml)`` report-or-exception API remains available.
+   Validate arbitrary, possibly hostile bytes. Detects syntax and profile, bounds
+   size, depth and time, and runs every step in a separate resource-limited process.
+   Returns a ``ReceiptResult``: ``validation_state``, original ``report`` bytes,
+   findings, parsed values, reconciliation, profile and tool evidence. Use this for
+   anything you did not generate yourself. The existing ``validate_xml(xml)``
+   report-or-exception API remains available and calls this function.
+
+.. py:function:: django_xrechnung.validation.validate_generated(xml, *, syntax, profile, settings)
+
+   Validate bytes this package just serialized, as ``finalize_invoice()`` does.
+   ``syntax`` is an invoice ``xml_syntax`` value and ``profile`` the identifier the
+   document must declare; nothing is re-detected, and the untrusted-input pipeline is
+   skipped. A cheap in-process check confirms the document declares the selected
+   syntax and profile before the validator runs. Returns a ``ValidationOutcome``
+   with ``validation_state`` (``accepted`` or ``rejected``), ``report``, ``findings``,
+   ``evidence`` and ``profile``. Anything that prevents a verdict — a missing or
+   modified installation, a timeout, an unreadable report — raises
+   ``ValidatorUnavailable`` rather than being recorded as an invoice outcome.
+
+   Never call this on input you did not produce: it applies none of the bounds that
+   make ``validate_document`` safe for untrusted documents.
+
+.. py:function:: django_xrechnung.validation.require_accepted(result)
+
+   Return the report text of an accepted result from either function; raise
+   ``ValidationError`` for a rejected one and ``ValidatorUnavailable`` when no
+   verdict was reached.
 
 Invoice model
 -------------

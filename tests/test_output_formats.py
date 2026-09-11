@@ -178,7 +178,7 @@ def test_invalid_combinations_are_rejected_before_validation(
     invoice.save()
     called = []
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_document",
+        "django_xrechnung.validation.validate_generated",
         lambda *a, **k: called.append(True),
     )
     with pytest.raises(ValidationError):
@@ -243,7 +243,7 @@ def test_hybrid_failure_is_atomic_and_retry_can_succeed(invoice, monkeypatch):
     invoice.save()
     monkeypatch.setattr("django_xrechnung.hybrid.checker", lambda settings: None)
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_document", accepted_validation
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
 
     def reject(*args, **kwargs):
@@ -343,6 +343,6 @@ def test_all_stages_use_one_configuration_snapshot(invoice, monkeypatch, setting
         assert config["VALIDATION_LIMITS"]["seconds"] == 90
         return HybridEvidence("report", "embedded", {})
 
-    monkeypatch.setattr("django_xrechnung.validation.validate_document", validate)
+    monkeypatch.setattr("django_xrechnung.validation.validate_generated", validate)
     monkeypatch.setattr("django_xrechnung.hybrid.validate_hybrid", hybrid)
     assert finalize_invoice(invoice).status == "finalized"

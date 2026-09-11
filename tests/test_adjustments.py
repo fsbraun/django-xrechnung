@@ -39,7 +39,7 @@ def adjustment(source, invoice_type="381", **overrides):
 def issued(mixed_invoice, monkeypatch):
     # Fast workflow tests; real KoSIT coverage below does not use these substitutes.
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_document", accepted_validation
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
     monkeypatch.setattr("django_xrechnung.pdf.render_pdf", lambda *args: b"pdf")
     return finalize_invoice(mixed_invoice)

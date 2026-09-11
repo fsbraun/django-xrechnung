@@ -77,7 +77,7 @@ def test_admin_finalization_action_and_readonly_finalized_invoice(
     client, accountant, invoice, monkeypatch
 ):
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_document", accepted_validation
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
     client.force_login(accountant)
     response = client.post(

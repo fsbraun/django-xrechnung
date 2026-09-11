@@ -57,7 +57,13 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: python -m pip install '.[test]' '${{ matrix.django }}' build ruff
-      - run: python -m pip install 'psycopg[binary]>=3.2'
+      # Use system libpq so this job does not depend on psycopg-binary wheels.
+      - name: Install PostgreSQL driver
+        if: matrix.database == 'postgres'
+        run: |
+          apt-get install -y --no-install-recommends libpq5
+          python -m pip install 'psycopg>=3.2'
+          python -c "import psycopg; print('Psycopg', psycopg.__version__, psycopg.pq.__impl__)"
       - run: python -c "import django; print('Django', django.__version__)"
       - run: python -m django_xrechnung.kosit "$KOSIT_HOME"
       - run: python -m django_xrechnung.verapdf "$PWD/.verapdf" --java "$JAVA_BIN"

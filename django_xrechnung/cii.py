@@ -3,9 +3,9 @@
 from importlib.metadata import version
 
 from .inbound_profiles import XRECHNUNG_PROFILE
+from .kosit_runner import ValidatorUnavailable
 from .snapshot import freeze_invoice
 from .ubl import PROFILE_ID
-from .validation import ValidatorUnavailable
 from .vat import exemption_details
 
 FACTURX_PROFILE = "urn:cen.eu:en16931:2017"

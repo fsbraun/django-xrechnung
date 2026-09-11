@@ -10,8 +10,8 @@ import zipfile
 from pathlib import Path
 from xml.etree.ElementTree import Element, SubElement, tostring
 
+from .bounded import ProcessingFailure, run_bounded
 from .hybrid import VERAPDF_SHA256, VERAPDF_VERSION
-from .inbound_processing import ProcessingFailure, run_bounded
 
 ARCHIVE_URL = (
     "https://software.verapdf.org/rel/1.30/verapdf-greenfield-1.30.2-installer.zip"

@@ -9,10 +9,10 @@ from importlib.resources import files
 from lxml import etree
 
 from .kosit import digest
+from .kosit_runner import ValidatorUnavailable
 
 # One definition for the identifier UBL emits and inbound routing matches.
 from .ubl import CUSTOMIZATION_ID as XRECHNUNG_PROFILE
-from .validation import ValidatorUnavailable
 
 FACTURX_VERSION = "6.8"
 FACTURX_PROFILES = {

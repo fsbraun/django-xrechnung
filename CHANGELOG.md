@@ -41,6 +41,17 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Changed
 
+- Issuance and receipt validation are separate paths. `finalize_invoice()` now calls
+  `validation.validate_generated()`, which validates the bytes just serialized without
+  the untrusted-input pipeline: no detection subprocess, no parsing, no reconciliation
+  of the document against itself. A plain finalization runs one subprocess instead of
+  two. `validate_document()`/`validate_xml()` keep the bounded, isolated behaviour and
+  remain the entry point for documents you did not generate.
+- The KoSIT invocation moved to `django_xrechnung.kosit_runner` and the bounded
+  subprocess runner to `django_xrechnung.bounded`, so both callers depend on them and
+  neither depends on the other. This removes the circular import between `validation`
+  and `inbound_processing`. All previously importable names still resolve from their
+  old modules.
 - Outbound validation uses the shared bounded, profile-specific result interface.
   PDF overrides receive frozen values; issuance requires a POSIX host.
 

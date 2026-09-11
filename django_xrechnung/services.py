@@ -279,14 +279,14 @@ def finalize_invoice(invoice):
     Permissions belong to the caller (admin/view); trusted Python integrations can
     call this service directly. No remote service receives invoice data.
     """
-    from .cii import render_cii, require_cii
+    from .cii import PROFILES, render_cii, require_cii
     from .config import config
     from .hybrid import checker, validate_hybrid
     from .models import XRechnungInvoice
     from .pdf import render_pdf
     from .snapshot import freeze_invoice
     from .ubl import render_ubl
-    from .validation import VALIDATOR_LABEL, require_accepted, validate_document
+    from .validation import VALIDATOR_LABEL, require_accepted, validate_generated
 
     if not isinstance(invoice, XRechnungInvoice):
         raise ValidationError("Only outbound invoice drafts can be finalized.")
@@ -311,7 +311,13 @@ def finalize_invoice(invoice):
             if current.xml_syntax == "cii"
             else render_ubl(snapshot)
         )
-        validation = validate_document(xml, settings=settings)
+        # Our own bytes: validated directly, without the untrusted-input pipeline.
+        validation = validate_generated(
+            xml,
+            syntax=current.xml_syntax,
+            profile=PROFILES[current.xml_profile],
+            settings=settings,
+        )
         report = require_accepted(validation)
         if current.pdf_mode == "facturx":
             pdf = render_pdf(snapshot, xml=xml)

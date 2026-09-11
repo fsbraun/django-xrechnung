@@ -1,96 +1,31 @@
-"""Bounded, isolated processing for admitted receipt bytes."""
+"""Bounded, isolated processing for admitted receipt bytes.
+
+Untrusted input only: every step is size-, depth- and time-bounded and runs in a
+separate resource-limited process. Bytes this package generated itself take the
+shorter ``validation.validate_generated`` path instead.
+"""
 
 import json
 import os
-import signal
-import subprocess
 import sys
 import tempfile
-import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
 
+# run_bounded is re-exported: existing callers and tests patch it here.
+from .bounded import ProcessingFailure, run_bounded  # noqa: F401
 from .inbound_profiles import facturx_scenario, route
-from .kosit import JAR_NAME, RULES_VERSION, VALIDATOR_VERSION, digest
-from .validation import ValidatorUnavailable, assess_report, validator_home
-
-
-class ProcessingFailure(Exception):
-    pass
-
-
-def _exited(pid):
-    """Report child exit without reaping it, so its pid cannot be reused yet."""
-    try:
-        options = os.WEXITED | os.WNOHANG | os.WNOWAIT
-        return os.waitid(os.P_PID, pid, options) is not None
-    except ChildProcessError:
-        return True
-
-
-def run_bounded(command, *, seconds, output_bytes):
-    """Drain both pipes with bounded buffers and terminate the whole process group."""
-    buffers = [bytearray(), bytearray()]
-    exceeded = threading.Event()
-    try:
-        process = subprocess.Popen(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-        )
-    except OSError as exc:
-        raise ProcessingFailure("Processor executable is unavailable.") from exc
-
-    def drain(stream, buffer):
-        try:
-            while chunk := stream.read(4096):
-                remaining = output_bytes - len(buffer)
-                buffer.extend(chunk[:remaining])
-                if len(chunk) > remaining:
-                    exceeded.set()
-        finally:
-            stream.close()
-
-    threads = [
-        threading.Thread(target=drain, args=(stream, buffer), daemon=True)
-        for stream, buffer in zip(
-            (process.stdout, process.stderr), buffers, strict=True
-        )
-    ]
-    for thread in threads:
-        thread.start()
-    deadline = time.monotonic() + seconds
-    reason = None
-    try:
-        # _exited() instead of poll(): reaping here would free the pid that killpg
-        # below targets, so a recycled pid could receive the kill instead.
-        while not _exited(process.pid) or any(thread.is_alive() for thread in threads):
-            if exceeded.is_set():
-                reason = "Processor output exceeds the configured limit."
-                break
-            if time.monotonic() >= deadline:
-                reason = "Processing exceeded the configured time limit."
-                break
-            time.sleep(0.01)
-    finally:
-        # Also terminate descendants that retained pipes after the direct child exited.
-        # The child is still unreaped here, so its group id is still its own.
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        process.wait()
-        for thread in threads:
-            thread.join(timeout=1)
-    if reason or exceeded.is_set():
-        raise ProcessingFailure(
-            reason or "Processor output exceeds the configured limit."
-        )
-    return process.returncode, bytes(buffers[0]), bytes(buffers[1])
+from .kosit import RULES_VERSION, VALIDATOR_VERSION, digest
+from .kosit_runner import (
+    ValidatorUnavailable,
+    assess_report,
+    kosit_command,
+    read_report,
+    validator_home,
+)
 
 
 @dataclass
@@ -227,36 +162,20 @@ def process_receipt(original, settings, limits):
                 result.evidence.update(
                     facturx_scenario(home, scenarios, result.profile)
                 )
-            command = [
-                str(settings.get("JAVA_BIN", "java")),
-                "-Xmx512m",
-                "-jar",
-                str(home / JAR_NAME),
-                "-s",
-                str(scenarios),
-                "-r",
-                str(home if selected == "xrechnung" else work),
-                "-o",
-                str(work),
-                str(source),
-            ]
+            command = kosit_command(
+                java=settings.get("JAVA_BIN", "java"),
+                home=home,
+                scenarios=scenarios,
+                repository=home if selected == "xrechnung" else work,
+                source=source,
+                output=work,
+            )
             code, _, diagnostics = execute({"mode": "validator", "command": command})
             result.evidence["returncode"] = code
             result.evidence["diagnostics"] = diagnostics.decode(
                 "utf-8", errors="replace"
             )[:2000]
-            report = work / "invoice-report.xml"
-            if not report.is_file():
-                raise ProcessingFailure(
-                    "Validator produced no report (or exceeded its file-size limit)."
-                )
-            with report.open("rb") as stream:
-                result.report = stream.read(limits["report_bytes"] + 1)
-            if len(result.report) > limits["report_bytes"]:
-                result.report = b""
-                raise ProcessingFailure(
-                    "Validation report exceeds the configured limit."
-                )
+            result.report = read_report(work, limits["report_bytes"])
             try:
                 assess_report(result.report, code)
             except ValidationError as exc:
