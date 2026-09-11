@@ -84,7 +84,8 @@ def test_accepted_returns_report_and_pinned_evidence(
     assert result.report == ACCEPTED
     assert result.profile == XRECHNUNG_PROFILE
     assert result.findings == ()
-    # The evidence manifest keeps the keys the receipt pipeline recorded before.
+    # The evidence manifest keeps the keys the receipt pipeline recorded before,
+    # plus which scenario configuration actually validated the document.
     assert set(result.evidence) == {
         "limits",
         "validator",
@@ -93,7 +94,9 @@ def test_accepted_returns_report_and_pinned_evidence(
         "returncode",
         "diagnostics",
         "duration_seconds",
+        "repository",
     }
+    assert result.evidence["repository"] == "installation"
     assert result.evidence["manifest_sha256"] == digest(home / "manifest.json")
     assert result.evidence["diagnostics"] == "validator diagnostics"
 

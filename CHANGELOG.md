@@ -47,6 +47,14 @@ See the [compatibility and release policy](docs/reference/releases.rst).
   of the document against itself. A plain finalization runs one subprocess instead of
   two. `validate_document()`/`validate_xml()` keep the bounded, isolated behaviour and
   remain the entry point for documents you did not generate.
+- The Factur-X scenario repository is prepared once per process and reused instead
+  of being copied on every validation. The installation is hard-linked rather than
+  copied and is never modified. `inbound_profiles.merged_scenarios()` builds one
+  configuration covering every pinned route, for a single long-lived validator
+  instance; per-invocation validation keeps the smallest configuration per route,
+  because KoSIT compiles every scenario's Schematron at startup (measured: ~2.5 s
+  more per run for an all-routes configuration). `facturx_scenario()` is replaced by
+  `scenario_repository()`, and attempts record `evidence['repository']`.
 - The KoSIT invocation moved to `django_xrechnung.kosit_runner` and the bounded
   subprocess runner to `django_xrechnung.bounded`, so both callers depend on them and
   neither depends on the other. This removes the circular import between `validation`

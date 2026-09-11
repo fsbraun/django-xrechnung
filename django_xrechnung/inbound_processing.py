@@ -17,7 +17,7 @@ from django.core.exceptions import ValidationError
 
 # run_bounded is re-exported: existing callers and tests patch it here.
 from .bounded import ProcessingFailure, run_bounded  # noqa: F401
-from .inbound_profiles import facturx_scenario, route
+from .inbound_profiles import route, scenario_repository
 from .kosit import RULES_VERSION, VALIDATOR_VERSION, digest
 from .kosit_runner import (
     ValidatorUnavailable,
@@ -156,17 +156,13 @@ def process_receipt(original, settings, limits):
                 rules=RULES_VERSION,
                 manifest_sha256=digest(home / "manifest.json"),
             )
-            scenarios = home / "scenarios.xml"
-            if selected != "xrechnung":
-                scenarios = work / "scenarios.xml"
-                result.evidence.update(
-                    facturx_scenario(home, scenarios, result.profile)
-                )
+            scenarios = scenario_repository(home, selected)
+            result.evidence.update(scenarios.evidence)
             command = kosit_command(
                 java=settings.get("JAVA_BIN", "java"),
                 home=home,
-                scenarios=scenarios,
-                repository=home if selected == "xrechnung" else work,
+                scenarios=scenarios.config,
+                repository=scenarios.repository,
                 source=source,
                 output=work,
             )

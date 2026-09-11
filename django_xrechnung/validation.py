@@ -133,7 +133,7 @@ def validate_generated(xml, *, syntax, profile, settings):
     Raises ``ValidatorUnavailable`` when the validator cannot deliver a verdict, so
     an operator or tooling problem is never recorded as an invoice outcome.
     """
-    from .inbound_profiles import facturx_scenario, route
+    from .inbound_profiles import route, scenario_repository
 
     started = time.monotonic()
     limits = validation_limits(settings)
@@ -154,16 +154,14 @@ def validate_generated(xml, *, syntax, profile, settings):
                 rules=RULES_VERSION,
                 manifest_sha256=digest(home / "manifest.json"),
             )
-            scenarios, repository = home / "scenarios.xml", home
-            if selected != "xrechnung":
-                scenarios, repository = work / "scenarios.xml", work
-                evidence.update(facturx_scenario(home, scenarios, profile))
+            scenarios = scenario_repository(home, selected)
+            evidence.update(scenarios.evidence)
             code, _, diagnostics = run_bounded(
                 kosit_command(
                     java=settings.get("JAVA_BIN", "java"),
                     home=home,
-                    scenarios=scenarios,
-                    repository=repository,
+                    scenarios=scenarios.config,
+                    repository=scenarios.repository,
                     source=source,
                     output=work,
                 ),

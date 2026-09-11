@@ -16,7 +16,11 @@ from django_xrechnung.inbound import (
 )
 from django_xrechnung.inbound_pdf import extract_xml
 from django_xrechnung.inbound_processing import run_bounded
-from django_xrechnung.inbound_profiles import FACTURX_PROFILES, facturx_scenario, route
+from django_xrechnung.inbound_profiles import (
+    FACTURX_PROFILES,
+    route,
+    scenario_repository,
+)
 from django_xrechnung.inbound_worker import inspect_xml
 from django_xrechnung.validation import ValidatorUnavailable
 
@@ -222,9 +226,7 @@ def test_facturx_dependency_must_match_pin(tmp_path, monkeypatch, value):
             "django_xrechnung.inbound_profiles.digest", lambda path: "changed"
         )
     with pytest.raises(ValidatorUnavailable, match="pinned"):
-        facturx_scenario(
-            tmp_path, tmp_path / "scenarios.xml", next(iter(FACTURX_PROFILES))
-        )
+        scenario_repository(tmp_path, FACTURX_PROFILES[next(iter(FACTURX_PROFILES))])
 
 
 def test_facturx_missing_dependency(monkeypatch, tmp_path):
@@ -235,9 +237,13 @@ def test_facturx_missing_dependency(monkeypatch, tmp_path):
 
     monkeypatch.setattr("django_xrechnung.inbound_profiles.version", missing)
     with pytest.raises(ValidatorUnavailable):
-        facturx_scenario(
-            tmp_path, tmp_path / "scenarios.xml", next(iter(FACTURX_PROFILES))
-        )
+        scenario_repository(tmp_path, FACTURX_PROFILES[next(iter(FACTURX_PROFILES))])
+    # The XRechnung route needs no Factur-X rules: it uses the installation itself.
+    scenarios = scenario_repository(tmp_path, "xrechnung")
+    assert (scenarios.config, scenarios.repository) == (
+        tmp_path / "scenarios.xml",
+        tmp_path,
+    )
 
 
 def test_pdf_attachment_tree_cycle(accountant):
