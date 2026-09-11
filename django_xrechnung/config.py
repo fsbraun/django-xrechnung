@@ -30,6 +30,7 @@ class XRechnungConfig:
     DEFAULT_CONFIG = {
         "PAGINATION_SIZE": 20,
         "KOSIT_HOME": "",
+        "KOSIT_URL": "",
         "JAVA_BIN": "java",
         "VALIDATOR_TIMEOUT": 60,
         "SELLER_DEFAULTS": {},

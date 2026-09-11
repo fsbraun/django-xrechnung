@@ -76,21 +76,27 @@ never modified: its files are hard-linked into the repository and ``scenarios.xm
 is written separately.
 
 Each route is validated with the smallest configuration that serves it, because
-KoSIT compiles every scenario's Schematron when it starts. The XRechnung route uses
-the installation's own ``scenarios.xml``; each Factur-X profile gets a single-scenario
-configuration. ``django_xrechnung.inbound_profiles.merged_scenarios(home)``
-additionally returns one configuration covering every route, intended for a single
-long-lived validator instance that pays the compilation cost once; loading it costs
-roughly 2.5 seconds more than a single-route configuration.
+KoSIT compiles every scenario's Schematron when it starts. The XRechnung route keeps
+only the scenarios ``route()`` can select — UBL Invoice, UBL CreditNote and CII — and
+drops the installation's Extension, CVD and generic EN 16931 scenarios, which no
+document reaching the validator can match. Each Factur-X profile gets a
+single-scenario configuration.
+``django_xrechnung.inbound_profiles.merged_scenarios(home)`` additionally returns one
+configuration covering every route, for a single long-lived validator instance that
+pays the compilation cost once; loading it costs roughly 2.5 seconds more than a
+single-route configuration.
 
 The generated Factur-X EN 16931 scenario matches the same profile identifier as the
 stock generic ``EN16931 (CII)`` scenario. Because KoSIT requires a unique match and
 reports that no scenario applied when two of them match, the merged configuration
 drops the superseded stock scenario rather than relying on ordering.
 
-``evidence['repository']`` records which configuration validated a document:
-``installation`` for the XRechnung route, ``prepared`` for a Factur-X route, and
-``merged`` for the all-routes configuration.
+``evidence['repository']`` records which configuration validated a document —
+``prepared`` for a per-route one, ``merged`` for the all-routes one — alongside its
+``scenario_sha256``. ``evidence['transport']`` records how the document reached the
+validator: ``cli`` additionally records ``returncode`` and ``diagnostics``, while
+``daemon`` records the ``status`` returned and the ``daemon`` version reported by
+``/server/health``. The verdict is read from the returned report either way.
 
 Parsed snapshots and reconciliation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

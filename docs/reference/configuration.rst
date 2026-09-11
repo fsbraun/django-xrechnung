@@ -25,6 +25,9 @@ when an invoice is finalized or a receipt admitted.
    * - ``KOSIT_HOME``
      - ``""``
      - Pinned validator installation directory; required for finalization.
+   * - ``KOSIT_URL``
+     - ``""``
+     - Base URL of a running KoSIT daemon. Empty starts a process per document.
    * - ``JAVA_BIN``
      - ``"java"``
      - Java executable name or absolute path.
@@ -46,6 +49,10 @@ when an invoice is finalized or a receipt admitted.
    * - ``VERAPDF_JAR``
      - ``""``
      - Pinned veraPDF 1.30.2 CLI jar; required only for Factur-X hybrid issuance.
+
+``KOSIT_URL`` changes only how a document reaches the validator, not which rules
+apply or how a verdict is read: see :doc:`../how-to/install` for what to run and
+what the daemon does not check. ``KOSIT_HOME`` stays required either way.
 
 One configuration snapshot is used for all stages of a finalization. XML input,
 reports and diagnostics are bounded; hybrid PDF size is capped by ``expanded_bytes``.

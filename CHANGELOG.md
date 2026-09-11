@@ -41,6 +41,18 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Changed
 
+- Each validation route now loads only the scenarios it can actually select. The
+  XRechnung route no longer compiles the installation's Extension, CVD and generic
+  EN 16931 Schematron rules, which `route()` never sends a document to. A test
+  asserts the configuration matches what `route()` can return, so the two cannot
+  drift apart.
+- New `KOSIT_URL` setting: with it set, documents are validated by a running KoSIT
+  daemon instead of a new process per document, which is substantially faster.
+  `KOSIT_HOME` is still required, the verdict is still read from the returned report,
+  and a status disagreeing with that report, an unreachable daemon or one reporting an
+  unexpected version are all treated as validator failures rather than invoice
+  outcomes. Attempts record `evidence['transport']`. See the installation guide.
+
 - Issuance and receipt validation are separate paths. `finalize_invoice()` now calls
   `validation.validate_generated()`, which validates the bytes just serialized without
   the untrusted-input pipeline: no detection subprocess, no parsing, no reconciliation

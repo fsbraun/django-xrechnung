@@ -6,17 +6,25 @@ depends on neither. Configuration is passed in, never read from Django settings.
 """
 
 import json
+import urllib.error
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ValidationError
 from lxml import etree
 
 from .bounded import ProcessingFailure
-from .kosit import JAR_NAME, VALIDATOR_LABEL, digest
+from .kosit import JAR_NAME, VALIDATOR_LABEL, VALIDATOR_VERSION, digest
 
 REPORT_NS = "http://www.xoev.de/de/validator/varl/1"
 SVRL_NS = "http://purl.oclc.org/dsdl/svrl"
 REPORT_NAME = "invoice-report.xml"
+DAEMON_NS = "http://www.xoev.de/de/validator/framework/1/daemon"
+# The daemon answers 200 for a document its scenario accepts and 406 for one it
+# rejects. Anything else means it could not deliver a verdict.
+DAEMON_ACCEPTED, DAEMON_REJECTED = 200, 406
+_DAEMONS = {}
 
 
 class ValidatorUnavailable(Exception):
@@ -114,3 +122,84 @@ def assess_report(report, returncode):
     if returncode != 0:
         raise ValidatorUnavailable("KoSIT did not complete successfully.")
     return report.decode("utf-8")
+
+
+def daemon_version(url, *, timeout):
+    """Confirm once per process that the daemon runs the pinned validator."""
+    if url in _DAEMONS:
+        return _DAEMONS[url]
+    health = url.rstrip("/") + "/server/health"
+    try:
+        with urllib.request.urlopen(health, timeout=timeout) as response:
+            body = response.read(64 * 1024)
+        root = etree.fromstring(
+            body, etree.XMLParser(resolve_entities=False, no_network=True)
+        )
+        status = root.findtext(f"{{{DAEMON_NS}}}status")
+        version = root.findtext(f"{{{DAEMON_NS}}}application/{{{DAEMON_NS}}}version")
+    except (OSError, ValueError, etree.XMLSyntaxError) as exc:
+        raise ValidatorUnavailable(
+            f"No KoSIT daemon answered at {health}: {str(exc)[:200]}"
+        ) from exc
+    if status != "UP" or version != VALIDATOR_VERSION:
+        raise ValidatorUnavailable(
+            f"KoSIT daemon reports {status}/{version}; expected UP/{VALIDATOR_VERSION}."
+        )
+    _DAEMONS[url] = version
+    return version
+
+
+def daemon_report(url, xml, *, timeout, limit):
+    """POST a document to a running validator and return (status, report bytes).
+
+    The report is the same VARL document the command line writes, so the verdict is
+    still read from it by assess_report(); the status is kept as a cross-check.
+    """
+    if urlsplit(url).scheme not in {"http", "https"}:
+        raise ValidatorUnavailable("KOSIT_URL must be an http(s) URL.")
+    # The last path segment names the input in the report.
+    request = urllib.request.Request(
+        url.rstrip("/") + "/" + REPORT_NAME.replace("-report", ""),
+        data=xml,
+        method="POST",
+        headers={"Content-Type": "application/xml"},
+    )
+    try:
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                status, report = response.status, response.read(limit + 1)
+        except urllib.error.HTTPError as error:
+            status, report = error.code, error.read(limit + 1)
+    except (OSError, ValueError) as exc:
+        raise ValidatorUnavailable(
+            f"KoSIT daemon did not answer: {str(exc)[:200]}"
+        ) from exc
+    if len(report) > limit:
+        raise ProcessingFailure("Validation report exceeds the configured limit.")
+    return status, report
+
+
+def assess_daemon_report(status, report):
+    """Verdict from the report, cross-checked against the status the daemon returned.
+
+    assess_report() stays the single authority so a document is judged identically
+    whichever transport carried it; a status that disagrees means something other
+    than this validator answered, and is never resolved in the invoice's favour.
+    """
+    if status not in {DAEMON_ACCEPTED, DAEMON_REJECTED}:
+        raise ValidatorUnavailable(
+            f"KoSIT daemon could not validate the document (HTTP {status})."
+        )
+    try:
+        text = assess_report(report, 0)
+    except ValidationError:
+        if status != DAEMON_REJECTED:
+            raise ValidatorUnavailable(
+                f"KoSIT daemon returned HTTP {status} with a rejecting report."
+            ) from None
+        raise
+    if status != DAEMON_ACCEPTED:
+        raise ValidatorUnavailable(
+            f"KoSIT daemon returned HTTP {status} with an accepting report."
+        )
+    return text

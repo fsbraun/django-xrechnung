@@ -15,6 +15,7 @@ from django_xrechnung.inbound import create_inbox, ingest_document, retry_docume
 from django_xrechnung.inbound_processing import ProcessingFailure, run_bounded
 from django_xrechnung.models import ReceivedDocument, ValidationAttempt
 from django_xrechnung.services import finalize_invoice
+from tests.validation_helpers import fake_kosit_home
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -312,9 +313,7 @@ def test_validator_failures_bounded_and_retained(
 ):
     from tests.test_validation import ACCEPTED
 
-    home = tmp_path / "validator"
-    home.mkdir()
-    (home / "manifest.json").write_text("{}")
+    home = fake_kosit_home(tmp_path / "validator")
     monkeypatch.setattr(
         "django_xrechnung.inbound_processing.validator_home", lambda **kw: home
     )

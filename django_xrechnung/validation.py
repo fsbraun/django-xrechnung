@@ -30,7 +30,10 @@ from .kosit_runner import (  # noqa: F401  (re-exported: documented import locat
     REPORT_NS,
     SVRL_NS,
     ValidatorUnavailable,
+    assess_daemon_report,
     assess_report,
+    daemon_report,
+    daemon_version,
     kosit_command,
     read_report,
     validator_home,
@@ -156,23 +159,36 @@ def validate_generated(xml, *, syntax, profile, settings):
             )
             scenarios = scenario_repository(home, selected)
             evidence.update(scenarios.evidence)
-            code, _, diagnostics = run_bounded(
-                kosit_command(
-                    java=settings.get("JAVA_BIN", "java"),
-                    home=home,
-                    scenarios=scenarios.config,
-                    repository=scenarios.repository,
-                    source=source,
-                    output=work,
-                ),
-                seconds=limits["seconds"],
-                output_bytes=limits["output_bytes"],
-            )
-            evidence["returncode"] = code
-            evidence["diagnostics"] = diagnostics.decode("utf-8", errors="replace")[
-                :2000
-            ]
-            report = read_report(work, limits["report_bytes"])
+            url = settings.get("KOSIT_URL", "")
+            if url:
+                evidence["transport"] = "daemon"
+                evidence["daemon"] = daemon_version(url, timeout=limits["seconds"])
+                status, report = daemon_report(
+                    url,
+                    xml,
+                    timeout=limits["seconds"],
+                    limit=limits["report_bytes"],
+                )
+                evidence["status"] = status
+            else:
+                evidence["transport"] = "cli"
+                code, _, diagnostics = run_bounded(
+                    kosit_command(
+                        java=settings.get("JAVA_BIN", "java"),
+                        home=home,
+                        scenarios=scenarios.config,
+                        repository=scenarios.repository,
+                        source=source,
+                        output=work,
+                    ),
+                    seconds=limits["seconds"],
+                    output_bytes=limits["output_bytes"],
+                )
+                evidence["returncode"] = code
+                evidence["diagnostics"] = diagnostics.decode(
+                    "utf-8", errors="replace"
+                )[:2000]
+                report = read_report(work, limits["report_bytes"])
     except (ProcessingFailure, OSError) as exc:
         raise ValidatorUnavailable(
             "Validation could not complete: " + str(exc)[:500]
@@ -180,7 +196,7 @@ def validate_generated(xml, *, syntax, profile, settings):
     finally:
         evidence["duration_seconds"] = round(time.monotonic() - started, 3)
     try:
-        assess_report(report, code)
+        assess_daemon_report(status, report) if url else assess_report(report, code)
     except ValidationError as exc:
         return ValidationOutcome(
             "rejected",

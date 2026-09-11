@@ -42,6 +42,8 @@ def route(syntax, profile):
 
 NS = {"s": "http://www.xoev.de/de/validator/framework/1/scenarios"}
 MERGED_CONFIG = "scenarios-all.xml"
+XRECHNUNG_CONFIG = "scenarios-xrechnung.xml"
+XRECHNUNG_LITERAL = "'" + XRECHNUNG_PROFILE + "'"
 _REPOSITORIES = {}
 _LOCK = threading.Lock()
 
@@ -94,7 +96,17 @@ def _mirror(home, repository):
             shutil.copyfile(source, target)
 
 
-def _write_config(home, destination, profiles, *, keep_stock):
+def selects_xrechnung(scenario):
+    """Whether a stock scenario matches the XRechnung profile identifier exactly.
+
+    The Extension and CVD identifiers begin with the plain one, so the quoted literal
+    is what separates an exact match from a longer identifier that merely starts the
+    same way. ``route()`` never sends those longer profiles to the validator.
+    """
+    return XRECHNUNG_LITERAL in (scenario.findtext("s:match", namespaces=NS) or "")
+
+
+def _write_config(home, destination, profiles, *, keep=None):
     """Write one configuration covering ``profiles``.
 
     The stock "EN16931 (CII)" scenario matches the plain EN 16931 profile, which is
@@ -128,19 +140,16 @@ def _write_config(home, destination, profiles, *, keep_stock):
             f"facturx-{level}/Factur-X_1.09_{level.upper()}.xsl"
         )
         generated.append(scenario)
-    if keep_stock:
-        # The cloned generic CII scenario matches the plain EN 16931 profile, which
-        # is exactly what the generated Factur-X EN 16931 scenario matches. KoSIT
-        # requires a unique match and reports that no scenario applied when two do,
-        # so the superseded original is dropped rather than merely ordered after.
-        root.remove(base)
-        remaining = root.findall("s:scenario", NS)
-        anchor = remaining[0] if remaining else root.find("s:noScenarioReport", NS)
-        position = list(root).index(anchor)
-    else:
-        for scenario in existing:
+    # The cloned generic CII scenario matches the plain EN 16931 profile, which is
+    # exactly what a generated Factur-X EN 16931 scenario matches. KoSIT requires a
+    # unique match and reports that no scenario applied when two do, so the
+    # superseded original is dropped rather than merely ordered after.
+    retained = [s for s in existing if keep and keep(s) and s is not base]
+    for scenario in existing:
+        if scenario not in retained:
             root.remove(scenario)
-        position = list(root).index(root.find("s:noScenarioReport", NS))
+    anchor = retained[0] if retained else root.find("s:noScenarioReport", NS)
+    position = list(root).index(anchor)
     for scenario in generated:
         root.insert(position, scenario)
         position += 1
@@ -150,60 +159,85 @@ def _write_config(home, destination, profiles, *, keep_stock):
 
 
 def _repository(home):
-    """Build once per installation: the mirror, every rule set, and every config.
+    """Build once per installation: the mirror and one configuration per route.
 
-    KoSIT compiles each scenario's Schematron when it starts, so every route gets the
-    smallest configuration that serves it. ``MERGED_CONFIG`` additionally holds all of
-    them at once, for a long-lived validator instance that pays that cost only once.
+    KoSIT compiles every scenario's Schematron when it starts, so each route gets the
+    smallest configuration that can serve it. ``MERGED_CONFIG`` additionally holds all
+    of them at once, for a long-lived validator instance that pays that cost once.
+    The Factur-X rule sets are optional: without them only the XRechnung route exists.
     """
-    rules, manifest_path = facturx_rules()
+    try:
+        rules, manifest_path = facturx_rules()
+    except ValidatorUnavailable:
+        rules = manifest_path = None
     key = (
         str(home),
         digest(home / "manifest.json"),
-        FACTURX_VERSION,
-        digest(manifest_path),
+        FACTURX_VERSION if rules is not None else "",
+        digest(manifest_path) if manifest_path is not None else "",
     )
     with _LOCK:
         if key not in _REPOSITORIES:
             holder = tempfile.TemporaryDirectory(prefix="xrechnung-scenarios-")
             repository = Path(holder.name)
             _mirror(home, repository)
-            for level in FACTURX_PROFILES.values():
-                shutil.copytree(
-                    rules.joinpath(f"facturx-{level}"), repository / f"facturx-{level}"
-                )
             configs = {}
-            for profile, level in FACTURX_PROFILES.items():
-                written = _write_config(
-                    home,
-                    repository / f"scenarios-{level}.xml",
-                    {profile: level},
-                    keep_stock=False,
+            # Only the three scenarios route() can select; the stock configuration
+            # also compiles the Extension, CVD and generic EN 16931 rules, which no
+            # document reaching the validator can ever match.
+            configs["xrechnung"] = digest(
+                _write_config(
+                    home, repository / XRECHNUNG_CONFIG, {}, keep=selects_xrechnung
                 )
-                configs[level] = digest(written)
-            written = _write_config(
-                home, repository / MERGED_CONFIG, FACTURX_PROFILES, keep_stock=True
             )
-            configs["all"] = digest(written)
+            if rules is not None:
+                for level in FACTURX_PROFILES.values():
+                    shutil.copytree(
+                        rules.joinpath(f"facturx-{level}"),
+                        repository / f"facturx-{level}",
+                    )
+                for profile, level in FACTURX_PROFILES.items():
+                    configs[level] = digest(
+                        _write_config(
+                            home, repository / f"scenarios-{level}.xml", {profile: level}
+                        )
+                    )
+                configs["all"] = digest(
+                    _write_config(
+                        home,
+                        repository / MERGED_CONFIG,
+                        FACTURX_PROFILES,
+                        keep=lambda scenario: True,
+                    )
+                )
             # The handle keeps the repository alive for the life of the process.
-            _REPOSITORIES[key] = (holder, repository, configs, digest(manifest_path))
+            _REPOSITORIES[key] = (
+                holder,
+                repository,
+                configs,
+                digest(manifest_path) if manifest_path is not None else "",
+            )
     _, repository, configs, manifest_sha256 = _REPOSITORIES[key]
     return repository, configs, manifest_sha256
 
 
 def scenario_repository(home, selected):
-    """Scenarios for one route, built once per installation and reused.
+    """Scenarios for one route, prepared once per installation and reused.
 
-    KoSIT deliberately refuses resources outside its repository (-r), so the Factur-X
-    routes need one built from verified assets; it is now built once instead of on
-    every validation, and the installation itself is never modified.
+    KoSIT deliberately refuses resources outside its repository (-r), so one is built
+    from verified assets instead of copying rule sets on every validation, and the
+    installation itself is never modified.
     """
-    if selected == "xrechnung":
-        # The installation already configures this route, and needs no extras.
-        return Scenarios(
-            home / "scenarios.xml", home, {"repository": "installation"}
-        )
+    if selected != "xrechnung":
+        # Fail with the actionable message before preparing any files.
+        facturx_rules()
     repository, configs, manifest_sha256 = _repository(home)
+    if selected == "xrechnung":
+        return Scenarios(
+            repository / XRECHNUNG_CONFIG,
+            repository,
+            {"repository": "prepared", "scenario_sha256": configs["xrechnung"]},
+        )
     return Scenarios(
         repository / f"scenarios-{selected}.xml",
         repository,

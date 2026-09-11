@@ -43,17 +43,45 @@ def test_per_route_configs_hold_exactly_one_scenario(home):
         assert scenarios.evidence["profile_rules"] == f"Factur-X 1.09/{level}"
 
 
-def test_xrechnung_uses_the_installation_itself(home):
-    scenarios = scenario_repository(home, "xrechnung")
-    assert scenarios.config == home / "scenarios.xml"
-    assert scenarios.repository == home
-    assert scenarios.evidence == {"repository": "installation"}
+def test_xrechnung_config_holds_exactly_the_selectable_scenarios(home):
+    """Drift guard: the configuration must match what route() can actually select.
+
+    The stock configuration also compiles XRechnung Extension, CVD and generic
+    EN 16931 rules. route() returns None for those profiles, so no document reaching
+    the validator can ever match them and compiling them costs every invocation.
+    """
+    import re
+
+    from django_xrechnung.inbound_profiles import route, selects_xrechnung
+
+    config = scenario_repository(home, "xrechnung").config
+    assert names(config) == [
+        "EN16931 XRechnung (UBL Invoice)",
+        "EN16931 XRechnung (UBL CreditNote)",
+        "EN16931 XRechnung (CII)",
+    ]
+    roots = {
+        "invoice:Invoice": "ubl_invoice",
+        "creditnote:CreditNote": "ubl_credit_note",
+        "rsm:CrossIndustryInvoice": "cii",
+    }
+    stock = etree.parse(str(home / "scenarios.xml")).getroot()
+    checked = 0
+    for scenario in stock.findall("s:scenario", NS):
+        match = scenario.findtext("s:match", namespaces=NS)
+        profile = re.search(r"'([^']+)'", match).group(1)
+        syntax = next(v for k, v in roots.items() if k in match)
+        # Kept exactly when route() can send a document to it, and never otherwise.
+        assert (route(syntax, profile) == "xrechnung") is selects_xrechnung(scenario)
+        checked += 1
+    assert checked == len(stock.findall("s:scenario", NS)) > 3
 
 
 def test_merged_config_covers_every_route_without_an_ambiguous_match(home):
     """KoSIT reports that no scenario applied when two of them match a document."""
     merged = merged_scenarios(home)
     selected = names(merged.config)
+    assert "EN16931 XRechnung Extension (CII)" in selected  # merged keeps the rest
     for level in FACTURX_PROFILES.values():
         assert f"Factur-X 1.09 {level} (factur-x 6.8)" in selected
     # Superseded by the generated Factur-X EN 16931 scenario, which matches the same

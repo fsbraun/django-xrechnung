@@ -1,5 +1,10 @@
 # Optional mirror of the canonical Codeberg workflow in .forgejo/workflows/tests.yml.
-# Keep the test matrices identical across mirrors.
+# Keep the jobs and matrices identical across mirrors.
+#
+# Three parallel jobs. The database matrix covers the supported Python/Django/backend
+# combinations and does not install the validator: the KoSIT and veraPDF tests behave
+# the same on every backend, so running them once in `validation` is enough. Packaging
+# is separate again, because the wheel does not depend on the matrix either.
 name: Tests
 on: [push, pull_request]
 permissions:
@@ -37,10 +42,6 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      KOSIT_HOME: ${{ github.workspace }}/.kosit
-      VERAPDF_JAR: ${{ github.workspace }}/.verapdf/cli-1.30.2.jar
-      JAVA_BIN: java
-      XRECHNUNG_TEST_VALIDATOR_TIMEOUT: '180'
       XRECHNUNG_TEST_DB: ${{ matrix.database }}
       XRECHNUNG_TEST_DB_HOST: postgres
       XRECHNUNG_TEST_DB_PORT: '5432'
@@ -52,11 +53,7 @@ jobs:
       - name: Install container dependencies
         run: apt-get update && apt-get install -y nodejs libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - run: python -m pip install '.[test]' '${{ matrix.django }}' build ruff
+      - run: python -m pip install '.[test]' '${{ matrix.django }}' ruff
       # Use system libpq so this job does not depend on psycopg-binary wheels.
       - name: Install PostgreSQL driver
         if: matrix.database == 'postgres'
@@ -65,22 +62,66 @@ jobs:
           python -m pip install 'psycopg>=3.2'
           python -c "import psycopg; print('Psycopg', psycopg.__version__, psycopg.pq.__impl__)"
       - run: python -c "import django; print('Django', django.__version__)"
-      - run: python -m django_xrechnung.kosit "$KOSIT_HOME"
-      - run: python -m django_xrechnung.verapdf "$PWD/.verapdf" --java "$JAVA_BIN"
-      - run: python -m pytest --require-kosit --require-hybrid --cov=django_xrechnung --cov-branch --cov-report=term-missing
+      # Validator-backed tests skip here and run in `validation`; no coverage gate,
+      # because that gate is defined against the complete run.
+      - run: python -m pytest
       - run: python -m django check --settings=tests.settings
       - run: python -m django makemigrations --check --dry-run --settings=tests.settings
       - run: ruff check django_xrechnung tests docs example
+
+  validation:
+    # The validator is backend-independent, so this runs once, on SQLite.
+    runs-on: ubuntu-latest
+    container: python:3.12
+    env:
+      KOSIT_HOME: ${{ github.workspace }}/.kosit
+      VERAPDF_JAR: ${{ github.workspace }}/.verapdf/cli-1.30.2.jar
+      JAVA_BIN: java
+      XRECHNUNG_TEST_VALIDATOR_TIMEOUT: '180'
+      XRECHNUNG_TEST_DB: sqlite
+    steps:
+      - name: Install container dependencies
+        run: apt-get update && apt-get install -y nodejs libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: python -m pip install '.[test]' 'Django>=5.2,<5.3'
+      - run: python -m django_xrechnung.kosit "$KOSIT_HOME"
+      - run: python -m django_xrechnung.verapdf "$PWD/.verapdf" --java "$JAVA_BIN"
+      - run: python -m pytest --require-kosit --require-hybrid --cov=django_xrechnung --cov-branch --cov-report=term-missing
+
+  package:
+    # The built wheel does not depend on the matrix either, so it is verified once.
+    runs-on: ubuntu-latest
+    container: python:3.12
+    env:
+      KOSIT_HOME: ${{ github.workspace }}/.kosit
+      VERAPDF_JAR: ${{ github.workspace }}/.verapdf/cli-1.30.2.jar
+      JAVA_BIN: java
+      XRECHNUNG_TEST_VALIDATOR_TIMEOUT: '180'
+    steps:
+      - name: Install container dependencies
+        run: apt-get update && apt-get install -y nodejs libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: python -m pip install build
+      - run: python -m django_xrechnung.kosit "$KOSIT_HOME"
+      - run: python -m django_xrechnung.verapdf "$PWD/.verapdf" --java "$JAVA_BIN"
       - run: python -m build
       - name: Verify installed wheel outside the checkout
         run: |
           python -m venv /tmp/xrechnung-installed
-          /tmp/xrechnung-installed/bin/pip install dist/*.whl '${{ matrix.django }}'
+          /tmp/xrechnung-installed/bin/pip install dist/*.whl 'Django>=5.2,<5.3'
           cd /tmp
           /tmp/xrechnung-installed/bin/python "$GITHUB_WORKSPACE/tests/installed_smoke.py"
           /tmp/xrechnung-installed/bin/python "$GITHUB_WORKSPACE/tests/example_smoke.py"
           for wheel in "$GITHUB_WORKSPACE"/dist/*.whl; do
-            /tmp/xrechnung-installed/bin/pip install "${wheel}[inbound,hybrid]" '${{ matrix.django }}'
+            /tmp/xrechnung-installed/bin/pip install "${wheel}[inbound,hybrid]" 'Django>=5.2,<5.3'
           done
           /tmp/xrechnung-installed/bin/python "$GITHUB_WORKSPACE/tests/installed_inbound_smoke.py"
           /tmp/xrechnung-installed/bin/python "$GITHUB_WORKSPACE/tests/installed_output_smoke.py"

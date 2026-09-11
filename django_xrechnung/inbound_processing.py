@@ -21,7 +21,10 @@ from .inbound_profiles import route, scenario_repository
 from .kosit import RULES_VERSION, VALIDATOR_VERSION, digest
 from .kosit_runner import (
     ValidatorUnavailable,
+    assess_daemon_report,
     assess_report,
+    daemon_report,
+    daemon_version,
     kosit_command,
     read_report,
     validator_home,
@@ -158,22 +161,42 @@ def process_receipt(original, settings, limits):
             )
             scenarios = scenario_repository(home, selected)
             result.evidence.update(scenarios.evidence)
-            command = kosit_command(
-                java=settings.get("JAVA_BIN", "java"),
-                home=home,
-                scenarios=scenarios.config,
-                repository=scenarios.repository,
-                source=source,
-                output=work,
-            )
-            code, _, diagnostics = execute({"mode": "validator", "command": command})
-            result.evidence["returncode"] = code
-            result.evidence["diagnostics"] = diagnostics.decode(
-                "utf-8", errors="replace"
-            )[:2000]
-            result.report = read_report(work, limits["report_bytes"])
+            url = settings.get("KOSIT_URL", "")
+            if url:
+                result.evidence["transport"] = "daemon"
+                result.evidence["daemon"] = daemon_version(
+                    url, timeout=limits["seconds"]
+                )
+                status, result.report = daemon_report(
+                    url,
+                    source.read_bytes(),
+                    timeout=limits["seconds"],
+                    limit=limits["report_bytes"],
+                )
+                result.evidence["status"] = status
+            else:
+                result.evidence["transport"] = "cli"
+                command = kosit_command(
+                    java=settings.get("JAVA_BIN", "java"),
+                    home=home,
+                    scenarios=scenarios.config,
+                    repository=scenarios.repository,
+                    source=source,
+                    output=work,
+                )
+                code, _, diagnostics = execute(
+                    {"mode": "validator", "command": command}
+                )
+                result.evidence["returncode"] = code
+                result.evidence["diagnostics"] = diagnostics.decode(
+                    "utf-8", errors="replace"
+                )[:2000]
+                result.report = read_report(work, limits["report_bytes"])
             try:
-                assess_report(result.report, code)
+                if url:
+                    assess_daemon_report(status, result.report)
+                else:
+                    assess_report(result.report, code)
             except ValidationError as exc:
                 result.validation_state = "rejected"
                 result.findings.extend(

@@ -11,6 +11,7 @@ from django_xrechnung.validation import (
     assess_report,
     validate_xml,
 )
+from tests.validation_helpers import fake_kosit_home
 
 ACCEPTED = b'<rep:report xmlns:rep="http://www.xoev.de/de/validator/varl/1"><rep:assessment><rep:accept/></rep:assessment></rep:report>'
 
@@ -52,7 +53,8 @@ def test_missing_report_and_timeout_fail_closed(monkeypatch, settings, tmp_path)
 
     (tmp_path / "manifest.json").write_text("{}")
     monkeypatch.setattr(
-        "django_xrechnung.inbound_processing.validator_home", lambda **kwargs: tmp_path
+        "django_xrechnung.inbound_processing.validator_home",
+        lambda **kwargs: fake_kosit_home(tmp_path),
     )
     outputs = iter(
         [
