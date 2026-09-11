@@ -157,11 +157,13 @@ def validate_generated(xml, *, syntax, profile, settings):
                 rules=RULES_VERSION,
                 manifest_sha256=digest(home / "manifest.json"),
             )
-            scenarios = scenario_repository(home, selected)
-            evidence.update(scenarios.evidence)
             url = settings.get("KOSIT_URL", "")
             if url:
+                # The daemon was started with its own configuration, which this
+                # process cannot inspect; recording ours would overstate what is
+                # known. See docs/how-to/install.rst.
                 evidence["transport"] = "daemon"
+                evidence["scenarios"] = "daemon"
                 evidence["daemon"] = daemon_version(url, timeout=limits["seconds"])
                 status, report = daemon_report(
                     url,
@@ -171,6 +173,8 @@ def validate_generated(xml, *, syntax, profile, settings):
                 )
                 evidence["status"] = status
             else:
+                scenarios = scenario_repository(home, selected)
+                evidence.update(scenarios.evidence)
                 evidence["transport"] = "cli"
                 code, _, diagnostics = run_bounded(
                     kosit_command(

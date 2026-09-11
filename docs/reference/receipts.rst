@@ -97,6 +97,9 @@ drops the superseded stock scenario rather than relying on ordering.
 validator: ``cli`` additionally records ``returncode`` and ``diagnostics``, while
 ``daemon`` records the ``status`` returned and the ``daemon`` version reported by
 ``/server/health``. The verdict is read from the returned report either way.
+A daemon was started with its own configuration, which the application cannot
+inspect, so ``evidence['scenarios']`` is ``daemon`` and no scenario digest is
+recorded: the attested rules are the ones the operator started it with.
 
 Parsed snapshots and reconciliation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -11,7 +11,9 @@ from pathlib import Path
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from .bounded import ProcessingFailure, run_bounded
-from .hybrid import VERAPDF_SHA256, VERAPDF_VERSION
+
+VERAPDF_VERSION = "1.30.2"
+VERAPDF_SHA256 = "889075253fb9df4db5482efb8f8208fb3b4f2e00f5f7e1b1e31edf6fb4b69bb6"
 
 ARCHIVE_URL = (
     "https://software.verapdf.org/rel/1.30/verapdf-greenfield-1.30.2-installer.zip"

@@ -159,11 +159,11 @@ def process_receipt(original, settings, limits):
                 rules=RULES_VERSION,
                 manifest_sha256=digest(home / "manifest.json"),
             )
-            scenarios = scenario_repository(home, selected)
-            result.evidence.update(scenarios.evidence)
             url = settings.get("KOSIT_URL", "")
             if url:
+                # The daemon holds its own configuration; see validate_generated().
                 result.evidence["transport"] = "daemon"
+                result.evidence["scenarios"] = "daemon"
                 result.evidence["daemon"] = daemon_version(
                     url, timeout=limits["seconds"]
                 )
@@ -175,6 +175,8 @@ def process_receipt(original, settings, limits):
                 )
                 result.evidence["status"] = status
             else:
+                scenarios = scenario_repository(home, selected)
+                result.evidence.update(scenarios.evidence)
                 result.evidence["transport"] = "cli"
                 command = kosit_command(
                     java=settings.get("JAVA_BIN", "java"),

@@ -12,9 +12,8 @@ from lxml import etree
 
 from .bounded import ProcessingFailure, run_bounded
 from .kosit_runner import ValidatorUnavailable
+from .verapdf import VERAPDF_SHA256, VERAPDF_VERSION  # noqa: F401  (re-exported)
 
-VERAPDF_VERSION = "1.30.2"
-VERAPDF_SHA256 = "889075253fb9df4db5482efb8f8208fb3b4f2e00f5f7e1b1e31edf6fb4b69bb6"
 # SHA-256 of weasyprint/sRGB2014.icc as shipped by WeasyPrint 70.x, which is the
 # profile WeasyPrint embeds as the PDF/A output intent. Pinning it stops a PDF
 # from claiming PDF/A-3b with an unexpected intent. Recompute and update this

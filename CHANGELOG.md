@@ -86,11 +86,23 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 - `XRechnungInvoiceAdmin.get_actions()` accepts Django 6.1's `action_location`
   argument, removing a deprecation that becomes an error in Django 7.0.
 
+### Fixed
+
+- `python -m django_xrechnung.verapdf` no longer requires Django. The installer owns
+  its pinned version and checksum, as `kosit.py` already did, instead of importing
+  them from `hybrid`, which imports Django. `hybrid` re-exports both names.
+
 ### Testing
 
-- Continuous integration runs on Codeberg CI (Woodpecker) via `.woodpecker/`,
-  covering the oldest and newest supported Django/Python pairs and a PostgreSQL
-  job. `.github/workflows/` is retained as an optional mirror.
+- Continuous integration is split into parallel jobs: the database matrix (Python,
+  Django and backend) no longer installs the validator, the validator-backed tests
+  run once on SQLite because they are backend-independent, and building and verifying
+  the wheel is its own job. The coverage gate is enforced on the validator run, which
+  is the only one that exercises every path.
+
+- Continuous integration runs on Codeberg Actions via `.forgejo/workflows/`, covering
+  the oldest and newest supported Django/Python pairs and a PostgreSQL job.
+  `.github/workflows/` is retained as an optional mirror.
 - Tests run against PostgreSQL with `XRECHNUNG_TEST_DB=postgres`, including new
   concurrent-finalization tests that require real row locking.
 - Branch coverage is enabled with a non-regressing `fail_under` gate, and every

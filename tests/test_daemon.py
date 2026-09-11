@@ -158,3 +158,40 @@ def test_unreachable_daemon_is_unavailable_not_a_verdict():
         daemon_report("http://127.0.0.1:1", b"<a/>", timeout=1, limit=1024)
     with pytest.raises(ValidatorUnavailable, match="http"):
         daemon_report("file:///etc/passwd", b"<a/>", timeout=1, limit=1024)
+
+
+@pytest.mark.kosit
+def test_receipt_validation_over_the_daemon(daemon):
+    """Received documents take the same transport, and record that they did."""
+    from django_xrechnung.inbound import DEFAULT_LIMITS
+    from django_xrechnung.inbound_processing import process_receipt
+
+    result = process_receipt(
+        Path("tests/fixtures/valid_invoice.xml").read_bytes(),
+        {
+            "KOSIT_HOME": os.environ["KOSIT_HOME"],
+            "KOSIT_URL": daemon,
+            "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
+        },
+        {**DEFAULT_LIMITS, "seconds": 300},
+    )
+    assert result.validation_state == "accepted"
+    assert result.processing_state == "completed"
+    assert result.evidence["transport"] == "daemon"
+    assert result.evidence["scenarios"] == "daemon"
+    assert result.evidence["status"] == 200
+    assert result.report
+
+
+@pytest.mark.kosit
+def test_unreachable_daemon_leaves_a_receipt_retryable(daemon):
+    from django_xrechnung.inbound import DEFAULT_LIMITS
+    from django_xrechnung.inbound_processing import process_receipt
+
+    result = process_receipt(
+        Path("tests/fixtures/valid_invoice.xml").read_bytes(),
+        {"KOSIT_HOME": os.environ["KOSIT_HOME"], "KOSIT_URL": "http://127.0.0.1:1"},
+        {**DEFAULT_LIMITS, "seconds": 5},
+    )
+    assert result.validation_state == "unavailable"
+    assert result.processing_state == "failed"

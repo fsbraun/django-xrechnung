@@ -199,11 +199,22 @@ def test_output_limit_and_empty_acceptance_are_not_valid():
     ],
 )
 def test_misconfiguration_is_reported_by_system_checks(settings, supplied):
-    from django.core.checks import run_checks
+    from django.core.checks import registry
 
+    from django_xrechnung.checks import check_configuration
+
+    # Called directly: run_checks() would also run Django's model checks, which open
+    # a database connection the check itself never needs.
+    assert check_configuration in registry.registry.get_checks()
     settings.DJANGO_XRECHNUNG = supplied
-    messages = run_checks()
+    messages = check_configuration(app_configs=None)
     assert messages and all(m.id.startswith("django_xrechnung.E") for m in messages)
+
+
+def test_configuration_checks_pass_for_the_test_settings():
+    from django_xrechnung.checks import check_configuration
+
+    assert check_configuration(app_configs=None) == []
 
 
 @pytest.mark.django_db

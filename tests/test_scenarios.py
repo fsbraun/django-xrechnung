@@ -150,3 +150,25 @@ def test_one_instance_selects_the_right_scenario_for_every_route(home):
     for level in FACTURX_PROFILES.values():
         assert matched[f"{level}.xml"] == f"Factur-X 1.09 {level} (factur-x 6.8)"
     assert matched["unsupported-profile.xml"] is None
+
+
+def test_mirror_copies_when_hard_linking_is_not_possible(tmp_path, monkeypatch):
+    """Repository and installation can sit on different filesystems."""
+    from django_xrechnung import inbound_profiles
+    from tests.validation_helpers import fake_kosit_home
+
+    installation = fake_kosit_home(tmp_path / "install")
+
+    def refuse(source, target):
+        raise OSError("Invalid cross-device link")
+
+    monkeypatch.setattr(inbound_profiles.os, "link", refuse)
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    inbound_profiles._mirror(installation, repository)
+    assert (repository / "manifest.json").read_bytes() == (
+        installation / "manifest.json"
+    ).read_bytes()
+    assert (repository / "resources" / "default-report.xsl").is_file()
+    # Written separately, so the installation is never changed through a link.
+    assert not (repository / "scenarios.xml").exists()
