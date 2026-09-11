@@ -71,6 +71,7 @@ class XRechnungInvoice(models.Model):
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
+        verbose_name=_("Owner"),
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
@@ -79,32 +80,40 @@ class XRechnungInvoice(models.Model):
             "Only the owner and users with manage-all permission can access this invoice."
         ),
     )
-    invoice_number = models.CharField(max_length=100, unique=True)
-    invoice_date = models.DateField()
+    invoice_number = models.CharField(_("Invoice number"), max_length=100, unique=True)
+    invoice_date = models.DateField(_("Invoice date"))
     service_date = models.DateField(
-        blank=True, null=True, help_text=_("Actual delivery or service date")
+        _("Service date"),
+        blank=True,
+        null=True,
+        help_text=_("Actual delivery or service date"),
     )
-    due_date = models.DateField(blank=True, null=True)
-    payment_terms = models.CharField(max_length=500, blank=True)
+    due_date = models.DateField(_("Due date"), blank=True, null=True)
+    payment_terms = models.CharField(_("Payment terms"), max_length=500, blank=True)
     invoice_type = models.CharField(
+        _("Invoice type"),
         max_length=3,
         default="380",
         choices=[
-            ("380", "Invoice"),
-            ("381", "Credit note"),
-            ("384", "Corrected invoice"),
+            ("380", _("Invoice")),
+            ("381", _("Credit note")),
+            ("384", _("Corrected invoice")),
         ],
     )
     preceding_invoice = models.ForeignKey(
         "self",
+        verbose_name=_("Preceding invoice"),
         null=True,
         blank=True,
         on_delete=models.PROTECT,
         related_name="adjustments",
         help_text=_("Finalized invoice being credited or corrected"),
     )
-    adjustment_reason = models.CharField(max_length=500, blank=True)
+    adjustment_reason = models.CharField(
+        _("Adjustment reason"), max_length=500, blank=True
+    )
     tax_exemption_reason = models.CharField(
+        _("VAT exemption reason"),
         max_length=500,
         blank=True,
         help_text=_(
@@ -112,89 +121,149 @@ class XRechnungInvoice(models.Model):
         ),
     )
     buyer_reference = models.CharField(
+        _("Buyer reference"),
         max_length=100,
         blank=True,
         help_text=_("Buyer reference / Leitweg-ID supplied by the recipient"),
     )
 
-    supplier_name = models.CharField(max_length=200)
+    supplier_name = models.CharField(_("Supplier name"), max_length=200)
     supplier_tax_id = models.CharField(
+        _("Supplier tax ID"),
         max_length=50,
         blank=True,
         help_text=_("National tax registration number (not VAT ID)"),
     )
-    supplier_vat_id = models.CharField(max_length=50, blank=True)
+    supplier_vat_id = models.CharField(_("Supplier VAT ID"), max_length=50, blank=True)
     supplier_identifier = models.CharField(
+        _("Supplier identifier"),
         max_length=100,
         blank=True,
         help_text=_(
             "Seller identifier agreed with the buyer; required when no VAT ID is supplied"
         ),
     )
-    supplier_street = models.CharField(max_length=200, blank=True)
-    supplier_city = models.CharField(max_length=100, blank=True)
-    supplier_postcode = models.CharField(max_length=20, blank=True)
-    supplier_country = models.CharField(
-        max_length=2, default="DE", choices=[("DE", "Germany")]
+    supplier_street = models.CharField(_("Supplier street"), max_length=200, blank=True)
+    supplier_city = models.CharField(_("Supplier city"), max_length=100, blank=True)
+    supplier_postcode = models.CharField(
+        _("Supplier postcode"), max_length=20, blank=True
     )
-    supplier_contact_name = models.CharField(max_length=200, blank=True)
-    supplier_contact_phone = models.CharField(max_length=50, blank=True)
-    supplier_contact_email = models.EmailField(blank=True)
+    supplier_country = models.CharField(
+        _("Supplier country"),
+        max_length=2,
+        default="DE",
+        choices=[("DE", _("Germany"))],
+    )
+    supplier_contact_name = models.CharField(
+        _("Supplier contact name"), max_length=200, blank=True
+    )
+    supplier_contact_phone = models.CharField(
+        _("Supplier contact phone"), max_length=50, blank=True
+    )
+    supplier_contact_email = models.EmailField(_("Supplier contact email"), blank=True)
     supplier_endpoint = models.EmailField(
-        blank=True, help_text=_("Electronic address (email)")
+        _("Supplier electronic address"),
+        blank=True,
+        help_text=_("Electronic address (email)"),
     )
     supplier_endpoint_scheme = models.CharField(
-        max_length=4, default="EM", choices=[("EM", "Email")]
+        _("Supplier electronic address scheme"),
+        max_length=4,
+        default="EM",
+        choices=[("EM", _("Email"))],
     )
 
-    buyer_name = models.CharField(max_length=200)
+    buyer_name = models.CharField(_("Buyer name"), max_length=200)
     buyer_tax_id = models.CharField(
+        _("Buyer tax ID"),
         max_length=50,
         blank=True,
         help_text=_("Legacy national tax ID; not exported as a VAT identifier"),
     )
-    buyer_vat_id = models.CharField(max_length=50, blank=True)
-    buyer_street = models.CharField(max_length=200, blank=True)
-    buyer_city = models.CharField(max_length=100, blank=True)
-    buyer_postcode = models.CharField(max_length=20, blank=True)
+    buyer_vat_id = models.CharField(_("Buyer VAT ID"), max_length=50, blank=True)
+    buyer_street = models.CharField(_("Buyer street"), max_length=200, blank=True)
+    buyer_city = models.CharField(_("Buyer city"), max_length=100, blank=True)
+    buyer_postcode = models.CharField(_("Buyer postcode"), max_length=20, blank=True)
     buyer_country = models.CharField(
-        max_length=2, default="DE", choices=[("DE", "Germany")]
+        _("Buyer country"),
+        max_length=2,
+        default="DE",
+        choices=[("DE", _("Germany"))],
     )
     buyer_endpoint = models.EmailField(
-        blank=True, help_text=_("Electronic address (email)")
+        _("Buyer electronic address"),
+        blank=True,
+        help_text=_("Electronic address (email)"),
     )
     buyer_endpoint_scheme = models.CharField(
-        max_length=4, default="EM", choices=[("EM", "Email")]
+        _("Buyer electronic address scheme"),
+        max_length=4,
+        default="EM",
+        choices=[("EM", _("Email"))],
     )
 
     payment_means_code = models.CharField(
-        max_length=3, default="58", choices=[("58", "SEPA credit transfer")]
+        _("Payment means"),
+        max_length=3,
+        default="58",
+        choices=[("58", _("SEPA credit transfer"))],
     )
     payment_account = models.CharField(
-        max_length=34, blank=True, help_text=_("IBAN without spaces")
+        _("Payment account"),
+        max_length=34,
+        blank=True,
+        help_text=_("IBAN without spaces"),
     )
-    payment_account_name = models.CharField(max_length=200, blank=True)
-    currency = models.CharField(max_length=3, default="EUR", choices=[("EUR", "Euro")])
+    payment_account_name = models.CharField(
+        _("Payment account name"), max_length=200, blank=True
+    )
+    currency = models.CharField(
+        _("Currency"), max_length=3, default="EUR", choices=[("EUR", _("Euro"))]
+    )
     total_amount = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0, editable=False
+        _("Total amount"),
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        editable=False,
     )
     tax_amount = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0, editable=False
+        _("Tax amount"),
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        editable=False,
     )
     net_amount = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0, editable=False
+        _("Net amount"),
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        editable=False,
     )
 
     status = models.CharField(
-        max_length=10, choices=Status.choices, default=Status.DRAFT, editable=False
+        _("Status"),
+        max_length=10,
+        choices=Status.choices,
+        default=Status.DRAFT,
+        editable=False,
     )
-    xml_content = models.TextField(blank=True, editable=False)
-    pdf_content = models.BinaryField(blank=True, default=bytes, editable=False)
-    validation_report = models.TextField(blank=True, editable=False)
-    validator_version = models.CharField(max_length=100, blank=True, editable=False)
-    finalized_at = models.DateTimeField(null=True, blank=True, editable=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    xml_content = models.TextField(_("XML content"), blank=True, editable=False)
+    pdf_content = models.BinaryField(
+        _("PDF content"), blank=True, default=bytes, editable=False
+    )
+    validation_report = models.TextField(
+        _("Validation report"), blank=True, editable=False
+    )
+    validator_version = models.CharField(
+        _("Validator version"), max_length=100, blank=True, editable=False
+    )
+    finalized_at = models.DateTimeField(
+        _("Finalized at"), null=True, blank=True, editable=False
+    )
+    created_at = models.DateTimeField(_("Created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("Updated at"), auto_now=True)
 
     objects = InvoiceQuerySet.as_manager()
 
@@ -203,8 +272,14 @@ class XRechnungInvoice(models.Model):
         verbose_name_plural = _("XRechnung Invoices")
         ordering = ["-invoice_date", "-created_at"]
         permissions = [
-            ("finalize_xrechnunginvoice", "Can validate and finalize an invoice"),
-            ("manage_all_invoices", "Can access invoices belonging to any owner"),
+            (
+                "finalize_xrechnunginvoice",
+                _("Can validate and finalize an invoice"),
+            ),
+            (
+                "manage_all_invoices",
+                _("Can access invoices belonging to any owner"),
+            ),
         ]
 
     @property
@@ -321,38 +396,61 @@ class XRechnungInvoice(models.Model):
 
 class XRechnungLineItem(models.Model):
     invoice = models.ForeignKey(
-        XRechnungInvoice, on_delete=models.CASCADE, related_name="line_items"
+        XRechnungInvoice,
+        verbose_name=_("Invoice"),
+        on_delete=models.CASCADE,
+        related_name="line_items",
     )
-    position = models.PositiveIntegerField(validators=[MinValueValidator(1)])
-    description = models.CharField(max_length=500, help_text=_("Item or service name"))
+    position = models.PositiveIntegerField(
+        _("Position"), validators=[MinValueValidator(1)]
+    )
+    description = models.CharField(
+        _("Description"), max_length=500, help_text=_("Item or service name")
+    )
     quantity = models.DecimalField(
+        _("Quantity"),
         max_digits=10,
         decimal_places=3,
         default=1,
         validators=[MinValueValidator(Decimal("0.001"))],
     )
     unit_code = models.CharField(
+        _("Unit"),
         max_length=3,
         default="C62",
-        choices=[("C62", "Unit"), ("HUR", "Hour"), ("DAY", "Day"), ("KGM", "Kilogram")],
+        choices=[
+            ("C62", _("Unit")),
+            ("HUR", _("Hour")),
+            ("DAY", _("Day")),
+            ("KGM", _("Kilogram")),
+        ],
     )
     unit_price = models.DecimalField(
-        max_digits=18, decimal_places=6, validators=[MinValueValidator(Decimal("0"))]
+        _("Unit price"),
+        max_digits=18,
+        decimal_places=6,
+        validators=[MinValueValidator(Decimal("0"))],
     )
     line_total = models.DecimalField(
-        max_digits=12, decimal_places=2, default=0, editable=False
+        _("Line total"),
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        editable=False,
     )
     tax_category = models.CharField(
+        _("Tax category"),
         max_length=2,
         default="S",
         choices=[
-            ("S", "Standard rated"),
-            ("E", "Exempt from VAT"),
-            ("AE", "Reverse charge"),
+            ("S", _("Standard rated")),
+            ("E", _("Exempt from VAT")),
+            ("AE", _("Reverse charge")),
         ],
         help_text=_("Use rate 0 for E and AE; standard-rated lines use 7 or 19."),
     )
     tax_rate = models.DecimalField(
+        _("Tax rate"),
         max_digits=5,
         decimal_places=2,
         default=Decimal("19.00"),

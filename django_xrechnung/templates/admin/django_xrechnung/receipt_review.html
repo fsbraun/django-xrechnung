@@ -1,33 +1,34 @@
 {% extends "admin/base_site.html" %}
+{% load i18n %}
 {% block content %}
-<p>{{ document }} · {{ document.sha256 }} · {{ document.size }} bytes</p>
-<p><a href="{% url 'admin:xrechnung_original' document.pk %}">Download original</a></p>
-{% if can_retry %}<form method="post" action="{% url 'admin:xrechnung_retry' document.pk %}">{% csrf_token %}<input type="submit" value="Append processing attempt"></form>{% endif %}
+<p>{{ document }} · {{ document.sha256 }} · {{ document.size }} {% translate "bytes" %}</p>
+<p><a href="{% url 'admin:xrechnung_original' document.pk %}">{% translate "Download original" %}</a></p>
+{% if can_retry %}<form method="post" action="{% url 'admin:xrechnung_retry' document.pk %}">{% csrf_token %}<input type="submit" value="{% translate 'Append processing attempt' %}"></form>{% endif %}
 {% for row in rows %}
-<h2>Attempt {{ row.attempt.pk }} · {{ row.attempt.created_at }}</h2>
-<p>Validation: {{ row.attempt.validation_state }} · Parsing: {{ row.attempt.parsing_state }} · Reconciliation: {{ row.attempt.reconciliation_state }}</p>
+<h2>{% translate "Attempt" %} {{ row.attempt.pk }} · {{ row.attempt.created_at }}</h2>
+<p>{% translate "Validation" %}: {{ row.attempt.validation_state }} · {% translate "Parsing" %}: {{ row.attempt.parsing_state }} · {% translate "Reconciliation" %}: {{ row.attempt.reconciliation_state }}</p>
 <ul>{% for finding in row.attempt.findings %}<li>{{ finding }}</li>{% endfor %}</ul>
-{% if row.attempt.report %}<a href="{% url 'admin:xrechnung_evidence' row.attempt.pk 'report' %}">Validation report</a>{% endif %}
-{% if row.attempt.extracted_xml %}<a href="{% url 'admin:xrechnung_evidence' row.attempt.pk 'extracted_xml' %}">Extracted XML</a>{% endif %}
+{% if row.attempt.report %}<a href="{% url 'admin:xrechnung_evidence' row.attempt.pk 'report' %}">{% translate "Validation report" %}</a>{% endif %}
+{% if row.attempt.extracted_xml %}<a href="{% url 'admin:xrechnung_evidence' row.attempt.pk 'extracted_xml' %}">{% translate "Extracted XML" %}</a>{% endif %}
 {% with invoice=row.attempt.parsed %}
-<h3>Asserted invoice values</h3>
-<p>Invoice {{ invoice.number|default_if_none:"—" }} · {{ invoice.issue_date|default_if_none:"—" }} · {{ invoice.currency|default_if_none:"—" }}</p>
+<h3>{% translate "Asserted invoice values" %}</h3>
+<p>{% translate "Invoice" %} {{ invoice.number|default_if_none:"—" }} · {{ invoice.issue_date|default_if_none:"—" }} · {{ invoice.currency|default_if_none:"—" }}</p>
 <table>
-<caption>Parties</caption><thead><tr><th>Role</th><th>Name</th><th>Address</th></tr></thead>
+<caption>{% translate "Parties" %}</caption><thead><tr><th>{% translate "Role" %}</th><th>{% translate "Name" %}</th><th>{% translate "Address" %}</th></tr></thead>
 <tbody>
-<tr><th>Supplier</th><td>{{ invoice.supplier.name }}</td><td>{{ invoice.supplier.street }} · {{ invoice.supplier.postcode }} {{ invoice.supplier.city }} · {{ invoice.supplier.country }}</td></tr>
-<tr><th>Buyer</th><td>{{ invoice.buyer.name }}</td><td>{{ invoice.buyer.street }} · {{ invoice.buyer.postcode }} {{ invoice.buyer.city }} · {{ invoice.buyer.country }}</td></tr>
+<tr><th>{% translate "Supplier" %}</th><td>{{ invoice.supplier.name }}</td><td>{{ invoice.supplier.street }} · {{ invoice.supplier.postcode }} {{ invoice.supplier.city }} · {{ invoice.supplier.country }}</td></tr>
+<tr><th>{% translate "Buyer" %}</th><td>{{ invoice.buyer.name }}</td><td>{{ invoice.buyer.street }} · {{ invoice.buyer.postcode }} {{ invoice.buyer.city }} · {{ invoice.buyer.country }}</td></tr>
 </tbody></table>
 <table>
-<caption>Invoice lines</caption><thead><tr><th>ID</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Net</th><th>VAT</th></tr></thead>
-<tbody>{% for line in invoice.lines %}<tr><td>{{ line.id }}</td><td>{{ line.name }}</td><td>{{ line.quantity }} {{ line.unit }}</td><td>{{ line.price }}</td><td>{{ line.net }}</td><td>{{ line.category }} {{ line.rate }}%</td></tr>{% empty %}<tr><td colspan="6">No line details provided.</td></tr>{% endfor %}</tbody>
+<caption>{% translate "Invoice lines" %}</caption><thead><tr><th>{% translate "ID" %}</th><th>{% translate "Description" %}</th><th>{% translate "Quantity" %}</th><th>{% translate "Unit price" %}</th><th>{% translate "Net" %}</th><th>{% translate "VAT" %}</th></tr></thead>
+<tbody>{% for line in invoice.lines %}<tr><td>{{ line.id }}</td><td>{{ line.name }}</td><td>{{ line.quantity }} {{ line.unit }}</td><td>{{ line.price }}</td><td>{{ line.net }}</td><td>{{ line.category }} {{ line.rate }}%</td></tr>{% empty %}<tr><td colspan="6">{% translate "No line details provided." %}</td></tr>{% endfor %}</tbody>
 </table>
-<p>Net: {{ invoice.amounts.net }} · VAT: {{ invoice.amounts.tax }} · Gross: {{ invoice.amounts.gross }} · Due: {{ invoice.amounts.due }}</p>
-<details><summary>All asserted fields and unmodeled XML paths</summary><pre>{{ row.parsed }}</pre></details>
+<p>{% translate "Net" %}: {{ invoice.amounts.net }} · {% translate "VAT" %}: {{ invoice.amounts.tax }} · {% translate "Gross" %}: {{ invoice.amounts.gross }} · {% translate "Due" %}: {{ invoice.amounts.due }}</p>
+<details><summary>{% translate "All asserted fields and unmodeled XML paths" %}</summary><pre>{{ row.parsed }}</pre></details>
 {% endwith %}
-<h3>Reconciliation checks</h3>
+<h3>{% translate "Reconciliation checks" %}</h3>
 {% if row.attempt.reconciliation.reason %}<p>{{ row.attempt.reconciliation.reason }}</p>{% endif %}
-<table><thead><tr><th>Field</th><th>Asserted</th><th>Expected</th><th>Result</th></tr></thead>
-<tbody>{% for check in row.attempt.reconciliation.checks %}<tr><td>{{ check.field }}</td><td>{{ check.asserted }}</td><td>{{ check.expected }}</td><td>{{ check.matches|yesno:"Matches,Mismatch" }}</td></tr>{% empty %}<tr><td colspan="4">No calculations evaluated.</td></tr>{% endfor %}</tbody></table>
-{% empty %}<p>No processing attempts are available to review.</p>{% endfor %}
+<table><thead><tr><th>{% translate "Field" %}</th><th>{% translate "Asserted" %}</th><th>{% translate "Expected" %}</th><th>{% translate "Result" %}</th></tr></thead>
+<tbody>{% for check in row.attempt.reconciliation.checks %}<tr><td>{{ check.field }}</td><td>{{ check.asserted }}</td><td>{{ check.expected }}</td><td>{% if check.matches %}{% translate "Matches" %}{% else %}{% translate "Mismatch" %}{% endif %}</td></tr>{% empty %}<tr><td colspan="4">{% translate "No calculations evaluated." %}</td></tr>{% endfor %}</tbody></table>
+{% empty %}<p>{% translate "No processing attempts are available to review." %}</p>{% endfor %}
 {% endblock %}
