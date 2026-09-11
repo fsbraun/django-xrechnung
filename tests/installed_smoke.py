@@ -32,6 +32,7 @@ settings.configure(
         "KOSIT_HOME": os.environ["KOSIT_HOME"],
         "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
         "VALIDATOR_TIMEOUT": int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60")),
+        "INBOUND_LIMITS": {"seconds": int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60"))},
         "SELLER_DEFAULTS": {
             "supplier_name": "Test GmbH",
             "payment_account": "DE89370400440532013000",

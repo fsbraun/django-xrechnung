@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from lxml import etree
 
 from .config import config
@@ -78,18 +78,26 @@ def assess_report(report, returncode):
 
 
 def validation_limits(settings):
+    """Resolve the outbound limits, or raise ImproperlyConfigured for bad settings.
+
+    Misconfiguration is an operator error, not an invoice result: it must not be
+    reported as a rejected or unavailable validation. ``django_xrechnung.checks``
+    reports the same problems from ``manage.py check``.
+    """
     from .inbound import DEFAULT_LIMITS
 
     supplied = settings.get("VALIDATION_LIMITS", {})
     if not isinstance(supplied, dict) or supplied.keys() - DEFAULT_LIMITS.keys():
-        raise ValueError("VALIDATION_LIMITS must use documented processing limit keys.")
+        raise ImproperlyConfigured(
+            "VALIDATION_LIMITS must use documented processing limit keys."
+        )
     limits = {
         **DEFAULT_LIMITS,
         "seconds": settings.get("VALIDATOR_TIMEOUT", 60),
         **supplied,
     }
     if any(type(value) is not int or value <= 0 for value in limits.values()):
-        raise ValueError("Validation limits must be positive integers.")
+        raise ImproperlyConfigured("Validation limits must be positive integers.")
     return limits
 
 

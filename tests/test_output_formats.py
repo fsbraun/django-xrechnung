@@ -246,7 +246,7 @@ def test_hybrid_failure_is_atomic_and_retry_can_succeed(invoice, monkeypatch):
         "django_xrechnung.validation.validate_document", accepted_validation
     )
 
-    def reject(*args):
+    def reject(*args, **kwargs):
         raise ValidationError("PDF/A rejected")
 
     monkeypatch.setattr("django_xrechnung.hybrid.validate_hybrid", reject)
@@ -258,7 +258,7 @@ def test_hybrid_failure_is_atomic_and_retry_can_succeed(invoice, monkeypatch):
     )
     monkeypatch.setattr(
         "django_xrechnung.hybrid.validate_hybrid",
-        lambda *args: HybridEvidence(
+        lambda *args, **kwargs: HybridEvidence(
             "pdf-report", "xml-report", {"test_substitute": True}
         ),
     )
@@ -338,7 +338,7 @@ def test_all_stages_use_one_configuration_snapshot(invoice, monkeypatch, setting
         assert kwargs["settings"]["JAVA_BIN"] == "original-java"
         return accepted_validation(xml)
 
-    def hybrid(pdf, xml, config):
+    def hybrid(pdf, xml, config, *, jar=None):
         assert config["JAVA_BIN"] == "original-java"
         assert config["VALIDATION_LIMITS"]["seconds"] == 90
         return HybridEvidence("report", "embedded", {})

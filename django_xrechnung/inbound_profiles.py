@@ -9,11 +9,11 @@ from importlib.resources import files
 from lxml import etree
 
 from .kosit import digest
+
+# One definition for the identifier UBL emits and inbound routing matches.
+from .ubl import CUSTOMIZATION_ID as XRECHNUNG_PROFILE
 from .validation import ValidatorUnavailable
 
-XRECHNUNG_PROFILE = (
-    "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
-)
 FACTURX_VERSION = "6.8"
 FACTURX_PROFILES = {
     "urn:factur-x.eu:1p0:minimum": "minimum",

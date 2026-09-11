@@ -297,6 +297,10 @@ class XRechnungInvoice(models.Model):
         return f"{self.get_invoice_type_display()} {self.invoice_number} - {self.supplier_name}"
 
     def save(self, *args, **kwargs):
+        # Deliberately no full_clean() here, unlike XRechnungLineItem.save(): drafts
+        # may be incomplete or inconsistent while they are edited. Admin forms and
+        # create_adjustment() run clean(), and validate_invoice() enforces clean()
+        # plus the supported scope at finalization, so nothing is issued unchecked.
         from .services import apply_totals, calculate_totals
 
         reject_illegal_text(self)
@@ -357,6 +361,12 @@ class XRechnungInvoice(models.Model):
             return super().delete(using=using, keep_parents=keep_parents)
 
 
+class LineItemQuerySet(InvoiceQuerySet):
+    def visible_to(self, user):
+        # Line items have no owner of their own; the parent invoice decides access.
+        return self.filter(invoice__in=XRechnungInvoice.objects.visible_to(user))
+
+
 class XRechnungLineItem(models.Model):
     invoice = models.ForeignKey(
         XRechnungInvoice, on_delete=models.CASCADE, related_name="line_items"
@@ -397,7 +407,7 @@ class XRechnungLineItem(models.Model):
         validators=[MinValueValidator(0), MaxValueValidator(100)],
     )
 
-    objects = InvoiceQuerySet.as_manager()
+    objects = LineItemQuerySet.as_manager()
 
     class Meta:
         verbose_name = _("XRechnung Line Item")

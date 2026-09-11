@@ -17,13 +17,18 @@ from .inbound_profiles import facturx_scenario, route
 from .kosit import JAR_NAME, RULES_VERSION, VALIDATOR_VERSION, digest
 from .validation import ValidatorUnavailable, assess_report, validator_home
 
-XRECHNUNG_PROFILE = (
-    "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
-)
-
 
 class ProcessingFailure(Exception):
     pass
+
+
+def _exited(pid):
+    """Report child exit without reaping it, so its pid cannot be reused yet."""
+    try:
+        options = os.WEXITED | os.WNOHANG | os.WNOWAIT
+        return os.waitid(os.P_PID, pid, options) is not None
+    except ChildProcessError:
+        return True
 
 
 def run_bounded(command, *, seconds, output_bytes):
@@ -61,7 +66,9 @@ def run_bounded(command, *, seconds, output_bytes):
     deadline = time.monotonic() + seconds
     reason = None
     try:
-        while process.poll() is None or any(thread.is_alive() for thread in threads):
+        # _exited() instead of poll(): reaping here would free the pid that killpg
+        # below targets, so a recycled pid could receive the kill instead.
+        while not _exited(process.pid) or any(thread.is_alive() for thread in threads):
             if exceeded.is_set():
                 reason = "Processor output exceeds the configured limit."
                 break
@@ -71,6 +78,7 @@ def run_bounded(command, *, seconds, output_bytes):
             time.sleep(0.01)
     finally:
         # Also terminate descendants that retained pipes after the direct child exited.
+        # The child is still unreaped here, so its group id is still its own.
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:

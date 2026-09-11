@@ -67,9 +67,16 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Upgrade notes
 
-- Apply migrations through `0004` before using the current invoice features.
-  Migration `0002` turns prototype records into unassigned drafts; `0003` adds
-  adjustment references, and `0004` adds exemption reasons and VAT categories.
+- Apply migrations through `0008` before using the current features. `0002` turns
+  prototype records into unassigned drafts; `0003` adds adjustment references;
+  `0004` adds exemption reasons and VAT categories; `0005`–`0007` add inbound
+  receipts, extracted XML and parsed snapshots; `0008` adds output selections and
+  issuance evidence. The [upgrade guide](docs/how-to/upgrade.rst) describes each
+  migration and what reversing it discards.
+- Invalid `DJANGO_XRECHNUNG` values now raise `ImproperlyConfigured` consistently
+  and are reported by `manage.py check` as `django_xrechnung.E001`–`E004`. Bad
+  `VALIDATOR_TIMEOUT` or `VALIDATION_LIMITS` values previously escaped
+  finalization as a `ValueError`, which views and the admin action did not handle.
 - Old unchecked XML exports and manual totals are replaced by validated issuance.
   Finalized invoices and lines cannot be edited through the supported API.
 - Legacy configuration options are rejected. See the [configuration reference](docs/reference/configuration.rst)

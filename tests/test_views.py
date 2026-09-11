@@ -135,3 +135,20 @@ def test_unconfigured_validator_is_unavailable(client, accountant, invoice, sett
     assert response.status_code == 503
     invoice.refresh_from_db()
     assert invoice.status == "draft"
+
+
+def test_pagination_links_keep_the_active_filters(
+    client, accountant, invoice_factory, settings
+):
+    settings.DJANGO_XRECHNUNG = {"PAGINATION_SIZE": 1}
+    for number in range(3):
+        invoice_factory(owner=accountant, invoice_number=f"PAGED-{number}")
+    client.force_login(accountant)
+    response = client.get(
+        url("invoice_list"), {"supplier": "Müller", "start_date": "2026-01-01"}
+    )
+    body = response.content.decode()
+    assert response.status_code == 200
+    assert 'href="?page=2"' not in body
+    for page in (2, 3):
+        assert f"supplier=M%C3%BCller&amp;start_date=2026-01-01&amp;page={page}" in body

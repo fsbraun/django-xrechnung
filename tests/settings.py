@@ -60,7 +60,7 @@ TEMPLATES = [
 
 # Database. SQLite is the default; set XRECHNUNG_TEST_DB=postgres to run the
 # documented PostgreSQL matrix entry, which the concurrency tests require because
-# SQLite has no real row locking. See docs/how-to/develop.rst.
+# SQLite has no real row locking. See CONTRIBUTING.md.
 TEST_DATABASE_BACKEND = os.environ.get("XRECHNUNG_TEST_DB", "sqlite").lower()
 
 if TEST_DATABASE_BACKEND in {"postgres", "postgresql"}:

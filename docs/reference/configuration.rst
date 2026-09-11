@@ -5,6 +5,16 @@ Settings are read at runtime from ``BASE_DIR / "pyproject.toml"`` under
 ``[tool.django-xrechnung]``, then overridden by the Django ``DJANGO_XRECHNUNG``
 dictionary. Overrides replace top-level values; dictionaries are not deep-merged.
 
+If the Django settings module defines no ``BASE_DIR``, the file is looked up in the
+process working directory instead, so a project without ``BASE_DIR`` can pick up an
+unrelated ``pyproject.toml``. Define ``BASE_DIR`` to make the location explicit.
+The file is parsed once per change to its size or modification time; Django
+settings are re-read on every access, so ``override_settings`` takes effect at once.
+
+Invalid values raise ``ImproperlyConfigured``. ``manage.py check`` reports them as
+``django_xrechnung.E001``–``E004`` so a mistake surfaces at startup rather than
+when an invoice is finalized or a receipt admitted.
+
 .. list-table:: Settings
    :header-rows: 1
    :widths: 25 20 55
@@ -30,7 +40,6 @@ dictionary. Overrides replace top-level values; dictionaries are not deep-merged
    * - ``INBOUND_LIMITS``
      - ``{}``
      - Overrides for the bounded receipt limits in :doc:`receipts`.
-
    * - ``VALIDATION_LIMITS``
      - ``{}``
      - Outbound validation limits; same keys/defaults as :doc:`receipts`, with ``seconds`` defaulting to ``VALIDATOR_TIMEOUT``.

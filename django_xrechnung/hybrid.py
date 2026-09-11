@@ -15,6 +15,12 @@ from .validation import ValidatorUnavailable
 
 VERAPDF_VERSION = "1.30.2"
 VERAPDF_SHA256 = "889075253fb9df4db5482efb8f8208fb3b4f2e00f5f7e1b1e31edf6fb4b69bb6"
+# SHA-256 of weasyprint/sRGB2014.icc as shipped by WeasyPrint 70.x, which is the
+# profile WeasyPrint embeds as the PDF/A output intent. Pinning it stops a PDF
+# from claiming PDF/A-3b with an unexpected intent. Recompute and update this
+# together with the WeasyPrint pin in pyproject.toml; a mismatch here reports
+# "Incorrect output color profile" rather than a dependency problem.
+ICC_SHA256 = "384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a"
 FX_NAMESPACE = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#"
 FX_PROPERTIES = {
     "DocumentType": "INVOICE",
@@ -143,7 +149,9 @@ def check_structure(source, expected_xml, limits):
         raise ValueError("Missing PDF/A output intent.")
     icc = intents[0].get_object()["/DestOutputProfile"].get_data()
     if hashlib.sha256(icc).hexdigest() != ICC_SHA256:
-        raise ValueError("Incorrect output color profile.")
+        raise ValueError(
+            "Incorrect output color profile; expected the pinned WeasyPrint sRGB intent."
+        )
     xml_root = etree.fromstring(
         data, etree.XMLParser(resolve_entities=False, no_network=True)
     )
@@ -192,11 +200,12 @@ class HybridEvidence:
     evidence: dict
 
 
-def validate_hybrid(pdf, xml, settings):
+def validate_hybrid(pdf, xml, settings, *, jar=None):
+    """Check the generated hybrid. ``jar`` reuses an already verified checker path."""
     from .validation import require_accepted, validate_document, validation_limits
 
     limits = validation_limits(settings)
-    jar = checker(settings)
+    jar = checker(settings) if jar is None else jar
     if len(pdf) > limits["expanded_bytes"]:
         raise ValidationError("Generated PDF exceeds the configured size limit.")
     with tempfile.TemporaryDirectory(prefix="xrechnung-hybrid-") as directory:
@@ -300,6 +309,3 @@ def validate_hybrid(pdf, xml, settings):
                 "embedded_validation": result.evidence,
             },
         )
-
-
-ICC_SHA256 = "384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a"

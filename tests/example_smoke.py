@@ -20,6 +20,12 @@ with tempfile.TemporaryDirectory(prefix="xrechnung-example-") as directory:
         work,
         ignore=shutil.ignore_patterns("var", "__pycache__", ".env"),
     )
+    # Exercise normal host configuration while accommodating slower test runners.
+    timeout = int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60"))
+    (work / "pyproject.toml").write_text(
+        f"[tool.django-xrechnung]\nVALIDATOR_TIMEOUT = {timeout}\n"
+        f"[tool.django-xrechnung.INBOUND_LIMITS]\nseconds = {timeout}\n"
+    )
     environment = os.environ | {
         "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
         "EXAMPLE_DATA_DIR": str(Path(directory) / "data"),

@@ -166,7 +166,8 @@ def test_kosit_report_messages_include_rule_ids():
 def test_output_limits_reject_invalid_configuration(supplied):
     from django_xrechnung.validation import validate_document
 
-    with pytest.raises(ValueError):
+    # Operator error, not an invoice outcome: never a rejected/unavailable result.
+    with pytest.raises(ImproperlyConfigured):
         validate_document(b"<x/>", settings={"VALIDATION_LIMITS": supplied})
 
 
@@ -181,3 +182,35 @@ def test_output_limit_and_empty_acceptance_are_not_valid():
         require_accepted(result)
     with pytest.raises(ValidationError):
         require_accepted(ReceiptResult(validation_state="accepted"))
+
+
+@pytest.mark.parametrize(
+    "supplied",
+    [
+        {"VALIDATOR_TIMEOUT": "60"},
+        {"VALIDATOR_TIMEOUT": 0},
+        {"VALIDATION_LIMITS": {"unknown": 1}},
+        {"VALIDATION_LIMITS": {"seconds": True}},
+        {"INBOUND_LIMITS": {"seconds": 0}},
+        {"SELLER_DEFAULTS": {"not_a_field": "x"}},
+        {"CURRENCY": "EUR"},
+    ],
+)
+def test_misconfiguration_is_reported_by_system_checks(settings, supplied):
+    from django.core.checks import run_checks
+
+    settings.DJANGO_XRECHNUNG = supplied
+    messages = run_checks()
+    assert messages and all(m.id.startswith("django_xrechnung.E") for m in messages)
+
+
+@pytest.mark.django_db
+def test_misconfigured_limits_do_not_reach_the_invoice_as_a_result(invoice, settings):
+    # A bad setting must not be reported as rejection, and must not escape as a
+    # bare ValueError that views and the admin action do not handle.
+    settings.DJANGO_XRECHNUNG = {"KOSIT_HOME": "", "VALIDATOR_TIMEOUT": "60"}
+    with pytest.raises(ImproperlyConfigured):
+        finalize_invoice(invoice)
+    invoice.refresh_from_db()
+    assert invoice.status == "draft"
+    assert not invoice.validation_report

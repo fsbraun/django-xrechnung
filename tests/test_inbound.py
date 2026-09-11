@@ -1,4 +1,5 @@
 import io
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -185,6 +186,22 @@ def test_output_and_time_limits_kill_processors():
             seconds=0.1,
             output_bytes=32,
         )
+
+
+def test_descendants_holding_pipes_are_killed_with_the_group():
+    # The direct child exits immediately; its grandchild keeps the pipes open and
+    # must be killed with the process group rather than outliving the run.
+    spawn = (
+        "import subprocess, sys;"
+        "print(subprocess.Popen([sys.executable, '-c', "
+        "'import time; time.sleep(120)']).pid, flush=True)"
+    )
+    with pytest.raises(ProcessingFailure, match="time"):
+        run_bounded([sys.executable, "-c", spawn], seconds=1, output_bytes=1024)
+    survivors = subprocess.run(
+        ["pgrep", "-f", "import time; time.sleep(120)"], capture_output=True
+    )
+    assert survivors.stdout == b""
 
 
 def test_missing_validator_leaves_retryable_receipt(inbox, receiver, settings):

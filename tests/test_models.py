@@ -284,3 +284,21 @@ def test_service_date_and_seller_identifier_required(invoice):
         validate_invoice(invoice, list(invoice.line_items.all()))
     assert "service_date" in error.value.message_dict
     assert "supplier_identifier" in error.value.message_dict
+
+
+def test_line_items_are_scoped_through_their_invoice(invoice, django_user_model):
+    from django.contrib.auth.models import Permission
+
+    other = django_user_model.objects.create_user(username="other")
+    other.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="django_xrechnung",
+            codename__in=["view_xrechnunginvoice", "view_xrechnunglineitem"],
+        )
+    )
+    owner = invoice.owner
+    assert XRechnungLineItem.objects.visible_to(owner).count() == 1
+    assert not XRechnungLineItem.objects.visible_to(other).exists()
+    assert not XRechnungLineItem.objects.visible_to(
+        django_user_model.objects.create_user(username="nobody")
+    ).exists()

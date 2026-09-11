@@ -26,8 +26,8 @@ DEFAULT_LIMITS = {
 }
 
 
-def _configuration():
-    settings = copy.deepcopy(config.snapshot())
+def inbound_limits(settings):
+    """Resolve the receipt limits, or raise ImproperlyConfigured for bad settings."""
     supplied = settings.get("INBOUND_LIMITS", {})
     if not isinstance(supplied, dict) or supplied.keys() - DEFAULT_LIMITS.keys():
         raise ImproperlyConfigured(
@@ -36,7 +36,12 @@ def _configuration():
     limits = {**DEFAULT_LIMITS, **supplied}
     if any(type(value) is not int or value <= 0 for value in limits.values()):
         raise ImproperlyConfigured("Inbound limits must be positive integers.")
-    return settings, limits
+    return limits
+
+
+def _configuration():
+    settings = copy.deepcopy(config.snapshot())
+    return settings, inbound_limits(settings)
 
 
 def _require(user, permission):

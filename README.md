@@ -1,8 +1,11 @@
 # django-xrechnung
 
-[![PyPI version](https://badge.fury.io/py/django-xrechnung.svg)](https://pypi.org/project/django-xrechnung/)
-[![Python versions](https://img.shields.io/pypi/pyversions/django-xrechnung)](https://pypi.org/project/django-xrechnung/)
-[![Django versions](https://img.shields.io/pypi/frameworkversions/django/django-xrechnung)](https://pypi.org/project/django-xrechnung/)
+[![Status: alpha](https://img.shields.io/badge/status-alpha-orange)](https://codeberg.org/fsbraun/django-xrechnung)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%20%E2%80%93%203.14-blue)](pyproject.toml)
+[![Django 5.2 – 6.1](https://img.shields.io/badge/django-5.2%20%E2%80%93%206.1-0C4B33)](pyproject.toml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-green)](LICENSE)
+
+<!-- Not published to PyPI yet; add PyPI/version badges with the first release. -->
 
 **Create validated XRechnung XML and printable PDF invoices in Django.**
 

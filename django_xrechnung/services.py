@@ -303,8 +303,8 @@ def finalize_invoice(invoice):
         settings = copy.deepcopy(config.snapshot())
         if current.xml_syntax == "cii":
             require_cii()
-        if current.pdf_mode == "facturx":
-            checker(settings)
+        # Verify the checker before rendering anything, then reuse that one result.
+        jar = checker(settings) if current.pdf_mode == "facturx" else None
         snapshot = freeze_invoice(current, lines, totals)
         xml = (
             render_cii(snapshot)
@@ -315,9 +315,9 @@ def finalize_invoice(invoice):
         report = require_accepted(validation)
         if current.pdf_mode == "facturx":
             pdf = render_pdf(snapshot, xml=xml)
-            hybrid = validate_hybrid(pdf, xml, settings)
+            hybrid = validate_hybrid(pdf, xml, settings, jar=jar)
         else:
-            pdf = render_pdf(snapshot, snapshot.lines, snapshot.totals)
+            pdf = render_pdf(snapshot)
             hybrid = None
         hashes = {
             "xml_sha256": hashlib.sha256(xml).hexdigest(),
