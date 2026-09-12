@@ -108,6 +108,10 @@ Back up the database and the storage.
 - The package version is declared once, in `django_xrechnung.__version__`;
   `pyproject.toml` reads it from there and the publish workflow checks the tag
   against it.
+- The documentation landing page is a set of Diátaxis cards rather than a list of
+  every page. Each quadrant has its own index — `tutorials/`, `how-to/`,
+  `reference/`, `explanation/` — which groups its pages instead of presenting
+  twelve how-to guides as one flat run. Adds a `sphinx-design` docs dependency.
 
 ### Changed
 
