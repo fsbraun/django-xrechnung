@@ -145,14 +145,11 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
             .filter(document=document)
             .order_by("-pk")
         )
+        # The template renders parties, lines, totals and the reconciliation checks
+        # as tables from the attempt itself; this is only the collapsed fallback that
+        # shows every asserted field and unmodeled XML path verbatim.
         rows = [
-            {
-                "attempt": a,
-                "parsed": json.dumps(a.parsed, indent=2, ensure_ascii=False),
-                "reconciliation": json.dumps(
-                    a.reconciliation, indent=2, ensure_ascii=False
-                ),
-            }
+            {"attempt": a, "parsed": json.dumps(a.parsed, indent=2, ensure_ascii=False)}
             for a in attempts
         ]
         return TemplateResponse(

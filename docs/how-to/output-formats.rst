@@ -53,8 +53,10 @@ UBL and ordinary printable PDFs do not require veraPDF or either output extra.
 Select the output on a draft
 ----------------------------
 
-In Django admin, set **XML syntax**, **XML profile**, and **PDF mode** on the draft.
-For Python integrations, set the same model fields before finalization:
+In Django admin, pick one **Output format**. The three stored fields follow from it,
+because only four of their eight combinations can be issued and the admin should not
+ask you to work that out. For Python integrations, set the fields directly, or assign
+the same choice through ``invoice.output_format``:
 
 .. code-block:: python
 
@@ -65,6 +67,9 @@ For Python integrations, set the same model fields before finalization:
    invoice.pdf_mode = "facturx"
    invoice.save()
    issued = finalize_invoice(invoice)
+
+``invoice.output_format`` reads and writes the same selection by name
+(``xrechnung_ubl``, ``xrechnung_cii``, ``facturx_cii``, ``facturx_hybrid``).
 
 For standalone XRechnung CII, use ``xml_profile="xrechnung_3"`` and
 ``pdf_mode="plain"``. For standalone Factur-X CII with a separate printable PDF,

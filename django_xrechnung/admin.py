@@ -9,7 +9,7 @@ from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 from .defaults import get_seller_defaults
-from .models import XRechnungInvoice, XRechnungLineItem
+from .models import OUTPUT_FORMAT_CHOICES, XRechnungInvoice, XRechnungLineItem
 from .pdf import PDFUnavailable
 from .services import create_adjustment, finalize_invoice
 from .validation import ValidatorUnavailable
@@ -62,8 +62,46 @@ class XRechnungLineItemInline(admin.TabularInline):
         return editable(obj) and super().has_delete_permission(request, obj)
 
 
+class XRechnungInvoiceForm(forms.ModelForm):
+    """One output choice instead of three fields that must agree with each other."""
+
+    output_format = forms.ChoiceField(
+        label=_("Output format"),
+        choices=OUTPUT_FORMAT_CHOICES,
+        # Optional so a submission that omits it keeps the invoice's current format,
+        # rather than making every programmatic POST supply it.
+        required=False,
+        help_text=_(
+            "Sets the XML syntax, profile and PDF together. Only these combinations "
+            "can be issued."
+        ),
+    )
+
+    class Meta:
+        model = XRechnungInvoice
+        # Excluded rather than merely hidden: otherwise construct_instance() would
+        # write the posted values back over the choice applied in clean().
+        exclude = ("xml_syntax", "xml_profile", "pdf_mode")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["output_format"].initial = (
+            self.instance.output_format or "xrechnung_ubl"
+        )
+
+    def clean(self):
+        cleaned = super().clean()
+        selected = cleaned.get("output_format")
+        if selected:
+            # Applied before _post_clean() validates the instance, so clean() sees a
+            # combination it accepts rather than one the user had to guess.
+            self.instance.output_format = selected
+        return cleaned
+
+
 @admin.register(XRechnungInvoice)
 class XRechnungInvoiceAdmin(admin.ModelAdmin):
+    form = XRechnungInvoiceForm
     list_display = [
         "invoice_number",
         "invoice_date",
@@ -102,9 +140,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                     "status",
                     "invoice_date",
                     "service_date",
-                    "xml_syntax",
-                    "xml_profile",
-                    "pdf_mode",
+                    "output_format",
                     "buyer_reference",
                     "downloads",
                 )

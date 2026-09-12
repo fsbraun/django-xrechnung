@@ -64,6 +64,28 @@ class InvoiceQuerySet(models.QuerySet):
             return count, details
 
 
+# The only combinations clean() accepts, as the one decision a user actually makes.
+# Stored as three fields because the evidence manifest and the XML/PDF adapters are
+# written in terms of them.
+OUTPUT_FORMATS = {
+    "xrechnung_ubl": ("ubl", "xrechnung_3", "plain", _("XRechnung (UBL) + printable PDF")),
+    "xrechnung_cii": ("cii", "xrechnung_3", "plain", _("XRechnung (CII) + printable PDF")),
+    "facturx_cii": (
+        "cii",
+        "facturx_en16931",
+        "plain",
+        _("Factur-X (CII) + printable PDF"),
+    ),
+    "facturx_hybrid": (
+        "cii",
+        "facturx_en16931",
+        "facturx",
+        _("Factur-X hybrid: one PDF/A-3b with the CII inside"),
+    ),
+}
+OUTPUT_FORMAT_CHOICES = [(key, value[3]) for key, value in OUTPUT_FORMATS.items()]
+
+
 class XRechnungInvoice(models.Model):
     class Status(models.TextChoices):
         DRAFT = "draft", _("Draft")
@@ -322,6 +344,19 @@ class XRechnungInvoice(models.Model):
             "381": "Rechnungskorrektur (Gutschrift)",
             "384": "Berichtigte Rechnung",
         }.get(self.invoice_type, "Rechnung")
+
+    @property
+    def output_format(self):
+        """The single selection behind xml_syntax, xml_profile and pdf_mode."""
+        selected = (self.xml_syntax, self.xml_profile, self.pdf_mode)
+        for key, (syntax, profile, mode, _label) in OUTPUT_FORMATS.items():
+            if selected == (syntax, profile, mode):
+                return key
+        return ""
+
+    @output_format.setter
+    def output_format(self, key):
+        self.xml_syntax, self.xml_profile, self.pdf_mode, _label = OUTPUT_FORMATS[key]
 
     @property
     def is_credit_note(self):

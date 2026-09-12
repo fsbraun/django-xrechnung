@@ -1,6 +1,7 @@
 """Localized messages, environment checks and draft readiness."""
 
 import json
+from pathlib import Path
 
 import pytest
 from django.core.checks import Error, Warning
@@ -188,3 +189,80 @@ def test_installation_is_verified_once_per_process(tmp_path):
     (home / "manifest.json").write_text('{"version": "wrong", "files": {}}')
     with pytest.raises(ValidatorUnavailable):
         validator_home(configured=str(home))
+
+
+def test_output_format_is_one_choice_not_three_coupled_fields(invoice):
+    """Eight combinations of three fields, four valid; the user picks once."""
+    from django_xrechnung.admin import XRechnungInvoiceForm
+    from django_xrechnung.models import OUTPUT_FORMATS, XRechnungInvoice
+
+    def payload(**over):
+        data = {
+            f.name: getattr(invoice, f.name) or ""
+            for f in XRechnungInvoice._meta.fields
+            if f.editable and f.name != "id"
+        }
+        data["owner"] = invoice.owner_id or ""
+        return {**data, **over}
+
+    for key, (syntax, profile, mode, _label) in OUTPUT_FORMATS.items():
+        form = XRechnungInvoiceForm(payload(output_format=key), instance=invoice)
+        assert form.is_valid(), (key, form.errors)
+        saved = form.save(commit=False)
+        assert (saved.xml_syntax, saved.xml_profile, saved.pdf_mode) == (
+            syntax,
+            profile,
+            mode,
+        )
+        # Every offered choice is one the model accepts, so clean() cannot reject it.
+        saved.full_clean(exclude=["owner"])
+        assert saved.output_format == key
+
+    # The coupled fields are not editable directly, so no invalid pair can be posted.
+    form = XRechnungInvoiceForm(payload(output_format="xrechnung_ubl"), instance=invoice)
+    assert not {"xml_syntax", "xml_profile", "pdf_mode"} & set(form.fields)
+
+
+def test_rule_violations_lead_the_findings(tmp_path, monkeypatch):
+    """A rejected receipt says why before it says what else it noticed.
+
+    Driven through process_receipt itself: the inspect worker really runs and adds
+    its parsing notes, and only then does validation reject.
+    """
+    import django_xrechnung.inbound_processing as processing
+    from django_xrechnung.inbound import DEFAULT_LIMITS
+    from tests.validation_helpers import fake_kosit_home
+
+    REJECTED = (
+        b'<rep:report xmlns:rep="http://www.xoev.de/de/validator/varl/1">'
+        b'<rep:assessment><rep:reject/></rep:assessment>'
+        b'<rep:message level="error" code="BR-DE-15">Buyer reference is required.'
+        b"</rep:message></rep:report>"
+    )
+    home = fake_kosit_home(tmp_path / "kosit")
+    monkeypatch.setattr(processing, "validator_home", lambda **kw: home)
+    monkeypatch.setattr(processing, "daemon_version", lambda url, **kw: "1.6.3")
+    monkeypatch.setattr(
+        processing, "daemon_report", lambda url, xml, **kw: (406, REJECTED)
+    )
+    result = processing.process_receipt(
+        Path("tests/fixtures/valid_invoice.xml").read_bytes(),
+        {"KOSIT_HOME": str(home), "KOSIT_URL": "http://127.0.0.1:1"},
+        {**DEFAULT_LIMITS, "seconds": 60},
+    )
+    assert result.validation_state == "rejected"
+    assert result.findings[0].startswith("BR-DE-15"), result.findings
+    # The parsing notes are kept, just no longer ahead of the reason for rejection.
+    assert any("unmodeled" in f.lower() for f in result.findings[1:])
+
+
+def test_receipt_review_renders_tables_not_a_json_blob():
+    """The parsed snapshot is shown as parties/lines/checks; JSON is the fallback."""
+    source = Path(
+        "django_xrechnung/templates/admin/django_xrechnung/receipt_review.html"
+    ).read_text()
+    for caption in ("Parties", "Invoice lines", "Reconciliation checks"):
+        assert caption in source
+    assert "<details>" in source and "row.parsed" in source
+    # Was assembled by the view but never rendered.
+    assert "row.reconciliation" not in source

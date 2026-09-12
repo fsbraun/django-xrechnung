@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: django-xrechnung 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-11 22:21+0000\n"
+"POT-Creation-Date: 2026-09-12 13:07+0000\n"
 "PO-Revision-Date: 2026-09-11 00:00+0200\n"
 "Last-Translator: django-xrechnung contributors\n"
 "Language-Team: German\n"
@@ -16,126 +16,136 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: admin.py:20 models.py:116
+#: admin.py:20 models.py:138
 msgid "Invoice type"
 msgstr "Rechnungsart"
 
-#: admin.py:21 models.py:121
+#: admin.py:21 models.py:143
 msgid "Credit note"
 msgstr "Gutschrift"
 
-#: admin.py:21 models.py:122
+#: admin.py:21 models.py:144
 msgid "Corrected invoice"
 msgstr "Berichtigte Rechnung"
 
-#: admin.py:23 models.py:105
+#: admin.py:23 models.py:127
 msgid "Invoice number"
 msgstr "Rechnungsnummer"
 
-#: admin.py:25 models.py:106
+#: admin.py:25 models.py:128 templates/django_xrechnung/invoice_detail.html:37
 msgid "Invoice date"
 msgstr "Rechnungsdatum"
 
-#: admin.py:30 models.py:135
+#: admin.py:30 models.py:157
 msgid "Adjustment reason"
 msgstr "Berichtigungsgrund"
 
-#: admin.py:96
+#: admin.py:69
+msgid "Output format"
+msgstr "Ausgabeformat"
+
+#: admin.py:75
+msgid ""
+"Sets the XML syntax, profile and PDF together. Only these combinations can "
+"be issued."
+msgstr "Legt XML-Syntax, Profil und PDF gemeinsam fest. Nur diese Kombinationen können ausgestellt werden."
+
+#: admin.py:134
 msgid "Invoice details"
 msgstr "Rechnungsdetails"
 
-#: admin.py:114
+#: admin.py:150
 msgid "Adjustment"
 msgstr "Berichtigung"
 
-#: admin.py:118
+#: admin.py:154
 msgid "Required for credit notes and corrected invoices."
 msgstr "Erforderlich für Gutschriften und berichtigte Rechnungen."
 
-#: admin.py:122
+#: admin.py:158
 msgid "Supplier details"
 msgstr "Verkäuferdetails"
 
-#: admin.py:133
+#: admin.py:169
 msgid "Supplier address"
 msgstr "Verkäuferanschrift"
 
-#: admin.py:144
+#: admin.py:180
 msgid "Supplier contact and routing"
 msgstr "Verkäuferkontakt und Adressierung"
 
-#: admin.py:156
+#: admin.py:192
 msgid "Buyer details"
 msgstr "Käuferdetails"
 
-#: admin.py:171
+#: admin.py:207
 msgid "Payment"
 msgstr "Zahlung"
 
-#: admin.py:184
+#: admin.py:220
 msgid "Tax and totals"
 msgstr "Steuer und Summen"
 
-#: admin.py:195 inbound_admin.py:55
+#: admin.py:231 inbound_admin.py:55
 msgid "Metadata"
 msgstr "Metadaten"
 
-#: admin.py:254
+#: admin.py:290
 msgid "Draft created. Review lines and payment details before finalizing."
 msgstr ""
 "Entwurf erstellt. Prüfen Sie Positionen und Zahlungsdaten vor dem Abschluss."
 
-#: admin.py:267 admin.py:282 admin.py:386
+#: admin.py:303 admin.py:318 admin.py:422
 msgid "Create credit note or corrected invoice"
 msgstr "Gutschrift oder berichtigte Rechnung erstellen"
 
-#: admin.py:295
+#: admin.py:331
 msgid "Select one finalized invoice or corrected invoice."
 msgstr "Wählen Sie eine abgeschlossene oder berichtigte Rechnung aus."
 
-#: admin.py:363
+#: admin.py:399
 msgid "Documents"
 msgstr "Dokumente"
 
-#: admin.py:366
+#: admin.py:402
 msgid "Save the invoice and its lines first."
 msgstr "Speichern Sie zuerst die Rechnung und ihre Positionen."
 
-#: admin.py:370
+#: admin.py:406
 msgid "Review and finalize invoice"
 msgstr "Rechnung prüfen und abschließen"
 
-#: admin.py:375
+#: admin.py:411 templates/django_xrechnung/invoice_detail.html:146
 msgid "Download XML"
 msgstr "XML herunterladen"
 
-#: admin.py:377
+#: admin.py:413 templates/django_xrechnung/invoice_detail.html:147
 msgid "Download PDF"
 msgstr "PDF herunterladen"
 
-#: admin.py:391
+#: admin.py:427
 msgid "Validate and finalize selected invoices"
 msgstr "Ausgewählte Rechnungen prüfen und abschließen"
 
-#: admin.py:397
+#: admin.py:433
 msgid "Finalize permission required."
 msgstr "Berechtigung zum Abschließen erforderlich."
 
-#: admin.py:415
+#: admin.py:451
 #, python-format
 msgid "%(number)s: finalized. XML and PDF are available."
 msgstr "%(number)s: abgeschlossen. XML und PDF sind verfügbar."
 
-#: admin.py:435 models.py:120 models.py:457
+#: admin.py:471 models.py:142 models.py:492
 #: templates/admin/django_xrechnung/receipt_review.html:15 views.py:98
 msgid "Invoice"
 msgstr "Rechnung"
 
-#: admin.py:437
+#: admin.py:473
 msgid "Item details"
 msgstr "Positionsdetails"
 
-#: admin.py:441
+#: admin.py:477
 msgid "Pricing and tax"
 msgstr "Preis und Steuer"
 
@@ -185,40 +195,42 @@ msgstr "Eingang prüfen"
 msgid "Receive invoice"
 msgstr "Rechnung empfangen"
 
-#: inbound_admin.py:163
+#: inbound_admin.py:160
 msgid "Review received invoice"
 msgstr "Empfangene Rechnung prüfen"
 
-#: inbound_admin.py:177
+#: inbound_admin.py:174
 #, python-format
 msgid "Processing attempt %(number)s recorded."
 msgstr "Verarbeitungsversuch %(number)s wurde erfasst."
 
-#: inbound_admin.py:216
+#: inbound_admin.py:213
 msgid "Attempt details"
 msgstr "Versuchsdetails"
 
-#: inbound_admin.py:218
+#: inbound_admin.py:215
 msgid "Processing results"
 msgstr "Verarbeitungsergebnisse"
 
-#: inbound_admin.py:233
+#: inbound_admin.py:230
 msgid "Extracted and reconciled values"
 msgstr "Extrahierte und abgeglichene Werte"
 
-#: inbound_admin.py:237
+#: inbound_admin.py:234
 msgid "Evidence integrity"
 msgstr "Nachweisintegrität"
 
 #: inbound_models.py:62 templates/admin/django_xrechnung/receipt_review.html:17
+#: templates/django_xrechnung/invoice_detail.html:80
+#: templates/django_xrechnung/invoice_detail.html:91
 msgid "Name"
 msgstr "Name"
 
-#: inbound_models.py:65 models.py:96
+#: inbound_models.py:65 models.py:118
 msgid "Owner"
 msgstr "Eigentümer"
 
-#: inbound_models.py:69 inbound_models.py:130 models.py:298
+#: inbound_models.py:69 inbound_models.py:130 models.py:320
 msgid "Created at"
 msgstr "Erstellt am"
 
@@ -318,7 +330,7 @@ msgstr "Erkannter Medientyp"
 msgid "Findings"
 msgstr "Feststellungen"
 
-#: inbound_models.py:158 models.py:279
+#: inbound_models.py:158 models.py:301
 #: templates/admin/django_xrechnung/receipt_review.html:11
 msgid "Validation report"
 msgstr "Validierungsbericht"
@@ -336,7 +348,7 @@ msgstr "Extrahiertes XML"
 msgid "Extracted XML SHA-256 digest"
 msgstr "SHA-256-Prüfsumme des extrahierten XML"
 
-#: inbound_models.py:175 models.py:293
+#: inbound_models.py:175 models.py:315
 msgid "Evidence"
 msgstr "Nachweis"
 
@@ -356,429 +368,450 @@ msgstr "Validierungsversuch"
 msgid "Validation attempts"
 msgstr "Validierungsversuche"
 
-#: models.py:69
+#: models.py:71
+msgid "XRechnung (UBL) + printable PDF"
+msgstr "XRechnung (UBL) + druckbares PDF"
+
+#: models.py:72
+msgid "XRechnung (CII) + printable PDF"
+msgstr "XRechnung (CII) + druckbares PDF"
+
+#: models.py:77
+msgid "Factur-X (CII) + printable PDF"
+msgstr "Factur-X (CII) + druckbares PDF"
+
+#: models.py:83
+msgid "Factur-X hybrid: one PDF/A-3b with the CII inside"
+msgstr "Factur-X hybrid: ein PDF/A-3b mit eingebettetem CII"
+
+#: models.py:91
 msgid "Draft"
 msgstr "Entwurf"
 
-#: models.py:70
+#: models.py:92
 msgid "Finalized"
 msgstr "Abgeschlossen"
 
-#: models.py:73
+#: models.py:95
 msgid "XML syntax"
 msgstr "XML-Syntax"
 
-#: models.py:76
+#: models.py:98
 msgid "UBL 2.1"
 msgstr "UBL 2.1"
 
-#: models.py:76
+#: models.py:98
 msgid "CII"
 msgstr "CII"
 
-#: models.py:79
+#: models.py:101
 msgid "XML profile"
 msgstr "XML-Profil"
 
-#: models.py:83
+#: models.py:105
 msgid "XRechnung 3.0"
 msgstr "XRechnung 3.0"
 
-#: models.py:84
+#: models.py:106
 msgid "Factur-X EN 16931"
 msgstr "Factur-X EN 16931"
 
-#: models.py:88
+#: models.py:110
 msgid "PDF mode"
 msgstr "PDF-Modus"
 
-#: models.py:91
+#: models.py:113
 msgid "Printable PDF"
 msgstr "Druckbares PDF"
 
-#: models.py:91
+#: models.py:113
 msgid "Factur-X PDF/A-3b"
 msgstr "Factur-X PDF/A-3b"
 
-#: models.py:102
+#: models.py:124
 msgid ""
 "Only the owner and users with manage-all permission can access this invoice."
 msgstr ""
 "Nur der Eigentümer und Benutzer mit der Berechtigung zur Verwaltung aller "
 "Rechnungen können auf diese Rechnung zugreifen."
 
-#: models.py:108
+#: models.py:130
 msgid "Service date"
 msgstr "Leistungsdatum"
 
-#: models.py:111
+#: models.py:133
 msgid "Actual delivery or service date"
 msgstr "Tatsächliches Liefer- oder Leistungsdatum"
 
-#: models.py:113
+#: models.py:135 templates/django_xrechnung/invoice_detail.html:39
 msgid "Due date"
 msgstr "Fälligkeitsdatum"
 
-#: models.py:114
+#: models.py:136
 msgid "Payment terms"
 msgstr "Zahlungsbedingungen"
 
-#: models.py:127 templates/django_xrechnung/admin_adjustment.html:4
+#: models.py:149 templates/django_xrechnung/admin_adjustment.html:4
+#: templates/django_xrechnung/invoice_detail.html:45
 msgid "Preceding invoice"
 msgstr "Vorausgehende Rechnung"
 
-#: models.py:132
+#: models.py:154
 msgid "Finalized invoice being credited or corrected"
 msgstr "Abgeschlossene Rechnung, die gutgeschrieben oder berichtigt wird"
 
-#: models.py:138
+#: models.py:160
 msgid "VAT exemption reason"
 msgstr "Grund der Umsatzsteuerbefreiung"
 
-#: models.py:142
+#: models.py:164
 msgid ""
 "Reason/legal basis for all VAT-exempt (E) lines; required at finalization."
 msgstr ""
 "Grund oder Rechtsgrundlage für alle umsatzsteuerbefreiten Positionen (E); "
 "beim Abschluss erforderlich."
 
-#: models.py:146
+#: models.py:168 templates/django_xrechnung/invoice_detail.html:76
 msgid "Buyer reference"
 msgstr "Käuferreferenz"
 
-#: models.py:149
+#: models.py:171
 msgid "Buyer reference / Leitweg-ID supplied by the recipient"
 msgstr "Vom Empfänger bereitgestellte Käuferreferenz oder Leitweg-ID"
 
-#: models.py:152
+#: models.py:174 templates/django_xrechnung/invoice_list.html:25
 msgid "Supplier name"
 msgstr "Name des Verkäufers"
 
-#: models.py:154
+#: models.py:176
 msgid "Supplier tax ID"
 msgstr "Steuernummer des Verkäufers"
 
-#: models.py:157
+#: models.py:179
 msgid "National tax registration number (not VAT ID)"
 msgstr "Nationale Steuernummer (nicht USt-IdNr.)"
 
-#: models.py:159
+#: models.py:181
 msgid "Supplier VAT ID"
 msgstr "USt-IdNr. des Verkäufers"
 
-#: models.py:161
+#: models.py:183
 msgid "Supplier identifier"
 msgstr "Verkäuferkennung"
 
-#: models.py:165
+#: models.py:187
 msgid ""
 "Seller identifier agreed with the buyer; required when no VAT ID is supplied"
 msgstr ""
 "Mit dem Käufer vereinbarte Verkäuferkennung; erforderlich, wenn keine USt-"
 "IdNr. angegeben ist"
 
-#: models.py:168
+#: models.py:190
 msgid "Supplier street"
 msgstr "Straße des Verkäufers"
 
-#: models.py:169
+#: models.py:191
 msgid "Supplier city"
 msgstr "Ort des Verkäufers"
 
-#: models.py:171
+#: models.py:193
 msgid "Supplier postcode"
 msgstr "Postleitzahl des Verkäufers"
 
-#: models.py:174
+#: models.py:196
 msgid "Supplier country"
 msgstr "Land des Verkäufers"
 
-#: models.py:177 models.py:213
+#: models.py:199 models.py:235
 msgid "Germany"
 msgstr "Deutschland"
 
-#: models.py:180
+#: models.py:202
 msgid "Supplier contact name"
 msgstr "Kontaktperson des Verkäufers"
 
-#: models.py:183
+#: models.py:205
 msgid "Supplier contact phone"
 msgstr "Kontakttelefon des Verkäufers"
 
-#: models.py:185
+#: models.py:207
 msgid "Supplier contact email"
 msgstr "Kontakt-E-Mail des Verkäufers"
 
-#: models.py:187
+#: models.py:209
 msgid "Supplier electronic address"
 msgstr "Elektronische Adresse des Verkäufers"
 
-#: models.py:189 models.py:218
+#: models.py:211 models.py:240
 msgid "Electronic address (email)"
 msgstr "Elektronische Adresse (E-Mail)"
 
-#: models.py:192
+#: models.py:214
 msgid "Supplier electronic address scheme"
 msgstr "Schema der elektronischen Verkäuferadresse"
 
-#: models.py:195 models.py:224
+#: models.py:217 models.py:246
 msgid "Email"
 msgstr "E-Mail"
 
-#: models.py:198
+#: models.py:220
 msgid "Buyer name"
 msgstr "Name des Käufers"
 
-#: models.py:200
+#: models.py:222
 msgid "Buyer tax ID"
 msgstr "Steuernummer des Käufers"
 
-#: models.py:203
+#: models.py:225
 msgid "Legacy national tax ID; not exported as a VAT identifier"
 msgstr "Alte nationale Steuernummer; wird nicht als USt-IdNr. exportiert"
 
-#: models.py:205
+#: models.py:227
 msgid "Buyer VAT ID"
 msgstr "USt-IdNr. des Käufers"
 
-#: models.py:206
+#: models.py:228
 msgid "Buyer street"
 msgstr "Straße des Käufers"
 
-#: models.py:207
+#: models.py:229
 msgid "Buyer city"
 msgstr "Ort des Käufers"
 
-#: models.py:208
+#: models.py:230
 msgid "Buyer postcode"
 msgstr "Postleitzahl des Käufers"
 
-#: models.py:210
+#: models.py:232
 msgid "Buyer country"
 msgstr "Land des Käufers"
 
-#: models.py:216
+#: models.py:238
 msgid "Buyer electronic address"
 msgstr "Elektronische Adresse des Käufers"
 
-#: models.py:221
+#: models.py:243
 msgid "Buyer electronic address scheme"
 msgstr "Schema der elektronischen Käuferadresse"
 
-#: models.py:228
+#: models.py:250
 msgid "Payment means"
 msgstr "Zahlungsmittel"
 
-#: models.py:231
+#: models.py:253
 msgid "SEPA credit transfer"
 msgstr "SEPA-Überweisung"
 
-#: models.py:234
+#: models.py:256
 msgid "Payment account"
 msgstr "Zahlungskonto"
 
-#: models.py:237
+#: models.py:259
 msgid "IBAN without spaces"
 msgstr "IBAN ohne Leerzeichen"
 
-#: models.py:240
+#: models.py:262
 msgid "Payment account name"
 msgstr "Name des Zahlungskontos"
 
-#: models.py:243
+#: models.py:265
 msgid "Currency"
 msgstr "Währung"
 
-#: models.py:243
+#: models.py:265
 msgid "Euro"
 msgstr "Euro"
 
-#: models.py:246
+#: models.py:268 templates/django_xrechnung/invoice_detail.html:140
 msgid "Total amount"
 msgstr "Gesamtbetrag"
 
-#: models.py:253
+#: models.py:275 templates/django_xrechnung/invoice_detail.html:138
 msgid "Tax amount"
 msgstr "Steuerbetrag"
 
-#: models.py:260
+#: models.py:282 templates/django_xrechnung/invoice_detail.html:133
 msgid "Net amount"
 msgstr "Nettobetrag"
 
-#: models.py:268
+#: models.py:290 templates/django_xrechnung/invoice_detail.html:49
 msgid "Status"
 msgstr "Status"
 
-#: models.py:274
+#: models.py:296
 msgid "XML content"
 msgstr "XML-Inhalt"
 
-#: models.py:276
+#: models.py:298
 msgid "PDF content"
 msgstr "PDF-Inhalt"
 
-#: models.py:282
+#: models.py:304
 msgid "Validator version"
 msgstr "Validatorversion"
 
-#: models.py:285
+#: models.py:307
 msgid "XML SHA-256"
 msgstr "XML-SHA-256"
 
-#: models.py:288
+#: models.py:310
 msgid "PDF SHA-256"
 msgstr "PDF-SHA-256"
 
-#: models.py:291
+#: models.py:313
 msgid "Report SHA-256"
 msgstr "Bericht-SHA-256"
 
-#: models.py:294
+#: models.py:316
 msgid "Hybrid report"
 msgstr "Hybrid-Validierungsbericht"
 
-#: models.py:296
+#: models.py:318
 msgid "Finalized at"
 msgstr "Abgeschlossen am"
 
-#: models.py:299
+#: models.py:321
 msgid "Updated at"
 msgstr "Aktualisiert am"
 
-#: models.py:304
+#: models.py:326
 msgid "XRechnung Invoice"
 msgstr "XRechnung"
 
-#: models.py:305
+#: models.py:327 templates/django_xrechnung/invoice_list.html:6
+#: templates/django_xrechnung/invoice_list.html:21
 msgid "XRechnung Invoices"
 msgstr "XRechnungen"
 
-#: models.py:310
+#: models.py:332
 msgid "Can validate and finalize an invoice"
 msgstr "Kann eine Rechnung validieren und abschließen"
 
-#: models.py:314
+#: models.py:336
 msgid "Can access invoices belonging to any owner"
 msgstr "Kann auf Rechnungen aller Eigentümer zugreifen"
 
-#: models.py:334
+#: models.py:369
 msgid "UBL output requires the XRechnung profile."
 msgstr "UBL-Ausgabe erfordert das XRechnung-Profil."
 
-#: models.py:340
+#: models.py:375
 msgid "Hybrid output requires CII and the Factur-X EN 16931 profile."
 msgstr "Hybride Ausgabe erfordert CII und das Profil Factur-X EN 16931."
 
-#: models.py:345
+#: models.py:380
 msgid "Select the finalized invoice being adjusted."
 msgstr "Wählen Sie die abgeschlossene Rechnung, die korrigiert wird."
 
-#: models.py:348
+#: models.py:383
 msgid "Explain the credit or correction."
 msgstr "Begründen Sie die Gutschrift oder Korrektur."
 
-#: models.py:351
+#: models.py:386
 msgid "Use a credit note or corrected invoice for adjustments."
 msgstr ""
 "Verwenden Sie für Korrekturen eine Gutschrift oder eine berichtigte Rechnung."
 
-#: models.py:369
+#: models.py:404
 msgid "Reference a finalized invoice or corrected invoice."
 msgstr "Verweisen Sie auf eine abgeschlossene oder eine berichtigte Rechnung."
 
-#: models.py:376
+#: models.py:411
 msgid "The adjustment must not predate its preceding invoice."
 msgstr "Die Korrektur darf nicht vor der zugehörigen Vorrechnung liegen."
 
-#: models.py:404
+#: models.py:439
 msgid "Finalized invoices cannot be edited."
 msgstr "Abgeschlossene Rechnungen können nicht bearbeitet werden."
 
-#: models.py:444
+#: models.py:479
 msgid "Finalized invoices cannot be deleted."
 msgstr "Abgeschlossene Rechnungen können nicht gelöscht werden."
 
-#: models.py:462
+#: models.py:497
 msgid "Position"
 msgstr "Position"
 
-#: models.py:465 templates/admin/django_xrechnung/receipt_review.html:23
+#: models.py:500 templates/admin/django_xrechnung/receipt_review.html:23
+#: templates/django_xrechnung/invoice_detail.html:107
 msgid "Description"
 msgstr "Beschreibung"
 
-#: models.py:465
+#: models.py:500
 msgid "Item or service name"
 msgstr "Bezeichnung des Artikels oder der Leistung"
 
-#: models.py:468 templates/admin/django_xrechnung/receipt_review.html:23
+#: models.py:503 templates/admin/django_xrechnung/receipt_review.html:23
+#: templates/django_xrechnung/invoice_detail.html:108
 msgid "Quantity"
 msgstr "Menge"
 
-#: models.py:475 models.py:479
+#: models.py:510 models.py:514
 msgid "Unit"
 msgstr "Einheit"
 
-#: models.py:480
+#: models.py:515
 msgid "Hour"
 msgstr "Stunde"
 
-#: models.py:481
+#: models.py:516
 msgid "Day"
 msgstr "Tag"
 
-#: models.py:482
+#: models.py:517
 msgid "Kilogram"
 msgstr "Kilogramm"
 
-#: models.py:486 templates/admin/django_xrechnung/receipt_review.html:23
+#: models.py:521 templates/admin/django_xrechnung/receipt_review.html:23
+#: templates/django_xrechnung/invoice_detail.html:109
 msgid "Unit price"
 msgstr "Einzelpreis"
 
-#: models.py:492
+#: models.py:527
 msgid "Line total"
 msgstr "Positionssumme"
 
-#: models.py:499
+#: models.py:534
 msgid "Tax category"
 msgstr "Steuerkategorie"
 
-#: models.py:503
+#: models.py:538
 msgid "Standard rated"
 msgstr "Regelbesteuert"
 
-#: models.py:504
+#: models.py:539 templates/django_xrechnung/invoice_detail.html:135
 msgid "Exempt from VAT"
 msgstr "Umsatzsteuerbefreit"
 
-#: models.py:505
+#: models.py:540
 msgid "Reverse charge"
 msgstr "Steuerschuldnerschaft des Leistungsempfängers"
 
-#: models.py:507
+#: models.py:542
 msgid "Use rate 0 for E and AE; standard-rated lines use 7 or 19."
 msgstr "Für E und AE Satz 0 verwenden; regelbesteuerte Positionen 7 oder 19."
 
-#: models.py:510
+#: models.py:545 templates/django_xrechnung/invoice_detail.html:110
 msgid "Tax rate"
 msgstr "Steuersatz"
 
-#: models.py:520
+#: models.py:555
 msgid "XRechnung Line Item"
 msgstr "XRechnungsposition"
 
-#: models.py:521
+#: models.py:556
 msgid "XRechnung Line Items"
 msgstr "XRechnungspositionen"
 
-#: models.py:540
+#: models.py:575
 msgid "Lines of finalized invoices cannot be edited."
 msgstr "Positionen abgeschlossener Rechnungen können nicht bearbeitet werden."
 
-#: models.py:547
+#: models.py:582
 msgid "A line cannot be moved to another invoice."
 msgstr "Eine Position kann nicht in eine andere Rechnung verschoben werden."
 
-#: models.py:574
+#: models.py:609
 msgid "Lines of finalized invoices cannot be deleted."
 msgstr "Positionen abgeschlossener Rechnungen können nicht gelöscht werden."
 
@@ -898,7 +931,8 @@ msgstr "Nur ausgehende Rechnungsentwürfe können abgeschlossen werden."
 
 #: services.py:352
 msgid "The embedded invoice does not match the validated document."
-msgstr "Die eingebettete Rechnung stimmt nicht mit dem geprüften Dokument überein."
+msgstr ""
+"Die eingebettete Rechnung stimmt nicht mit dem geprüften Dokument überein."
 
 #: templates/admin/django_xrechnung/receipt_review.html:4
 msgid "bytes"
@@ -941,14 +975,19 @@ msgid "Address"
 msgstr "Anschrift"
 
 #: templates/admin/django_xrechnung/receipt_review.html:19
+#: templates/django_xrechnung/invoice_detail.html:79
+#: templates/django_xrechnung/invoice_list.html:44
 msgid "Supplier"
 msgstr "Verkäufer"
 
 #: templates/admin/django_xrechnung/receipt_review.html:20
+#: templates/django_xrechnung/invoice_detail.html:90
+#: templates/django_xrechnung/invoice_list.html:45
 msgid "Buyer"
 msgstr "Käufer"
 
-#: templates/admin/django_xrechnung/receipt_review.html:23 views.py:100
+#: templates/admin/django_xrechnung/receipt_review.html:23
+#: templates/django_xrechnung/invoice_detail.html:102 views.py:100
 msgid "Invoice lines"
 msgstr "Rechnungspositionen"
 
@@ -963,6 +1002,7 @@ msgstr "Netto"
 
 #: templates/admin/django_xrechnung/receipt_review.html:23
 #: templates/admin/django_xrechnung/receipt_review.html:26
+#: templates/django_xrechnung/invoice_detail.html:135
 msgid "VAT"
 msgstr "Umsatzsteuer"
 
@@ -1049,6 +1089,26 @@ msgstr "Berichtigungsdetails"
 msgid "Create draft"
 msgstr "Entwurf erstellen"
 
+#: templates/django_xrechnung/invoice_detail.html:31
+msgid "Back to invoice list"
+msgstr "Zurück zur Rechnungsliste"
+
+#: templates/django_xrechnung/invoice_detail.html:46
+msgid "Reason"
+msgstr "Grund"
+
+#: templates/django_xrechnung/invoice_detail.html:48
+msgid "This document credits the buyer. Amounts are positive credit amounts."
+msgstr "Dieses Dokument schreibt dem Käufer gut. Die Beträge sind positive Gutschriftsbeträge."
+
+#: templates/django_xrechnung/invoice_detail.html:50
+msgid "Output"
+msgstr "Ausgabe"
+
+#: templates/django_xrechnung/invoice_detail.html:53
+msgid "Invoice could not be finalized"
+msgstr "Rechnung konnte nicht abgeschlossen werden"
+
 #: templates/django_xrechnung/invoice_detail.html:60
 msgid "Still needed before this invoice can be issued"
 msgstr "Noch erforderlich, bevor diese Rechnung ausgestellt werden kann"
@@ -1071,6 +1131,103 @@ msgid ""
 msgstr ""
 "Alle von dieser Anwendung benötigten Angaben liegen vor. Der Abschluss prüft "
 "die Rechnung gegen die offiziellen Regeln und sperrt sie."
+
+#: templates/django_xrechnung/invoice_detail.html:75
+msgid "Delivery or service date"
+msgstr "Liefer- oder Leistungsdatum"
+
+#: templates/django_xrechnung/invoice_detail.html:82
+#: templates/django_xrechnung/invoice_detail.html:93
+msgid "VAT ID"
+msgstr "USt-IdNr."
+
+#: templates/django_xrechnung/invoice_detail.html:85
+#: templates/django_xrechnung/invoice_detail.html:95
+msgid "Tax ID"
+msgstr "Steuernummer"
+
+#: templates/django_xrechnung/invoice_detail.html:106
+msgid "Pos."
+msgstr "Pos."
+
+#: templates/django_xrechnung/invoice_detail.html:111
+#: templates/django_xrechnung/invoice_list.html:46
+msgid "Total"
+msgstr "Gesamt"
+
+#: templates/django_xrechnung/invoice_detail.html:131
+msgid "Totals"
+msgstr "Summen"
+
+#: templates/django_xrechnung/invoice_detail.html:149
+msgid "Finalizing validates the invoice and locks it against further edits."
+msgstr "Der Abschluss prüft die Rechnung und sperrt sie gegen weitere Änderungen."
+
+#: templates/django_xrechnung/invoice_detail.html:152
+msgid "Validate and finalize"
+msgstr "Prüfen und abschließen"
+
+#: templates/django_xrechnung/invoice_detail.html:155
+msgid ""
+"This invoice is a draft. An authorized user must finalize it before download."
+msgstr "Diese Rechnung ist ein Entwurf. Ein berechtigter Benutzer muss sie vor dem Download abschließen."
+
+#: templates/django_xrechnung/invoice_detail.html:157
+msgid "View JSON"
+msgstr "JSON anzeigen"
+
+#: templates/django_xrechnung/invoice_detail.html:162
+msgid "XML preview"
+msgstr "XML-Vorschau"
+
+#: templates/django_xrechnung/invoice_detail.html:165
+msgid "Truncated. Download the XML for the complete document."
+msgstr "Gekürzt. Laden Sie das XML für das vollständige Dokument herunter."
+
+#: templates/django_xrechnung/invoice_list.html:26
+msgid "Start date"
+msgstr "Startdatum"
+
+#: templates/django_xrechnung/invoice_list.html:27
+msgid "End date"
+msgstr "Enddatum"
+
+#: templates/django_xrechnung/invoice_list.html:28
+msgid "Filter"
+msgstr "Filtern"
+
+#: templates/django_xrechnung/invoice_list.html:29
+msgid "Clear"
+msgstr "Zurücksetzen"
+
+#: templates/django_xrechnung/invoice_list.html:43
+msgid "Date"
+msgstr "Datum"
+
+#: templates/django_xrechnung/invoice_list.html:50
+msgid "No invoices found."
+msgstr "Keine Rechnungen gefunden."
+
+#: templates/django_xrechnung/invoice_list.html:62
+msgid "first"
+msgstr "erste"
+
+#: templates/django_xrechnung/invoice_list.html:63
+msgid "previous"
+msgstr "zurück"
+
+#: templates/django_xrechnung/invoice_list.html:67
+#, python-format
+msgid "Page %(current)s of %(total)s"
+msgstr "Seite %(current)s von %(total)s"
+
+#: templates/django_xrechnung/invoice_list.html:71
+msgid "next"
+msgstr "weiter"
+
+#: templates/django_xrechnung/invoice_list.html:72
+msgid "last"
+msgstr "letzte"
 
 #: views.py:103
 #, python-format

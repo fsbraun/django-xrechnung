@@ -201,9 +201,12 @@ def process_receipt(original, settings, limits):
                     assess_report(result.report, code)
             except ValidationError as exc:
                 result.validation_state = "rejected"
-                result.findings.extend(
+                # Ahead of the parsing and reconciliation notes gathered earlier:
+                # these are why the document was rejected, and callers such as
+                # require_accepted() surface the first findings.
+                result.findings[:0] = [
                     str(message)[:1000] for message in exc.messages[:20]
-                )
+                ]
             else:
                 result.validation_state = "accepted"
     except (ProcessingFailure, ValidatorUnavailable, OSError, ValueError) as exc:

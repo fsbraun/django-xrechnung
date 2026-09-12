@@ -84,6 +84,10 @@ def kosit_command(*, java, home, scenarios, repository, source, output):
     return [
         str(java),
         "-Xmx512m",
+        # This JVM validates one document and exits, so the C2 compiler never repays
+        # its own cost: measured 5.9s to 3.8s per document. Deliberately not passed
+        # to the daemon, which is long-lived and does want the full JIT.
+        "-XX:TieredStopAtLevel=1",
         "-jar",
         str(home / JAR_NAME),
         "-s",

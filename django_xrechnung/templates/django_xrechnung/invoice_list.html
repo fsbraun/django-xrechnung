@@ -1,9 +1,9 @@
-<!DOCTYPE html>
+{% load i18n %}<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}XRechnung Invoices{% endblock %}</title>
+    <title>{% block title %}{% translate "XRechnung Invoices" %}{% endblock %}</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 20px; }
         .invoice-list { margin-top: 20px; }
@@ -18,15 +18,15 @@
     </style>
 </head>
 <body>
-    <h1>{% block heading %}XRechnung Invoices{% endblock %}</h1>
+    <h1>{% block heading %}{% translate "XRechnung Invoices" %}{% endblock %}</h1>
 
     <div class="filters">
         <form method="get" class="filter-form">
-            <input type="text" name="supplier" placeholder="Supplier name" value="{{ request.GET.supplier }}">
-            <input type="date" name="start_date" placeholder="Start date" value="{{ request.GET.start_date }}">
-            <input type="date" name="end_date" placeholder="End date" value="{{ request.GET.end_date }}">
-            <button type="submit">Filter</button>
-            <a href="{% url 'django_xrechnung:invoice_list' %}">Clear</a>
+            <input type="text" name="supplier" placeholder="{% translate 'Supplier name' %}" value="{{ request.GET.supplier }}">
+            <input type="date" name="start_date" placeholder="{% translate 'Start date' %}" value="{{ request.GET.start_date }}">
+            <input type="date" name="end_date" placeholder="{% translate 'End date' %}" value="{{ request.GET.end_date }}">
+            <button type="submit">{% translate "Filter" %}</button>
+            <a href="{% url 'django_xrechnung:invoice_list' %}">{% translate "Clear" %}</a>
         </form>
     </div>
 
@@ -40,14 +40,14 @@
                     </a>
                 </div>
                 <div class="invoice-details">
-                    <strong>Date:</strong> {{ invoice.invoice_date }}<br>
-                    <strong>Supplier:</strong> {{ invoice.supplier_name }}<br>
-                    <strong>Buyer:</strong> {{ invoice.buyer_name }}<br>
-                    <strong>Total:</strong> {{ invoice.total_amount }} {{ invoice.currency }}
+                    <strong>{% translate "Date" %}:</strong> {{ invoice.invoice_date }}<br>
+                    <strong>{% translate "Supplier" %}:</strong> {{ invoice.supplier_name }}<br>
+                    <strong>{% translate "Buyer" %}:</strong> {{ invoice.buyer_name }}<br>
+                    <strong>{% translate "Total" %}:</strong> {{ invoice.total_amount }} {{ invoice.currency }}
                 </div>
             </div>
         {% empty %}
-            <p>No invoices found.</p>
+            <p>{% translate "No invoices found." %}</p>
         {% endfor %}
     </div>
 
@@ -58,17 +58,17 @@
                     querystring keeps the active supplier/date filters while paging.
                 {% endcomment %}
                 {% if page_obj.has_previous %}
-                    <a href="{% querystring page=1 %}">&laquo; first</a>
-                    <a href="{% querystring page=page_obj.previous_page_number %}">previous</a>
+                    <a href="{% querystring page=1 %}">&laquo; {% translate "first" %}</a>
+                    <a href="{% querystring page=page_obj.previous_page_number %}">{% translate "previous" %}</a>
                 {% endif %}
 
                 <span class="current">
-                    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                    {% blocktranslate with current=page_obj.number total=page_obj.paginator.num_pages %}Page {{ current }} of {{ total }}{% endblocktranslate %}
                 </span>
 
                 {% if page_obj.has_next %}
-                    <a href="{% querystring page=page_obj.next_page_number %}">next</a>
-                    <a href="{% querystring page=page_obj.paginator.num_pages %}">last &raquo;</a>
+                    <a href="{% querystring page=page_obj.next_page_number %}">{% translate "next" %}</a>
+                    <a href="{% querystring page=page_obj.paginator.num_pages %}">{% translate "last" %} &raquo;</a>
                 {% endif %}
             </span>
         </div>

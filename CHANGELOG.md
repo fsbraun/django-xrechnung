@@ -52,6 +52,18 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Changed
 
+- The admin asks for one **Output format** instead of three fields that must agree.
+  Only four of their eight combinations are valid, and `clean()` used to reject the
+  rest after the fact. The fields are still stored, and `invoice.output_format` reads
+  and writes the selection by name.
+- The review page and invoice list are translated. Every user-visible surface is now
+  localized; the PDF stays German by design.
+- A rejected receipt lists the rules it broke before the parsing notes, so the reason
+  is the first thing shown rather than the last.
+- One-shot validator and veraPDF processes run with `-XX:TieredStopAtLevel=1`: they
+  validate a single document and exit, so the C2 compiler never repays its cost
+  (measured 5.9s to 3.8s). A long-lived daemon deliberately does not use it.
+
 - Hybrid issuance no longer validates the embedded XML a second time. The extracted
   bytes are already compared byte for byte with the document the validator accepted,
   and finalization now confirms independently that their SHA-256 equals the issued

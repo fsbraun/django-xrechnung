@@ -28,29 +28,29 @@
 </head>
 <body>
     <div class="back-link">
-        <a href="{% url 'django_xrechnung:invoice_list' %}">&larr; Back to Invoice List</a>
+        <a href="{% url 'django_xrechnung:invoice_list' %}">&larr; {% translate "Back to invoice list" %}</a>
     </div>
 
     <div class="invoice-header">
         <h1 class="invoice-title">{{ invoice.get_invoice_type_display }} {{ invoice.invoice_number }}</h1>
         <div class="invoice-dates">
-            <strong>Invoice Date:</strong> {{ invoice.invoice_date }}
+            <strong>{% translate "Invoice date" %}:</strong> {{ invoice.invoice_date }}
             {% if invoice.due_date %}
-                | <strong>Due Date:</strong> {{ invoice.due_date }}
+                | <strong>{% translate "Due date" %}:</strong> {{ invoice.due_date }}
             {% endif %}
         </div>
     </div>
 
     {% if invoice.preceding_invoice_id %}
-    <p><strong>Preceding invoice:</strong> {{ invoice.preceding_invoice.invoice_number }} ({{ invoice.preceding_invoice.invoice_date }})</p>
-    <p><strong>Reason:</strong> {{ invoice.adjustment_reason }}</p>
+    <p><strong>{% translate "Preceding invoice" %}:</strong> {{ invoice.preceding_invoice.invoice_number }} ({{ invoice.preceding_invoice.invoice_date }})</p>
+    <p><strong>{% translate "Reason" %}:</strong> {{ invoice.adjustment_reason }}</p>
     {% endif %}
-    {% if invoice.is_credit_note %}<p>This document credits the buyer. Amounts are positive credit amounts.</p>{% endif %}
-    <p><strong>Status:</strong> {{ invoice.get_status_display }}</p>
-    <p><strong>Output:</strong> {{ invoice.get_xml_syntax_display }} · {{ invoice.get_xml_profile_display }} · {{ invoice.get_pdf_mode_display }}</p>
+    {% if invoice.is_credit_note %}<p>{% translate "This document credits the buyer. Amounts are positive credit amounts." %}</p>{% endif %}
+    <p><strong>{% translate "Status" %}:</strong> {{ invoice.get_status_display }}</p>
+    <p><strong>{% translate "Output" %}:</strong> {{ invoice.get_xml_syntax_display }} · {{ invoice.get_xml_profile_display }} · {{ invoice.get_pdf_mode_display }}</p>
     {% if errors %}
     <div role="alert" class="invoice-section">
-        <h3>Invoice could not be finalized</h3>
+        <h3>{% translate "Invoice could not be finalized" %}</h3>
         <ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>
     </div>
     {% endif %}
@@ -72,43 +72,43 @@
         </div>
         {% endif %}
     {% endif %}
-    <p><strong>Delivery/service date:</strong> {{ invoice.service_date }}</p>
-    <p><strong>Buyer reference:</strong> {{ invoice.buyer_reference }}</p>
+    <p><strong>{% translate "Delivery or service date" %}:</strong> {{ invoice.service_date }}</p>
+    <p><strong>{% translate "Buyer reference" %}:</strong> {{ invoice.buyer_reference }}</p>
     <div class="info-grid">
         <div class="invoice-section">
-            <h3>Supplier Information</h3>
-            <p><strong>Name:</strong> {{ invoice.supplier_name }}</p>
+            <h3>{% translate "Supplier" %}</h3>
+            <p><strong>{% translate "Name" %}:</strong> {{ invoice.supplier_name }}</p>
             <p>{{ invoice.supplier_street }}<br>{{ invoice.supplier_postcode }} {{ invoice.supplier_city }}<br>{{ invoice.supplier_country }}</p>
-            <p><strong>VAT ID:</strong> {{ invoice.supplier_vat_id }}</p>
+            <p><strong>{% translate "VAT ID" %}:</strong> {{ invoice.supplier_vat_id }}</p>
             <p>{{ invoice.supplier_contact_name }} · {{ invoice.supplier_contact_phone }} · {{ invoice.supplier_contact_email }}</p>
             {% if invoice.supplier_tax_id %}
-                <p><strong>Tax ID:</strong> {{ invoice.supplier_tax_id }}</p>
+                <p><strong>{% translate "Tax ID" %}:</strong> {{ invoice.supplier_tax_id }}</p>
             {% endif %}
         </div>
 
         <div class="invoice-section">
-            <h3>Buyer Information</h3>
-            <p><strong>Name:</strong> {{ invoice.buyer_name }}</p>
+            <h3>{% translate "Buyer" %}</h3>
+            <p><strong>{% translate "Name" %}:</strong> {{ invoice.buyer_name }}</p>
             <p>{{ invoice.buyer_street }}<br>{{ invoice.buyer_postcode }} {{ invoice.buyer_city }}<br>{{ invoice.buyer_country }}</p>
-            <p><strong>VAT ID:</strong> {{ invoice.buyer_vat_id }}</p>
+            <p><strong>{% translate "VAT ID" %}:</strong> {{ invoice.buyer_vat_id }}</p>
             {% if invoice.buyer_tax_id %}
-                <p><strong>Tax ID:</strong> {{ invoice.buyer_tax_id }}</p>
+                <p><strong>{% translate "Tax ID" %}:</strong> {{ invoice.buyer_tax_id }}</p>
             {% endif %}
         </div>
     </div>
 
     {% if line_items %}
     <div class="invoice-section">
-        <h3>Line Items</h3>
+        <h3>{% translate "Invoice lines" %}</h3>
         <table class="line-items">
             <thead>
                 <tr>
-                    <th>Pos.</th>
-                    <th>Description</th>
-                    <th>Quantity</th>
-                    <th>Unit Price</th>
-                    <th>Tax Rate</th>
-                    <th>Total</th>
+                    <th>{% translate "Pos." %}</th>
+                    <th>{% translate "Description" %}</th>
+                    <th>{% translate "Quantity" %}</th>
+                    <th>{% translate "Unit price" %}</th>
+                    <th>{% translate "Tax rate" %}</th>
+                    <th>{% translate "Total" %}</th>
                 </tr>
             </thead>
             <tbody>
@@ -128,41 +128,41 @@
     {% endif %}
 
     <div class="invoice-section">
-        <h3>Financial Summary</h3>
+        <h3>{% translate "Totals" %}</h3>
         <div class="total-section">
-            <p><strong>Net Amount:</strong> {{ invoice.net_amount }} {{ invoice.currency }}</p>
+            <p><strong>{% translate "Net amount" %}:</strong> {{ invoice.net_amount }} {{ invoice.currency }}</p>
             {% for category, rate, taxable, tax in vat_breakdown %}
-            <p>{% if category == "E" %}Exempt from VAT{% elif category == "AE" %}Reverse charge{% else %}VAT{% endif %} {{ rate }}% on {{ taxable }} {{ invoice.currency }}: {{ tax }} {{ invoice.currency }}</p>
+            <p>{% if category == "E" %}{% translate "Exempt from VAT" %}{% elif category == "AE" %}Reverse charge{% else %}{% translate "VAT" %}{% endif %} {{ rate }}% on {{ taxable }} {{ invoice.currency }}: {{ tax }} {{ invoice.currency }}</p>
             {% endfor %}
             {% for note in tax_notes %}<p>{{ note.exemption_reason }}</p>{% endfor %}
-            <p><strong>Tax Amount:</strong> {{ invoice.tax_amount }} {{ invoice.currency }}</p>
+            <p><strong>{% translate "Tax amount" %}:</strong> {{ invoice.tax_amount }} {{ invoice.currency }}</p>
             <hr>
-            <p style="font-size: 1.2em;"><strong>Total Amount:</strong> {{ invoice.total_amount }} {{ invoice.currency }}</p>
+            <p style="font-size: 1.2em;"><strong>{% translate "Total amount" %}:</strong> {{ invoice.total_amount }} {{ invoice.currency }}</p>
         </div>
     </div>
 
     <div class="actions">
         {% if invoice.status == 'finalized' %}
-        <a href="{% url 'django_xrechnung:api_invoice_xml' invoice.pk %}" class="btn">Download XML</a>
-        <a href="{% url 'django_xrechnung:api_invoice_pdf' invoice.pk %}" class="btn">Download PDF</a>
+        <a href="{% url 'django_xrechnung:api_invoice_xml' invoice.pk %}" class="btn">{% translate "Download XML" %}</a>
+        <a href="{% url 'django_xrechnung:api_invoice_pdf' invoice.pk %}" class="btn">{% translate "Download PDF" %}</a>
         {% elif can_finalize %}
-        <p>Finalizing validates the invoice and locks it against further edits.</p>
+        <p>{% translate "Finalizing validates the invoice and locks it against further edits." %}</p>
         <form method="post" action="{% url 'django_xrechnung:invoice_finalize' invoice.pk %}">
             {% csrf_token %}
-            <button type="submit" class="btn">Validate and finalize</button>
+            <button type="submit" class="btn">{% translate "Validate and finalize" %}</button>
         </form>
         {% else %}
-        <p>This invoice is a draft. An authorized user must finalize it before download.</p>
+        <p>{% translate "This invoice is a draft. An authorized user must finalize it before download." %}</p>
         {% endif %}
-        <a href="{% url 'django_xrechnung:api_invoice_detail' invoice.pk %}" class="btn btn-secondary">View JSON</a>
+        <a href="{% url 'django_xrechnung:api_invoice_detail' invoice.pk %}" class="btn btn-secondary">{% translate "View JSON" %}</a>
     </div>
 
     {% if invoice.status == 'finalized' %}
     <div class="invoice-section">
-        <h3>XML Content Preview</h3>
+        <h3>{% translate "XML preview" %}</h3>
         <pre style="background: #f5f5f5; padding: 15px; border-radius: 5px; overflow-x: auto; max-height: 300px;">{{ invoice.xml_content|truncatechars:1000 }}</pre>
         {% if invoice.xml_content|length > 1000 %}
-            <p><em>Content truncated. Download full XML for complete content.</em></p>
+            <p><em>{% translate "Truncated. Download the XML for the complete document." %}</em></p>
         {% endif %}
     </div>
     {% endif %}

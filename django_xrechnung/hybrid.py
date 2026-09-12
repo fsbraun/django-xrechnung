@@ -240,6 +240,8 @@ def validate_hybrid(pdf, xml, settings, *, jar=None):
             command = [
                 str(settings.get("JAVA_BIN", "java")),
                 "-Xmx512m",
+                # Same one-shot JVM as the validator; see kosit_command().
+                "-XX:TieredStopAtLevel=1",
                 "-Duser.home=" + str(work),
                 "-cp",
                 str(jar),

@@ -64,7 +64,7 @@ jobs:
       - run: python -c "import django; print('Django', django.__version__)"
       # Validator-backed tests skip here and run in `validation`; no coverage gate,
       # because that gate is defined against the complete run.
-      - run: python -m pytest
+      - run: python -m pytest -n auto --dist loadfile
       - run: python -m django check --settings=tests.settings
       - run: python -m django makemigrations --check --dry-run --settings=tests.settings
       - run: ruff check django_xrechnung tests docs example
@@ -109,7 +109,7 @@ jobs:
             sleep 1
           done
           echo "daemon never became healthy"; tail -20 "$PWD/.scenarios/daemon.log"; exit 1
-      - run: python -m pytest --require-kosit --require-hybrid --cov=django_xrechnung --cov-branch --cov-report=term-missing
+      - run: python -m pytest --require-kosit --require-hybrid -n auto --dist loadfile --cov=django_xrechnung --cov-branch --cov-report=term-missing
 
   package:
     # The built wheel does not depend on the matrix either, so it is verified once.

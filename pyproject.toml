@@ -53,6 +53,7 @@ inbound = [
 dev = [
     "pytest>=7.0.0",
     "pytest-django>=4.5.0",
+    "pytest-xdist>=3.6",
     "pytest-cov>=7.0.0",
     "coverage[toml]>=7.10.6",
     "pypdf==6.18.0",
@@ -70,6 +71,7 @@ dev = [
 test = [
     "pytest>=7.0.0",
     "pytest-django>=4.5.0",
+    "pytest-xdist>=3.6",
     "pytest-cov>=7.0.0",
     "coverage[toml]>=7.10.6",
     "pypdf==6.18.0",
@@ -109,6 +111,13 @@ addopts = [
 
 [tool.coverage.run]
 branch = true
+# Covers django_xrechnung/inbound_worker.py, which only ever runs in a spawned,
+# resource-limited process and handles untrusted input, so it is the module that
+# most needs measuring. It is expensive: every spawn starts coverage, and the suite
+# spawns one per document. Measured on the suite without the validator, 57s becomes
+# 100s with coverage and 370s with this patching on top. Only the `validation` CI
+# job measures coverage, so that cost is paid once and in parallel with the rest.
+# COVERAGE_CORE=sysmon does not help: it was 362s, within noise of 370s.
 patch = ["subprocess", "execv"]
 source = ["django_xrechnung"]
 omit = [
