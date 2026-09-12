@@ -55,9 +55,47 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 - Retention how-to: where documents live, how to verify a stored file against the
   hash the evidence manifest attests, and how to retire one without leaving a row
   pointing at nothing.
+- `django_xrechnung.retention`, the supported way to remove stored documents when
+  their retention period ends. `retire()` deletes the files and clears the paths,
+  keeping the row, its hashes and its evidence; `delete_record()` removes the row
+  too, refusing to orphan an adjustment or a receipt's attempts. The models still
+  refuse an ordinary delete, which is what made this necessary: the previous
+  documentation described a procedure the application had no way to complete.
+- `manage_all_inboxes`, the inbound counterpart of `manage_all_invoices`. Access
+  across owners no longer requires a superuser, so a shared mailbox can be worked
+  by someone whose job that is. Migration 0011 adds it.
+- `django_xrechnung.E008` reports a broken `ARTIFACTS` setting from
+  `manage.py check` and `xrechnung_doctor`, resolving the storage and both path
+  patterns the way a write would.
 
 ### Changed
 
+- Retiring a document now actually answers `410 Gone`. Downloads stream from
+  storage instead of reading the whole document into memory, and a file that is
+  missing — retired, or lost some other way — is reported as gone rather than as a
+  server error. `retire()` clears the path in the same transaction that deletes the
+  file, so a row can never be left pointing at something that is not there.
+- Artifact fields resolve their storage when a document is written, not when the
+  module is imported. Django resolves a `FileField`'s `storage=` callable once, at
+  class definition, which for an installed app is too early: a broken `ARTIFACTS`
+  aborted the import that `manage.py check` needed in order to report it, and an
+  override never reached the fields, so the filer backend was writing to the
+  default storage under every test that configured it. `ARTIFACTS['PATTERN']` now
+  applies to the filer backend too, instead of writing every document to the root
+  of filer's private storage.
+- Filing a document in the django-filer library can no longer cost the document.
+  A library failure previously aborted ingestion before the receipt was validated,
+  or rolled back the attempt that recorded it; it is now logged and the document is
+  unaffected. Attempts are catalogued after they commit, like receipts.
+- The JSON invoice list is paginated at `PAGINATION_SIZE` like the HTML list, and
+  fetches each adjustment's preceding invoice with the page instead of one query
+  per row. It returns `count`, `page`, `pages` and `page_size` alongside `invoices`
+  and accepts `page` and `page_size`.
+- **Validate and finalize selected invoices** refuses more than twenty at a time.
+  Each one is a validator run and a PDF render inside the request, so a large
+  selection timed out the browser while invoices were still being issued behind it.
+- Receipt and attempt digests are computed from the bytes in hand rather than by
+  reading each file back out of storage immediately after writing it.
 - Documents are stored as files, not database rows. `xml`, `pdf`,
   `validation_report`, `hybrid_report`, `ReceivedDocument.original`,
   `ValidationAttempt.report` and `extracted_xml` are read-only `FileField`s on a
@@ -86,7 +124,11 @@ See the [compatibility and release policy](docs/reference/releases.rst).
   `daemon_version()` shares the scheme guard `daemon_report()` already had, so a
   `KOSIT_URL` of `file://` is refused before anything is opened. The unenforced
   `mypy`, `black` and `isort` configuration is gone; `ruff check` (which includes
-  the import-order rules) stays the lint gate.
+  the import-order rules) stays the lint gate. CI also tests Django 6.0, which
+  `Django>=5.2,<6.2` allows and the matrix skipped, and checks that the German
+  catalogue still covers the strings the code marks. `tests/test_translations.py`
+  checks the catalogue is complete, unfuzzy and compiled; two entries had gone
+  missing and one was a fuzzy guess that said "invoices" where it meant "inboxes".
 
 - Hybrid issuance no longer validates the embedded XML a second time. The extracted
   bytes are already compared byte for byte with the document the validator accepted,

@@ -16,11 +16,14 @@ Both are configured under ``DJANGO_XRECHNUNG["ARTIFACTS"]``; see the configurati
 reference.
 """
 
+import logging
 from datetime import date
 
 from django.core.exceptions import ImproperlyConfigured
-from django.core.files.storage import default_storage, storages
+from django.core.files.storage import Storage, default_storage, storages
 from django.utils.text import get_valid_filename
+
+logger = logging.getLogger(__name__)
 
 BACKENDS = {"django", "filer"}
 DEFAULT_PATTERN = "xrechnung/{kind}/{year}/{name}"
@@ -63,8 +66,8 @@ def settings():
     }
 
 
-def artifact_storage():
-    """Resolve the storage lazily, so the choice is not baked into a migration."""
+def resolve_storage():
+    """The storage ``ARTIFACTS`` currently names."""
     options = settings()
     if options["BACKEND"] == "filer":
         return filer_storage()
@@ -77,6 +80,82 @@ def artifact_storage():
         raise ImproperlyConfigured(
             f"ARTIFACTS['STORAGE'] names no configured storage: {alias!r}"
         ) from exc
+
+
+class ConfiguredStorage(Storage):
+    """The storage the fields hold: it forwards each operation to the configured one.
+
+    Django resolves a ``FileField``'s storage once, when the field class is created.
+    For an installed app that is import time, which is too early to be the only
+    chance to read a setting: a misconfiguration would abort the import that
+    ``manage.py check`` needs in order to report it, and an override in a test or a
+    management command would never reach the field at all. Forwarding per operation
+    keeps the fields honest about the configuration as it stands when a document is
+    actually written or read.
+
+    Resolution costs a settings snapshot, which is dictionary work next to the I/O
+    it precedes.
+    """
+
+    def _target(self):
+        return resolve_storage()
+
+    def open(self, name, mode="rb"):
+        return self._target().open(name, mode)
+
+    def save(self, name, content, max_length=None):
+        return self._target().save(name, content, max_length=max_length)
+
+    def delete(self, name):
+        return self._target().delete(name)
+
+    def exists(self, name):
+        return self._target().exists(name)
+
+    def listdir(self, path):
+        return self._target().listdir(path)
+
+    def size(self, name):
+        return self._target().size(name)
+
+    def url(self, name):
+        return self._target().url(name)
+
+    def path(self, name):
+        return self._target().path(name)
+
+    def get_valid_name(self, name):
+        return self._target().get_valid_name(name)
+
+    def get_alternative_name(self, file_root, file_ext):
+        return self._target().get_alternative_name(file_root, file_ext)
+
+    def get_available_name(self, name, max_length=None):
+        return self._target().get_available_name(name, max_length=max_length)
+
+    def generate_filename(self, filename):
+        return self._target().generate_filename(filename)
+
+    def get_accessed_time(self, name):
+        return self._target().get_accessed_time(name)
+
+    def get_created_time(self, name):
+        return self._target().get_created_time(name)
+
+    def get_modified_time(self, name):
+        return self._target().get_modified_time(name)
+
+
+_STORAGE = ConfiguredStorage()
+
+
+def artifact_storage():
+    """The storage every artifact field uses.
+
+    Passed to the fields as a callable so migrations record it by import path
+    instead of freezing one project's storage choice into the migration history.
+    """
+    return _STORAGE
 
 
 def filer_storage():
@@ -127,11 +206,15 @@ def render(pattern, *, kind, name, instance=None):
 
 
 def _artifact_path(instance, kind, extension):
+    """Where the file goes inside the storage, for either backend.
+
+    ``PATTERN`` applies to the filer backend too. Writing every document to the
+    root of filer's private storage would put an unbounded number of files in one
+    directory, and ``FOLDER`` only describes the library tree the user browses,
+    not where the bytes land.
+    """
     options = settings()
     name = f"{getattr(instance, 'pk', None) or 'new'}-{kind}.{extension}"
-    if options["BACKEND"] == "filer":
-        # filer owns the on-disk layout; the folder is what the library shows.
-        return name
     return render(options["PATTERN"], kind=kind, name=name, instance=instance)
 
 
@@ -170,16 +253,35 @@ def file_in_library(field_file, *, kind, instance):
 
     The file itself is written once, by the FileField; this only makes it visible in
     the media library under the configured folder.
+
+    Never raises. Cataloguing a document is bookkeeping that can be redone; failing
+    it must not stop a receipt being validated or roll back the attempt that proves
+    the document was. A failure is logged, and the file is still in storage with the
+    row pointing at it.
     """
-    options = settings()
-    if options["BACKEND"] != "filer" or not field_file:
+    try:
+        options = settings()
+        if options["BACKEND"] != "filer" or not field_file:
+            return None
+        return _catalogue(field_file, options["FOLDER"], kind=kind, instance=instance)
+    except Exception:  # noqa: BLE001  (any filer or storage failure, never fatal)
+        logger.exception(
+            "Could not file %s in the django-filer library; it is stored at %r.",
+            kind,
+            getattr(field_file, "name", ""),
+        )
         return None
+
+
+def _catalogue(field_file, folder_pattern, *, kind, instance):
     from filer.models import File, Folder
 
     parent = None
-    for segment in render(
-        options["FOLDER"], kind=kind, name="", instance=instance
-    ).strip("/").split("/"):
+    for segment in (
+        render(folder_pattern, kind=kind, name="", instance=instance)
+        .strip("/")
+        .split("/")
+    ):
         if segment:
             parent, _ = Folder.objects.get_or_create(name=segment, parent=parent)
     existing = File.objects.filter(file=field_file.name).first()

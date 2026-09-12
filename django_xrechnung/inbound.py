@@ -131,7 +131,6 @@ def ingest_document(inbox_id, source, *, user, filename="", media_type=""):
         )
     if created:
         file_in_library(document.original, kind="receipt", instance=document)
-    if created:
         _attempt(document.pk, using, settings, limits)
     return document, created
 
@@ -175,12 +174,20 @@ def _attempt(document_id, using, settings, limits):
                 evidence={"limits": limits},
             )
         values = asdict(result)
-        for field in ("report", "extracted_xml"):
+        for field, digest_field in (
+            ("report", "report_sha256"),
+            ("extracted_xml", "extracted_xml_sha256"),
+        ):
             data = values.pop(field)
+            # Hashed here, from the bytes just produced, rather than read back out
+            # of storage a moment after writing them there.
+            values[digest_field] = hashlib.sha256(data).hexdigest() if data else ""
             values[field] = ContentFile(data, name=f"{field}.xml") if data else ""
         attempt = ValidationAttempt.objects.using(using).create(
             document=document, **values
         )
-        for field in ("report", "extracted_xml"):
-            file_in_library(getattr(attempt, field), kind=field, instance=document)
-        return attempt
+    # Catalogued after the attempt has committed, so a library problem cannot roll
+    # back the evidence that the document was processed.
+    for field in ("report", "extracted_xml"):
+        file_in_library(getattr(attempt, field), kind=field, instance=document)
+    return attempt

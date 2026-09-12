@@ -104,4 +104,3 @@ def test_download_failure_leaves_no_destination(tmp_path, monkeypatch, archives)
     with pytest.raises(OSError, match="unreachable"):
         kosit.install(destination)
     assert not destination.exists()
-

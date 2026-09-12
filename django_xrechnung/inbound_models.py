@@ -34,8 +34,11 @@ class EvidenceQuerySet(models.QuerySet):
             return self.none()
         if not user.has_perm(f"django_xrechnung.view_{self.model._meta.model_name}"):
             return self.none()
+        # The inbound counterpart of manage_all_invoices: a shared mailbox needs
+        # someone other than a superuser to be able to work it.
+        everything = user.has_perm("django_xrechnung.manage_all_inboxes")
         if self.model is Inbox:
-            return self if user.is_superuser else self.filter(owner=user)
+            return self if everything else self.filter(owner=user)
         if not user.has_perm("django_xrechnung.view_inbox"):
             return self.none()
         owner_path = (
@@ -43,7 +46,7 @@ class EvidenceQuerySet(models.QuerySet):
             if self.model is ReceivedDocument
             else "document__inbox__owner"
         )
-        return self if user.is_superuser else self.filter(**{owner_path: user})
+        return self if everything else self.filter(**{owner_path: user})
 
 
 class ImmutableEvidence(models.Model):
@@ -79,6 +82,12 @@ class Inbox(ImmutableEvidence):
     class Meta:
         verbose_name = _("Inbox")
         verbose_name_plural = _("Inboxes")
+        permissions = [
+            (
+                "manage_all_inboxes",
+                _("Can access inboxes and receipts belonging to any owner"),
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -118,7 +127,9 @@ class ReceivedDocument(ImmutableEvidence):
 
     def save(self, *args, **kwargs):
         # sha256 and size describe the admitted bytes and are set once, here, so a
-        # receipt can never disagree with the file it points at.
+        # receipt can never disagree with the file it points at. ingest_document()
+        # supplies both from the bytes it already read; this covers a caller that
+        # does not, at the cost of reading the file back.
         if self._state.adding and not self.sha256:
             data = read_artifact(self.original)
             self.sha256 = hashlib.sha256(data).hexdigest()
@@ -212,7 +223,9 @@ class ValidationAttempt(ImmutableEvidence):
 
     def save(self, *args, **kwargs):
         # Digests of what was actually stored, computed once when the attempt is
-        # created; the files themselves are immutable afterwards.
+        # created; the files themselves are immutable afterwards. _attempt() passes
+        # the digests it computed from the bytes in hand, so the common path does
+        # not read back from storage; a caller that does not is still covered.
         for field, digest_field in (
             ("report", "report_sha256"),
             ("extracted_xml", "extracted_xml_sha256"),

@@ -34,9 +34,12 @@ URL names use the ``django_xrechnung`` namespace.
 
 HTML lists accept ``supplier``, ``start_date``, ``end_date`` (ISO dates), and
 ``page`` query parameters. Invalid dates produce an empty result. The JSON list
-accepts ``supplier`` and is not paginated. JSON detail includes ``line_items``
-and ``vat_breakdown``; each VAT group has ``category``, ``rate``,
-``taxable_amount``, and ``tax_amount``. Decimal values are strings.
+accepts ``supplier``, ``page`` and ``page_size``, and is paginated at
+``PAGINATION_SIZE`` (clamped to 1–200); alongside ``invoices`` it returns
+``count``, ``page``, ``pages`` and ``page_size``, and a page beyond the last is a
+404. JSON detail includes ``line_items`` and ``vat_breakdown``; each VAT group has
+``category``, ``rate``, ``taxable_amount``, and ``tax_amount``. Decimal values are
+strings.
 
 JSON list and detail also include ``invoice_type``, ``adjustment_reason``, and
 ``preceding_invoice``. The reference is null for ordinary invoices or an object
@@ -69,9 +72,13 @@ and a valid CSRF-protected POST. There is no JSON creation/editing endpoint.
      - Unknown or inaccessible invoice.
    * - 409
      - Document requested for a draft.
+   * - 410
+     - The document was retired, or is no longer in storage. See
+       :doc:`../how-to/retention`.
    * - 422
      - Finalization rejected invoice data or business rules.
    * - 503
      - Validator or PDF rendering unavailable during finalization.
 
-GET requests never finalize invoices. Downloads serve stored artifacts.
+GET requests never finalize invoices. Downloads stream stored artifacts from the
+configured storage rather than buffering them in the response.

@@ -6,14 +6,13 @@ from functools import wraps
 
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import FieldDoesNotExist, ValidationError
-from django.http import HttpResponse, JsonResponse
+from django.core.paginator import InvalidPage, Paginator
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils.http import content_disposition_header
 from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import DetailView, ListView
 
-from .artifacts import read_artifact
 from .config import config
 from .models import XRechnungInvoice
 from .pdf import PDFUnavailable
@@ -46,6 +45,23 @@ def invoices_for(user):
     return XRechnungInvoice.objects.visible_to(user)
 
 
+def page_size(request=None):
+    """The configured page size, clamped, with an optional per-request override."""
+    size = config.get("PAGINATION_SIZE")
+    requested = request.GET.get("page_size") if request else None
+    if requested:
+        try:
+            size = int(requested)
+        except (TypeError, ValueError):
+            pass
+    try:
+        return max(1, min(int(size), 200))
+    except (TypeError, ValueError):
+        # A PAGINATION_SIZE that is not a number is reported by manage.py check;
+        # a page still has to render in the meantime.
+        return 20
+
+
 class InvoiceAccessMixin(LoginRequiredMixin, PermissionRequiredMixin):
     permission_required = VIEW_PERMISSION
 
@@ -64,13 +80,10 @@ class XRechnungInvoiceListView(InvoiceAccessMixin, ListView):
     context_object_name = "invoices"
 
     def get_paginate_by(self, queryset):
-        return max(1, min(int(config.get("PAGINATION_SIZE")), 200))
+        return page_size()
 
     def get_queryset(self):
-        queryset = (
-            super()
-            .get_queryset()
-        )
+        queryset = super().get_queryset()
         supplier = self.request.GET.get("supplier")
         if supplier:
             queryset = queryset.filter(supplier_name__icontains=supplier)
@@ -93,6 +106,8 @@ def issue_label(invoice, name):
         return gettext("Invoice")
     if name == "line_items":
         return gettext("Invoice lines")
+    if name == "total_amount_positive":
+        return gettext("Payable amount")
     position = re.match(r"line_(\d+)", name)
     if position:
         return gettext("Line %(position)s") % {"position": position.group(1)}
@@ -185,11 +200,24 @@ class XRechnungInvoiceApiView:
     @require_GET
     @api_permission
     def invoice_list_api(request):
-        invoices = invoices_for(request.user)
+        # Paginated like the HTML list, and for the same reason: the number of
+        # invoices grows without limit, and one response should not.
+        invoices = invoices_for(request.user).select_related("preceding_invoice")
         if request.GET.get("supplier"):
             invoices = invoices.filter(supplier_name__icontains=request.GET["supplier"])
+        paginator = Paginator(invoices, page_size(request))
+        try:
+            page = paginator.page(request.GET.get("page") or 1)
+        except InvalidPage:
+            return JsonResponse({"error": "No such page"}, status=404)
         return JsonResponse(
-            {"invoices": [serialize_invoice(invoice) for invoice in invoices]}
+            {
+                "invoices": [serialize_invoice(invoice) for invoice in page],
+                "count": paginator.count,
+                "page": page.number,
+                "pages": paginator.num_pages,
+                "page_size": paginator.per_page,
+            }
         )
 
     @staticmethod
@@ -255,17 +283,25 @@ def download(request, pk, extension):
             status=409,
         )
     stored = invoice.xml if extension == "xml" else invoice.pdf
-    if not stored:
-        return JsonResponse(
-            {"error": "The issued document is no longer in storage."}, status=410
-        )
-    content = read_artifact(stored)
-    response = HttpResponse(
-        content,
-        content_type="application/xml" if extension == "xml" else "application/pdf",
+    gone = JsonResponse(
+        {"error": "The issued document is no longer in storage."}, status=410
     )
-    response["Content-Disposition"] = content_disposition_header(
-        True, f"invoice_{invoice.pk}.{extension}"
+    if not stored:
+        return gone
+    try:
+        handle = stored.open("rb")
+    except (FileNotFoundError, OSError):
+        # Retired through retention.retire() clears the path and is caught above.
+        # This is a file that went missing some other way: still gone, and still
+        # not something to answer with a server error.
+        return gone
+    # Streamed rather than read into memory: a hybrid PDF can be megabytes, and the
+    # storage may be remote, in which case buffering it here helps nobody.
+    response = FileResponse(
+        handle,
+        content_type="application/xml" if extension == "xml" else "application/pdf",
+        as_attachment=True,
+        filename=f"invoice_{invoice.pk}.{extension}",
     )
     response["X-Content-Type-Options"] = "nosniff"
     return response

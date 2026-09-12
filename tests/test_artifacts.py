@@ -32,10 +32,10 @@ def test_defaults_to_plain_django_storage(settings):
 def test_configuration_is_checked(settings, supplied, message):
     settings.DJANGO_XRECHNUNG = {"ARTIFACTS": supplied}
     with pytest.raises(ImproperlyConfigured, match=message):
-        from django_xrechnung.artifacts import artifact_storage
+        from django_xrechnung.artifacts import resolve_storage
 
         artifact_settings()
-        artifact_storage()
+        resolve_storage()
 
 
 def test_pattern_places_files_where_configured(invoice, settings, tmp_path):
@@ -93,9 +93,9 @@ def test_a_named_storage_is_the_one_used(settings, tmp_path):
         },
     }
     settings.DJANGO_XRECHNUNG = {"ARTIFACTS": {"STORAGE": "archive"}}
-    from django_xrechnung.artifacts import artifact_storage
+    from django_xrechnung.artifacts import resolve_storage
 
-    assert artifact_storage().location == str(tmp_path / "archive")
+    assert resolve_storage().location == str(tmp_path / "archive")
 
 
 def test_missing_filer_names_the_extra_to_install(settings, monkeypatch):
@@ -113,10 +113,10 @@ def test_missing_filer_names_the_extra_to_install(settings, monkeypatch):
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", refuse)
-    from django_xrechnung.artifacts import artifact_storage
+    from django_xrechnung.artifacts import resolve_storage
 
     with pytest.raises(ImproperlyConfigured, match=r"django-xrechnung\[filer\]"):
-        artifact_storage()
+        resolve_storage()
 
 
 def test_library_registration_is_skipped_without_the_filer_backend(invoice):
@@ -146,7 +146,7 @@ requires_filer = pytest.mark.skipif(
 
 @requires_filer
 def test_filer_backend_writes_to_the_filer_storage(settings):
-    from django_xrechnung.artifacts import artifact_storage
+    from django_xrechnung.artifacts import resolve_storage
 
     settings.DJANGO_XRECHNUNG = {
         "ARTIFACTS": {"BACKEND": "filer", "FOLDER": "XRechnung"}
@@ -154,7 +154,7 @@ def test_filer_backend_writes_to_the_filer_storage(settings):
     from filer.settings import FILER_STORAGES
 
     engine = FILER_STORAGES["private"]["main"]["ENGINE"]
-    resolved = artifact_storage()
+    resolved = resolve_storage()
     # Configured either as an instance or by dotted path; both must resolve.
     assert resolved is engine or type(resolved).__name__ == engine.rsplit(".", 1)[-1]
 
@@ -194,6 +194,14 @@ def test_filer_files_land_in_the_configured_folder(invoice, settings, tmp_path):
 
     assert entry is not None
     assert read_artifact(invoice.xml) == b"<Invoice/>"
+    # Through the library entry too: the row and the bytes have to agree about
+    # which storage they are in, which is what a filer user actually reads.
+    from django_xrechnung.artifacts import filer_storage
+
+    assert filer_storage().exists(invoice.xml.name)
+    assert entry.file.read() == b"<Invoice/>"
+    # And not flat at the root of the private storage.
+    assert "/" in invoice.xml.name
     # Filed where the configuration says, so it can be found in the media library.
     assert entry.folder.name == "2026"
     assert entry.folder.parent.name == "invoice"
@@ -203,3 +211,81 @@ def test_filer_files_land_in_the_configured_folder(invoice, settings, tmp_path):
     # Re-filing the same stored file does not create a duplicate library entry.
     again = file_in_library(invoice.xml, kind="invoice", instance=invoice)
     assert again.pk == entry.pk
+
+
+def test_the_configured_storage_is_followed_when_it_changes(invoice, settings, tmp_path):
+    """Django resolves a FileField's storage once, at import; the fields must not.
+
+    Otherwise the storage a project configures is whichever one happened to be
+    current when django_xrechnung was imported, and no test could ever see the
+    difference.
+    """
+    from django_xrechnung.artifacts import resolve_storage
+
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "elsewhere": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+            "OPTIONS": {"location": str(tmp_path / "elsewhere")},
+        },
+    }
+    settings.DJANGO_XRECHNUNG = {"ARTIFACTS": {"STORAGE": "elsewhere"}}
+    invoice.xml.save("x.xml", ContentFile(b"<Invoice/>"), save=False)
+
+    assert (tmp_path / "elsewhere" / invoice.xml.name).read_bytes() == b"<Invoice/>"
+    assert resolve_storage().exists(invoice.xml.name)
+    assert read_artifact(invoice.xml) == b"<Invoice/>"
+
+
+def test_a_broken_configuration_is_a_check_error_not_an_import_crash(settings):
+    """The fields must not resolve their storage before manage.py check can run."""
+    from django.core.files.storage import Storage
+
+    from django_xrechnung.artifacts import artifact_storage
+    from django_xrechnung.checks import check_configuration
+
+    settings.DJANGO_XRECHNUNG = {"ARTIFACTS": {"BACKEND": "s3"}}
+    # Handing the field its storage still works; only using it fails.
+    assert isinstance(artifact_storage(), Storage)
+    reported = check_configuration(None)
+    assert [message.id for message in reported] == ["django_xrechnung.E008"]
+    assert "must be one of" in reported[0].msg
+
+
+@pytest.mark.parametrize(
+    ("supplied", "fragment"),
+    [
+        ({"BACKEND": "s3"}, "must be one of"),
+        ({"BACKEND": "filer"}, "FOLDER"),
+        ({"PATTERN": "{nope}/x.xml"}, "Unsupported placeholder"),
+        ({"FOLDER": "x"}, "applies to the filer backend"),
+        ({"STORAGE": "no-such-storage"}, "names no configured storage"),
+        ({"TYPO": 1}, "Unsupported ARTIFACTS keys"),
+        (["not-a-mapping"], "must be a mapping"),
+    ],
+)
+def test_manage_py_check_reports_every_artifacts_mistake(settings, supplied, fragment):
+    """Not at finalization, after the validator has run and the PDF is rendered."""
+    from django_xrechnung.checks import check_configuration
+
+    settings.DJANGO_XRECHNUNG = {"ARTIFACTS": supplied}
+    reported = check_configuration(None)
+    assert [message.id for message in reported] == ["django_xrechnung.E008"]
+    assert fragment in reported[0].msg
+
+
+def test_a_library_failure_never_costs_the_document(invoice, settings, monkeypatch):
+    """Cataloguing is bookkeeping; it must not be able to lose an artifact."""
+    from django_xrechnung import artifacts
+
+    settings.DJANGO_XRECHNUNG = {
+        "ARTIFACTS": {"BACKEND": "filer", "FOLDER": "XRechnung"}
+    }
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("media library is down")
+
+    monkeypatch.setattr(artifacts, "_catalogue", broken)
+    invoice.xml.save("x.xml", ContentFile(b"<Invoice/>"), save=False)
+    assert artifacts.file_in_library(invoice.xml, kind="invoice", instance=invoice) is None
+    assert read_artifact(invoice.xml) == b"<Invoice/>"

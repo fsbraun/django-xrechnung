@@ -33,6 +33,12 @@ jobs:
           - python: '3.14'
             django: 'Django>=6.1,<6.2'
             database: sqlite
+          # The version in between: `Django>=5.2,<6.2` allows it, so it is tested.
+          # The admin's get_actions() compatibility shim differs across exactly
+          # this boundary.
+          - python: '3.12'
+            django: 'Django>=6.0,<6.1'
+            database: sqlite
           # Database backend and concurrency tests.
           - python: '3.12'
             django: 'Django>=5.2,<5.3'
@@ -77,6 +83,17 @@ jobs:
       - run: python -m django makemigrations --check --dry-run --settings=tests.settings
       - run: ruff check django_xrechnung tests docs example
       - run: bandit -q -c pyproject.toml -r django_xrechnung
+      # tests/test_translations.py checks the catalogue is complete and compiled;
+      # this checks it still covers the strings the code marks today, which needs
+      # xgettext and so cannot live in the test suite.
+      - name: Translation catalogue is current
+        run: |
+          apt-get install -y --no-install-recommends gettext
+          python -m django makemessages -l de --no-obsolete \
+            -i tests -i example -i docs --settings=tests.settings
+          git diff --exit-code -I '^#' -I '^\"POT-Creation-Date' \
+            django_xrechnung/locale/de/LC_MESSAGES/django.po \
+            || { echo 'Run makemessages and commit the catalogue.'; exit 1; }
 
   validation:
     # The validator is backend-independent, so this runs once, on SQLite.
