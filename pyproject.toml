@@ -84,8 +84,10 @@ postgres = [
 
 [project.urls]
 Homepage = "https://codeberg.org/fsbraun/django-xrechnung"
+Documentation = "https://django-xrechnung.readthedocs.io/en/stable/"
 Repository = "https://codeberg.org/fsbraun/django-xrechnung"
 Issues = "https://codeberg.org/fsbraun/django-xrechnung/issues"
+Changelog = "https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/CHANGELOG.md"
 
 [tool.setuptools.dynamic]
 # One place to bump. setuptools reads the literal out of the module's AST, so

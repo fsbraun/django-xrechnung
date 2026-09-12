@@ -108,6 +108,11 @@ Back up the database and the storage.
 - The package version is declared once, in `django_xrechnung.__version__`;
   `pyproject.toml` reads it from there and the publish workflow checks the tag
   against it.
+- README links point at Read the Docs and Codeberg instead of paths inside the
+  repository. Relative links do not survive on PyPI, which renders the README with
+  no repository around it, so every documentation link on the project page was
+  dead. `Documentation` and `Changelog` are now in the project URLs as well, and
+  the install instruction is `pip install django-xrechnung` rather than a git URL.
 - The documentation landing page is a set of Diátaxis cards rather than a list of
   every page. Each quadrant has its own index — `tutorials/`, `how-to/`,
   `reference/`, `explanation/` — which groups its pages instead of presenting
