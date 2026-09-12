@@ -49,28 +49,72 @@ Retiring documents
 ------------------
 
 Finalized invoices and receipt evidence cannot be deleted through the models, which
-is deliberate: nothing in normal operation should remove them. Retiring documents
-after the retention period is an explicit, deliberate act, and it is yours to
-schedule. Delete the files first and the rows second, so a partial run leaves rows
-pointing at missing files rather than files nobody can find:
+is deliberate: nothing in normal operation should remove them. Retirement is an
+explicit, scheduled act, and ``django_xrechnung.retention`` is the only supported
+way to perform it.
+
+Most retention keeps the record and discards the document. ``retire()`` deletes the
+stored files and clears the paths, leaving the row, its hashes and its evidence
+manifest: the invoice still attests that it was issued and what it contained.
 
 .. code-block:: python
 
    from datetime import date, timedelta
 
    from django_xrechnung.models import XRechnungInvoice
+   from django_xrechnung.retention import retire
 
    expired = XRechnungInvoice.objects.filter(
        status="finalized", invoice_date__lt=date.today() - timedelta(days=365 * 10)
    )
    for invoice in expired.iterator():
-       for field in ("xml", "pdf", "validation_report", "hybrid_report"):
-           stored = getattr(invoice, field)
-           if stored:
-               stored.delete(save=False)
+       retire(invoice)
 
-Downloads of an invoice whose files have been retired answer ``410 Gone`` rather than
-failing, so a retired invoice reads as deliberately removed and not as a broken one.
+Clearing the paths is the half that matters and the half that is easy to skip.
+A row still pointing at a file that has been deleted cannot be told apart from one
+whose storage has broken, and a download of it would be a server error. After
+``retire()`` the row points at nothing, and downloads answer ``410 Gone``.
+
+``retire()`` is idempotent, and works the same for ``ReceivedDocument`` and
+``ValidationAttempt``.
+
+When even the row must go, ``delete_record()`` removes it, files included, past the
+guards that otherwise forbid it. It refuses to orphan anything: a receipt's attempts
+go with it, and an invoice a credit note still references raises ``ProtectedError``
+rather than leaving the adjustment pointing nowhere.
+
+.. code-block:: python
+
+   from django_xrechnung.retention import delete_record
+
+   delete_record(invoice)
+
+Files left behind by a failed issuance
+--------------------------------------
+
+Documents are written to storage before the invoice is marked finalized, so a
+failure between the two leaves files that no row refers to. The invoice stays a
+draft and can be finalized again, which writes new files; the earlier ones are
+unreferenced. They are harmless but they are not free, and nothing removes them
+automatically.
+
+Every file an invoice or receipt still refers to is named by one of the fields in
+the table above, so anything in the storage that no row names can be swept:
+
+.. code-block:: python
+
+   from django_xrechnung.models import ReceivedDocument, ValidationAttempt, XRechnungInvoice
+   from django_xrechnung.retention import ARTIFACT_FIELDS
+
+   referenced = set()
+   for model in (XRechnungInvoice, ReceivedDocument, ValidationAttempt):
+       for field in ARTIFACT_FIELDS[model.__name__]:
+           referenced.update(
+               model.objects.exclude(**{field: ""}).values_list(field, flat=True)
+           )
+
+Compare that against a listing of the storage before deleting anything, and do it
+when nothing is being issued: a file written moments ago may not have a row yet.
 
 Check your retention obligations before deleting anything. Ten years is the common
 period for invoices in Germany, but the period that applies to you, and when it starts,

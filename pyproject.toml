@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-xrechnung"
-version = "0.1.0"
+dynamic = ["version"]
 description = "A Django app for handling XRechnung (German electronic invoicing standard)"
 readme = "README.md"
 license = {text = "BSD-3-Clause"}
@@ -86,6 +86,11 @@ postgres = [
 Homepage = "https://codeberg.org/fsbraun/django-xrechnung"
 Repository = "https://codeberg.org/fsbraun/django-xrechnung"
 Issues = "https://codeberg.org/fsbraun/django-xrechnung/issues"
+
+[tool.setuptools.dynamic]
+# One place to bump. setuptools reads the literal out of the module's AST, so
+# this does not import the package (and so does not need Django installed).
+version = { attr = "django_xrechnung.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["django_xrechnung*"]

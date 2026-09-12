@@ -15,8 +15,15 @@ normal model permissions still apply. Superusers have all these permissions.
 To issue an invoice in admin, add its parties and payment details, add lines
 inline, then follow **Review and finalize invoice** and submit **Validate and
 finalize**. The review page lists what is still missing before that will succeed,
-checked without running the validator, so a draft can be completed in one pass. The list action **Validate and finalize selected invoices** also
-supports issuance. Errors leave the affected invoice as a draft.
+checked without running the validator, so a draft can be completed in one pass.
+The list action **Validate and finalize selected invoices** also supports issuance,
+for up to twenty invoices at a time: each one is validated and rendered while the
+request is open. Errors leave the affected invoice as a draft.
+
+Receipts follow the same shape. Users see their own inboxes and the documents and
+attempts inside them; grant ``django_xrechnung.manage_all_inboxes`` to someone who
+works a shared mailbox across owners, alongside the ordinary view permissions,
+which still apply. Superusers have it.
 
 For custom views or background jobs, check authorization before calling the
 Python services. These services are trusted integration points and do not check

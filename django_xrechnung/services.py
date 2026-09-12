@@ -200,7 +200,11 @@ def validate_invoice(invoice, lines):
             _("Stored totals do not reconcile with the invoice lines.")
         )
     if totals.payable <= 0:
-        errors["total_amount"] = _("The invoice payable amount must be positive.")
+        # A separate key: totals that do not reconcile and totals that are not
+        # positive are different problems, and the second must not hide the first.
+        errors["total_amount_positive"] = (
+            _("The invoice payable amount must be positive.")
+        )
     if errors:
         raise ValidationError(errors)
     return totals

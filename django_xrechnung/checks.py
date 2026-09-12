@@ -5,6 +5,8 @@ them once at startup turns an operator mistake into a startup error rather than
 a server error during finalization or receipt admission.
 """
 
+from types import SimpleNamespace
+
 from django.core.checks import Error, Warning, register
 from django.core.exceptions import ImproperlyConfigured
 
@@ -25,12 +27,32 @@ def check_configuration(app_configs, **kwargs):
         ("django_xrechnung.E002", "VALIDATION_LIMITS", validation_limits),
         ("django_xrechnung.E003", "INBOUND_LIMITS", inbound_limits),
         ("django_xrechnung.E004", "SELLER_DEFAULTS", lambda _: get_seller_defaults()),
+        ("django_xrechnung.E008", "ARTIFACTS", lambda _: check_artifacts()),
     ]:
         try:
             probe(settings)
         except ImproperlyConfigured as exc:
             errors.append(Error(str(exc), obj=hint, id=identifier))
     return errors
+
+
+def check_artifacts():
+    """Resolve the artifact storage and both path patterns, as a write would.
+
+    The fields resolve their storage when a document is written, so a mistake here
+    would otherwise surface partway through finalizing an invoice, after the
+    validator has run and the PDF has been rendered.
+    """
+    from datetime import date
+
+    from . import artifacts
+
+    options = artifacts.settings()
+    artifacts.resolve_storage()
+    probe = SimpleNamespace(pk=1, invoice_number="PROBE-1", invoice_date=date.today())
+    artifacts.render(options["PATTERN"], kind="invoice", name="1.xml", instance=probe)
+    if options["FOLDER"]:
+        artifacts.render(options["FOLDER"], kind="invoice", name="", instance=probe)
 
 
 @register()

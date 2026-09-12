@@ -407,3 +407,29 @@ def test_download_links_offer_an_adjustment_for_a_finalized_invoice(
     assert "Download PDF" in links
     assert "Create credit note or corrected invoice" in links
     assert str(invoice.pk) in links
+
+
+def test_finalize_action_refuses_more_than_it_can_do_in_a_request(
+    client, accountant, invoice_factory, monkeypatch
+):
+    """Each invoice is a validator run and a render; a browser will not wait."""
+    from django_xrechnung.admin import FINALIZE_LIMIT
+
+    monkeypatch.setattr(
+        "django_xrechnung.validation.validate_generated", accepted_validation
+    )
+    invoices = [invoice_factory(owner=accountant) for _ in range(FINALIZE_LIMIT + 1)]
+    client.force_login(accountant)
+    response = run_action(client, "finalize_selected", invoices)
+
+    assert any("Select at most" in m for m in messages_of(response))
+    # Refused as a whole rather than half-done: no invoice was issued.
+    assert all(
+        XRechnungInvoice.objects.get(pk=i.pk).status == "draft" for i in invoices
+    )
+
+    response = run_action(client, "finalize_selected", invoices[:FINALIZE_LIMIT])
+    assert not any("Select at most" in m for m in messages_of(response))
+    assert (
+        XRechnungInvoice.objects.filter(status="finalized").count() == FINALIZE_LIMIT
+    )

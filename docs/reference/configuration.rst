@@ -12,8 +12,8 @@ The file is parsed once per change to its size or modification time; Django
 settings are re-read on every access, so ``override_settings`` takes effect at once.
 
 Invalid values raise ``ImproperlyConfigured``. ``manage.py check`` reports them as
-``django_xrechnung.E001``–``E004`` so a mistake surfaces at startup rather than
-when an invoice is finalized or a receipt admitted.
+``django_xrechnung.E001``–``E004`` and ``E008`` so a mistake surfaces at startup
+rather than when an invoice is finalized or a receipt admitted.
 
 .. list-table:: Settings
    :header-rows: 1
@@ -84,7 +84,7 @@ the documents can be moved onto cheaper storage without touching the schema.
      - Alias in Django's ``STORAGES``. Empty uses the default storage.
    * - ``PATTERN``
      - ``"xrechnung/{kind}/{year}/{name}"``
-     - Path within the storage. ``django`` backend only.
+     - Path within the storage, for either backend.
    * - ``FOLDER``
      - ``""``
      - Media-library folder path. Required by, and only valid for, ``filer``.
@@ -126,11 +126,16 @@ required: without one, invoices would land at the media-library root.
        "ARTIFACTS": {"BACKEND": "filer", "FOLDER": "XRechnung/{kind}/{year}"},
    }
 
-Files are written to filer's private storage and registered in the library under
-the folders the pattern names, which are created as needed. ``PATTERN`` does not
-apply: filer owns the on-disk layout, and ``FOLDER`` is what the library shows.
+Files are written to filer's private storage under ``PATTERN``, and registered in
+the library under the folders ``FOLDER`` names, which are created as needed. The
+two are separate on purpose: ``FOLDER`` is the tree a user browses, ``PATTERN`` is
+where the bytes go, and writing every document to one directory would not scale.
 Registering a file that is already in the library moves it rather than duplicating
 it.
+
+Cataloguing never fails a document. If the library cannot be written to, the file
+is still stored and the row still points at it; the failure is logged to the
+``django_xrechnung.artifacts`` logger and the invoice or receipt is unaffected.
 
 Changing ``ARTIFACTS`` does not move documents that were already written. The
 paths in the database still point at where each one was stored, so a change

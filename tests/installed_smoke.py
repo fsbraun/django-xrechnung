@@ -118,15 +118,22 @@ invoice.save()
 invoice = finalize_invoice(invoice)
 assert invoice.supplier_name == "Test GmbH"
 assert str(invoice.total_amount) == "372.50"
+def downloaded(response):
+    """Downloads stream from storage, so the body is not on ``.content``."""
+    assert response.status_code == 200, response.status_code
+    return b"".join(response.streaming_content)
+
+
 client = Client()
 client.force_login(user)
 assert client.get(f"/xrechnung/invoice/{invoice.pk}/").status_code == 200
 assert (
-    client.get(f"/xrechnung/api/invoices/{invoice.pk}/xml/").content
+    downloaded(client.get(f"/xrechnung/api/invoices/{invoice.pk}/xml/"))
     == invoice.xml_content.encode()
 )
-assert client.get(f"/xrechnung/api/invoices/{invoice.pk}/pdf/").content == bytes(
-    invoice.pdf_content
+assert (
+    downloaded(client.get(f"/xrechnung/api/invoices/{invoice.pk}/pdf/"))
+    == invoice.pdf_content
 )
 for kind in ("381", "384"):
     draft = create_adjustment(
@@ -144,11 +151,12 @@ for kind in ("381", "384"):
     assert finished.preceding_invoice == invoice
     assert str(finished.total_amount) == "372.50"
     assert (
-        client.get(f"/xrechnung/api/invoices/{finished.pk}/xml/").content
+        downloaded(client.get(f"/xrechnung/api/invoices/{finished.pk}/xml/"))
         == finished.xml_content.encode()
     )
-    assert client.get(f"/xrechnung/api/invoices/{finished.pk}/pdf/").content == bytes(
-        finished.pdf_content
+    assert (
+        downloaded(client.get(f"/xrechnung/api/invoices/{finished.pk}/pdf/"))
+        == finished.pdf_content
     )
 inbox = create_inbox(user=user, name="Installed receipt test")
 receipt, created = ingest_document(inbox.pk, invoice.xml_content.encode(), user=user)

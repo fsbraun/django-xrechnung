@@ -398,3 +398,35 @@ def test_processing_crash_is_retained(inbox, receiver, monkeypatch):
 def test_unavailable_processor_executable():
     with pytest.raises(ProcessingFailure, match="executable"):
         run_bounded(["/not/a/real/executable"], seconds=1, output_bytes=100)
+
+
+def test_cross_inbox_access_can_be_granted_without_a_superuser(
+    inbox, receiver, django_user_model
+):
+    """A shared mailbox needs a worker, not an administrator."""
+    doc, _ = receive(inbox, receiver)
+    colleague = django_user_model.objects.create_user(username="colleague")
+    colleague.user_permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label="django_xrechnung",
+            codename__in=[
+                "view_inbox",
+                "view_receiveddocument",
+                "view_validationattempt",
+            ],
+        )
+    )
+    colleague = django_user_model.objects.get(pk=colleague.pk)
+    assert not ReceivedDocument.objects.visible_to(colleague).exists()
+
+    colleague.user_permissions.add(
+        Permission.objects.get(codename="manage_all_inboxes")
+    )
+    colleague = django_user_model.objects.get(pk=colleague.pk)
+    assert list(Inbox.objects.visible_to(colleague)) == [inbox]
+    assert list(ReceivedDocument.objects.visible_to(colleague)) == [doc]
+    assert ValidationAttempt.objects.visible_to(colleague).count() == 1
+    # Still gated on the ordinary view permissions.
+    colleague.user_permissions.remove(Permission.objects.get(codename="view_inbox"))
+    colleague = django_user_model.objects.get(pk=colleague.pk)
+    assert not ReceivedDocument.objects.visible_to(colleague).exists()

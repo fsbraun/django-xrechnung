@@ -33,7 +33,11 @@ def parsed(name="ubl.xml"):
 def receiver(django_user_model):
     user = django_user_model.objects.create_user(username="reviewer", is_staff=True)
     user.user_permissions.add(
-        *Permission.objects.filter(content_type__app_label="django_xrechnung")
+        # Everything except the cross-owner grants: this is someone working their
+        # own inbox, which is what the scope assertions below are about.
+        *Permission.objects.filter(
+            content_type__app_label="django_xrechnung"
+        ).exclude(codename__in=["manage_all_invoices", "manage_all_inboxes"])
     )
     return user
 
@@ -271,11 +275,12 @@ def test_admin_csrf_scope_readonly_and_downloads(
     other = django_user_model.objects.create_user(username="other", is_staff=True)
     other.user_permissions.set(receiver.user_permissions.all())
     client.force_login(other)
-    for name, args in [
+    scoped = [
         ("xrechnung_receipt", [doc.pk]),
         ("xrechnung_original", [doc.pk]),
         ("xrechnung_evidence", [attempt.pk, "report"]),
-    ]:
+    ]
+    for name, args in scoped:
         assert client.get(reverse("admin:" + name, args=args)).status_code == 404
     assert (
         client.post(reverse("admin:xrechnung_retry", args=[doc.pk])).status_code == 404
@@ -285,6 +290,15 @@ def test_admin_csrf_scope_readonly_and_downloads(
         {"inbox": inbox.pk, "document": SimpleUploadedFile("a.xml", b"<other/>")},
     )
     assert response.status_code == 200 and b"Select a valid choice" in response.content
+    # ...until someone grants the cross-owner permission on purpose, which is the
+    # supported alternative to making a shared-mailbox worker a superuser.
+    other.user_permissions.add(
+        Permission.objects.get(codename="manage_all_inboxes")
+    )
+    client.force_login(django_user_model.objects.get(pk=other.pk))
+    for name, args in scoped:
+        assert client.get(reverse("admin:" + name, args=args)).status_code == 200
+
     other.user_permissions.clear()
     assert client.get(reverse("admin:xrechnung_upload")).status_code == 403
 

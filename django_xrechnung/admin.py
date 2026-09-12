@@ -33,6 +33,11 @@ class AdjustmentForm(forms.Form):
     )
 
 
+# Finalizing is seconds of validator and renderer time per invoice, done in the
+# request. The list action stays useful for a handful; more belongs in a job.
+FINALIZE_LIMIT = 20
+
+
 def editable(invoice):
     return invoice is None or invoice.status == XRechnungInvoice.Status.DRAFT
 
@@ -341,11 +346,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         return get_seller_defaults() | super().get_changeform_initial_data(request)
 
     def get_queryset(self, request):
-        return (
-            super()
-            .get_queryset(request)
-            .visible_to(request.user)
-        )
+        return super().get_queryset(request).visible_to(request.user)
 
     def get_readonly_fields(self, request, obj=None):
         fields = list(self.readonly_fields)
@@ -427,7 +428,22 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                 request, _("Finalize permission required."), messages.ERROR
             )
             return
-        for invoice in queryset.visible_to(request.user):
+        selected = queryset.visible_to(request.user)
+        # Each invoice is a validator run and a PDF render, in this request. Past a
+        # certain number the browser gives up before the work does, which looks like
+        # a failure while invoices are still being issued behind it.
+        if selected.count() > FINALIZE_LIMIT:
+            self.message_user(
+                request,
+                _(
+                    "Select at most %(limit)s invoices: each one is validated and "
+                    "rendered while you wait."
+                )
+                % {"limit": FINALIZE_LIMIT},
+                messages.ERROR,
+            )
+            return
+        for invoice in selected:
             try:
                 finalize_invoice(invoice)
             except (ValidationError, ValidatorUnavailable, PDFUnavailable) as exc:

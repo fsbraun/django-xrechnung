@@ -87,11 +87,13 @@ client.force_login(get_user_model().objects.get(username="demo-admin"))
 assert client.get("/admin/").status_code == 200
 assert client.get("/xrechnung/").status_code == 200
 assert client.get(f"/xrechnung/invoice/{invoice.pk}/").status_code == 200
-for suffix, expected in [("xml", invoice.xml_content.encode()), ("pdf", bytes(invoice.pdf_content))]:
+for suffix, expected in [("xml", invoice.xml_content.encode()), ("pdf", invoice.pdf_content)]:
     response = client.get(f"/xrechnung/api/invoices/{invoice.pk}/{suffix}/")
-    assert response.status_code == 200 and response.content == expected
+    # Downloads stream from storage, so the body is not on .content.
+    assert response.status_code == 200
+    assert b"".join(response.streaming_content) == expected
     assert (settings.DATA_DIR / "invoices" / f"invoice-{invoice.pk}.{suffix}").read_bytes() == expected
-assert bytes(invoice.pdf_content).startswith(b"%PDF-")
+assert invoice.pdf_content.startswith(b"%PDF-")
 """,
     )
 print(

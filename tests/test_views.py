@@ -100,7 +100,9 @@ def test_finalize_and_both_downloads(client, accountant, invoice, monkeypatch):
     ]:
         response = client.get(url(name, invoice))
         assert response.status_code == 200
-        assert response.content == content
+        # Streamed from storage rather than buffered into the response.
+        assert response.streaming
+        assert b"".join(response.streaming_content) == content
         assert response["Content-Type"] == mime
         assert response["Content-Disposition"].startswith("attachment;")
     content = client.get(url("invoice_detail", invoice)).content.decode()
@@ -152,3 +154,64 @@ def test_pagination_links_keep_the_active_filters(
     assert 'href="?page=2"' not in body
     for page in (2, 3):
         assert f"supplier=M%C3%BCller&amp;start_date=2026-01-01&amp;page={page}" in body
+
+
+def test_the_list_api_is_paginated_like_the_html_list(
+    client, accountant, invoice_factory, settings
+):
+    """One response must not grow with the number of invoices ever issued."""
+    settings.DJANGO_XRECHNUNG = {"PAGINATION_SIZE": 3}
+    invoices = [invoice_factory(owner=accountant) for _ in range(7)]
+    client.force_login(accountant)
+
+    first = client.get(url("api_invoice_list")).json()
+    assert len(first["invoices"]) == 3
+    assert (first["count"], first["page"], first["pages"], first["page_size"]) == (
+        7,
+        1,
+        3,
+        3,
+    )
+
+    last = client.get(url("api_invoice_list"), {"page": 3}).json()
+    assert len(last["invoices"]) == 1
+    seen = set()
+    for page in range(1, 4):
+        body = client.get(url("api_invoice_list"), {"page": page}).json()
+        seen.update(item["id"] for item in body["invoices"])
+    assert seen == {i.pk for i in invoices}
+
+    assert client.get(url("api_invoice_list"), {"page": 99}).status_code == 404
+    assert client.get(url("api_invoice_list"), {"page": "abc"}).status_code == 404
+    assert len(client.get(url("api_invoice_list"), {"page_size": "5"}).json()["invoices"]) == 5
+    # Clamped, not obeyed blindly.
+    assert client.get(url("api_invoice_list"), {"page_size": "0"}).json()["page_size"] == 1
+
+
+def test_the_list_api_does_not_query_once_per_adjustment(
+    client, accountant, invoice_factory, monkeypatch, django_assert_max_num_queries
+):
+    from datetime import date
+
+    from django_xrechnung.services import create_adjustment, finalize_invoice
+    from tests.validation_helpers import accepted_validation
+
+    monkeypatch.setattr(
+        "django_xrechnung.validation.validate_generated", accepted_validation
+    )
+    for index in range(3):
+        source = invoice_factory(owner=accountant)
+        finalize_invoice(source)
+        create_adjustment(
+            source,
+            invoice_number=f"CN-{index}",
+            invoice_date=date(2026, 9, 10),
+            invoice_type="381",
+            adjustment_reason="Storniert",
+        )
+    client.force_login(accountant)
+    # Session, user, count, page: the preceding invoices come with the page, not
+    # one query each.
+    with django_assert_max_num_queries(6):
+        body = client.get(url("api_invoice_list"), {"page_size": "50"}).json()
+    assert sum(1 for item in body["invoices"] if item["preceding_invoice"]) == 3

@@ -46,7 +46,8 @@ permission management:
        )
 
 ``user`` is your authenticated, active Django user. Ordinary users can access
-only their own inboxes; active superusers can access all inboxes. The supplied
+only their own inboxes; ``manage_all_inboxes`` grants access to all of them,
+and active superusers have it. The supplied
 filename and media type are retained as metadata, not trusted as content detection.
 
 Keep the call outside an enclosing database transaction. If your project enables

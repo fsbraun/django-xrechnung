@@ -126,6 +126,11 @@ read-only properties over the same files. Where the files are written is set by
 ``ARTIFACTS``; see :doc:`configuration`. Amounts and artifacts are managed by the
 app. Drafts can be incomplete; finalization enforces :doc:`supported-invoices`.
 
+``django_xrechnung.retention`` removes stored documents when their retention period
+ends: ``retire(instance)`` deletes the files and clears the paths but keeps the row
+and its hashes, and ``delete_record(instance)`` removes the row as well. They are
+the only supported way to do either; see :doc:`../how-to/retention`.
+
 Line model
 ----------
 
