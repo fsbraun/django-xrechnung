@@ -24,7 +24,7 @@ def package_version():
 
 
 release = package_version()
-extensions = []
+extensions = ["sphinx_design"]
 root_doc = "index"
 exclude_patterns = ["_build", ".venv"]
 nitpicky = True

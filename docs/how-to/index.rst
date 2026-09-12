@@ -1,0 +1,48 @@
+.. _how-to:
+
+How-to guides
+=============
+
+Each guide solves one problem for someone who already knows what they are trying
+to do. If you are still finding your feet, work through the :doc:`tutorial
+</tutorials/first-invoice>` first.
+
+Setting up
+----------
+
+.. toctree::
+   :maxdepth: 1
+
+   Install the app and the validator <install>
+   Run the example project <example-project>
+   Diagnose a broken setup <troubleshoot>
+   Upgrade an existing installation <upgrade>
+
+Issuing invoices
+----------------
+
+.. toctree::
+   :maxdepth: 1
+
+   Choose an output format <output-formats>
+   Charge the right VAT <vat-categories>
+   Credit or correct an invoice <adjustments>
+   Fill new drafts from seller defaults <seller-defaults>
+   Customize the PDF <customize-pdf>
+
+Receiving and keeping documents
+-------------------------------
+
+.. toctree::
+   :maxdepth: 1
+
+   Receive and validate documents <receive-documents>
+   Keep and retire stored documents <retention>
+
+Access
+------
+
+.. toctree::
+   :maxdepth: 1
+
+   Give users access to invoices <permissions>
