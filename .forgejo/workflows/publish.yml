@@ -12,7 +12,9 @@ jobs:
       - uses: https://github.com/actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Check release version
+      # The tag is checked against the package before anything is built, so a
+      # mistyped tag fails in seconds rather than after a full build.
+      - name: Check release tag
         env:
           RELEASE_TAG: ${{ forgejo.ref_name }}
         run: |
@@ -20,17 +22,15 @@ jobs:
           import os
           import re
           import runpy
-          import tomllib
-          from pathlib import Path
 
-          version = tomllib.loads(Path('pyproject.toml').read_text())['project']['version']
           package_version = runpy.run_path('django_xrechnung/__init__.py')['__version__']
           tag = os.environ['RELEASE_TAG']
           if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', tag):
               raise SystemExit(f'Release tag must be numeric x.y.z: {tag}')
-          if tag != version or package_version != version:
+          if tag != package_version:
               raise SystemExit(
-                  f'Release version mismatch: tag={tag}, metadata={version}, package={package_version}'
+                  f'Release version mismatch: tag={tag}, '
+                  f'django_xrechnung.__version__={package_version}'
               )
           PY
       - name: Build and check distributions
@@ -38,6 +38,19 @@ jobs:
           python -m pip install build twine
           python -m build --outdir release-dist
           python -m twine check --strict release-dist/*
+      # pyproject.toml takes the version from the package, so this confirms the
+      # build agreed rather than repeating the comparison above.
+      - name: Built distributions carry the tagged version
+        env:
+          RELEASE_TAG: ${{ forgejo.ref_name }}
+        run: |
+          for path in release-dist/*; do
+            case "$path" in
+              *"-${RELEASE_TAG}"[-.]*) ;;
+              *) echo "Built $path is not version ${RELEASE_TAG}"; exit 1 ;;
+            esac
+          done
+          echo "release-dist matches ${RELEASE_TAG}"
       - name: Publish to PyPI
         env:
           TWINE_USERNAME: __token__

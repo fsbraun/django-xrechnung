@@ -40,7 +40,9 @@ Required checks include real KoSIT and veraPDF validation, branch coverage, migr
 package installation, example smoke checks and Sphinx warnings as errors.
 Publishing is configured separately in `.forgejo/workflows/publish.yml` and runs
 on version tags without running or waiting for tests and docs. Numeric `x.y.z`
-tags must match both version declarations; uploads use the repository Actions `PYPI_TOKEN`
+tags must match `django_xrechnung.__version__`, which `pyproject.toml` reads the
+package version from, so a release is bumped in one place; uploads use the
+repository Actions `PYPI_TOKEN`
 secret. Build and inspect the release candidate before tagging.
 
 Read the Docs uses `.readthedocs.yaml`; the hosted project and repository

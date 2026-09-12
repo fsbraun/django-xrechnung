@@ -4,10 +4,12 @@ Compatibility and release policy
 Release status
 ----------------
 
-The project is alpha. The version in ``pyproject.toml`` and
-``django_xrechnung.__version__`` identifies a build; it does not establish that
-an index release exists. Changes awaiting release are listed under **Unreleased**
-in the repository's :download:`changelog <../../CHANGELOG.md>`.
+The project is alpha. Released versions are published to PyPI as
+`django-xrechnung <https://pypi.org/project/django-xrechnung/>`_; the current
+release is 0.2.0. ``django_xrechnung.__version__`` is the version, and
+``pyproject.toml`` reads it from there; it matches the tag it was built from. Changes
+awaiting the next release are listed under **Unreleased** in the repository's
+:download:`changelog <../../CHANGELOG.md>`.
 
 Release notes describe migrations, changed defaults, runtime requirements,
 validator/rule pins, and actions required of integrators. A release is not
