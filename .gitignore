@@ -226,3 +226,8 @@ htmlcov/
 
 # Local pinned PDF/A checker
 .verapdf/
+
+# Validator tooling and prepared scenarios, built into the workspace by CI.
+.kosit/
+.verapdf/
+.scenarios/

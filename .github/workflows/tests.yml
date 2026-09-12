@@ -91,8 +91,10 @@ jobs:
       - run: python -m pip install '.[test]' 'Django>=5.2,<5.3'
       - run: python -m django_xrechnung.kosit "$KOSIT_HOME"
       - run: python -m django_xrechnung.verapdf "$PWD/.verapdf" --java "$JAVA_BIN"
-      # One validator for the whole run instead of a JVM per document. It compiles
-      # every scenario once at startup, which took this job from ~19 to ~2.5 minutes.
+      # One validator for the whole run instead of a JVM per document: it compiles
+      # every scenario once at startup. That removes roughly 68 JVM starts, taking a
+      # document from several seconds to well under one. Coverage instrumentation,
+      # which this job enables, now dominates the remaining wall time.
       - name: Start one validator for the whole run
         run: |
           python -m django xrechnung_scenarios "$PWD/.scenarios" --replace \
