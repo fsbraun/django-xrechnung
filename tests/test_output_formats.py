@@ -10,6 +10,7 @@ from django.forms import modelform_factory
 from lxml import etree
 from pypdf import PdfReader
 
+from django_xrechnung.artifacts import read_artifact
 from django_xrechnung.cii import CIIUnavailable
 from django_xrechnung.inbound_values import parse_values
 from django_xrechnung.models import XRechnungInvoice, XRechnungLineItem
@@ -123,20 +124,20 @@ def test_cii_and_hybrid_types_match_ubl(varied_invoice, kind, profile, mode):
     assert finished.evidence["syntax"] == "cii"
     assert finished.evidence["profile"] == profile
     assert (
-        finished.xml_sha256 == hashlib.sha256(finished.xml_content.encode()).hexdigest()
+        finished.xml_sha256 == hashlib.sha256(read_artifact(finished.xml)).hexdigest()
     )
     assert (
-        finished.pdf_sha256 == hashlib.sha256(bytes(finished.pdf_content)).hexdigest()
+        finished.pdf_sha256 == hashlib.sha256(read_artifact(finished.pdf)).hexdigest()
     )
     assert (
         finished.report_sha256
-        == hashlib.sha256(finished.validation_report.encode()).hexdigest()
+        == hashlib.sha256(read_artifact(finished.validation_report)).hexdigest()
     )
     if mode == "facturx":
-        pdf = PdfReader(io.BytesIO(bytes(finished.pdf_content)))
+        pdf = PdfReader(io.BytesIO(finished.pdf_content))
         assert pdf.attachments["factur-x.xml"] == [finished.xml_content.encode()]
         assert finished.evidence["hybrid"]["verapdf"] == "1.30.2"
-        assert 'isCompliant="true"' in finished.hybrid_report
+        assert 'isCompliant="true"' in read_artifact(finished.hybrid_report).decode()
         # The embedded XML is confirmed by hash against the issued document rather
         # than validated a second time.
         assert finished.evidence["hybrid"]["embedded_matches_validated"] is True
@@ -145,9 +146,9 @@ def test_cii_and_hybrid_types_match_ubl(varied_invoice, kind, profile, mode):
         assert not finished.hybrid_report
     saved = (
         finished.xml_content,
-        bytes(finished.pdf_content),
+        finished.pdf_content,
         finished.evidence,
-        finished.hybrid_report,
+        read_artifact(finished.hybrid_report),
     )
     assert finalize_invoice(finished).evidence == saved[2]
     finished.xml_syntax = "ubl"
@@ -156,9 +157,9 @@ def test_cii_and_hybrid_types_match_ubl(varied_invoice, kind, profile, mode):
     finished.refresh_from_db()
     assert (
         finished.xml_content,
-        bytes(finished.pdf_content),
+        finished.pdf_content,
         finished.evidence,
-        finished.hybrid_report,
+        read_artifact(finished.hybrid_report),
     ) == saved
 
 
@@ -356,3 +357,55 @@ def test_all_stages_use_one_configuration_snapshot(invoice, monkeypatch, setting
     monkeypatch.setattr("django_xrechnung.validation.validate_generated", validate)
     monkeypatch.setattr("django_xrechnung.hybrid.validate_hybrid", hybrid)
     assert finalize_invoice(invoice).status == "finalized"
+
+
+def test_cii_carries_every_optional_field_it_is_given(varied_invoice, monkeypatch):
+    """Optional fields are the ones a wrong mapping hides: nothing errors, the
+    document is simply missing what the buyer needs to pay or reconcile it."""
+    from django_xrechnung.cii import render_cii
+
+    monkeypatch.setattr(
+        "django_xrechnung.validation.validate_generated", accepted_validation
+    )
+    varied_invoice.payment_account_name = "Müller & Söhne GmbH"
+    varied_invoice.save()
+    source = finalize_invoice(varied_invoice)
+    corrected = create_adjustment(
+        source,
+        invoice_number="CII-CORRECTED",
+        invoice_date=date(2026, 9, 10),
+        invoice_type="384",
+        adjustment_reason="Menge korrigiert",
+    )
+    corrected.payment_terms = "Bitte innerhalb von 30 Tagen überweisen."
+    corrected.payment_account_name = "Müller & Söhne GmbH"
+    corrected.supplier_identifier = "SELLER-123"
+    corrected.due_date = date(2026, 10, 10)
+    corrected.save()
+
+    root = etree.fromstring(render_cii(snapshot(corrected)))
+    text = etree.tostring(root, encoding="unicode")
+
+    assert "Menge korrigiert" in text  # adjustment reason as an included note
+    assert "SELLER-123" in text  # seller identifier
+    assert "Müller &amp; Söhne GmbH" in text  # payee account name
+    assert "Bitte innerhalb von 30 Tagen" in text  # payment terms
+    assert corrected.due_date.strftime("%Y%m%d") in text
+    # The corrected invoice names the document it replaces, so it can be matched.
+    assert source.invoice_number in text
+    assert source.invoice_date.strftime("%Y%m%d") in text
+
+
+def test_cii_omits_optional_fields_that_are_not_set(invoice):
+    from django_xrechnung.cii import render_cii
+
+    invoice.supplier_identifier = ""
+    invoice.payment_account_name = ""
+    invoice.payment_terms = ""
+    invoice.adjustment_reason = ""
+    invoice.save()
+    text = etree.tostring(
+        etree.fromstring(render_cii(snapshot(invoice))), encoding="unicode"
+    )
+    assert "IncludedNote" not in text
+    assert "InvoiceReferencedDocument" not in text

@@ -4,9 +4,14 @@ Django settings for tests.
 
 import os
 import sys
+import tempfile
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Artifacts are files now. Without this they would land in whatever directory the
+# tests were started from; conftest gives each run its own directory underneath.
+MEDIA_ROOT = os.path.join(tempfile.gettempdir(), "django-xrechnung-test-media")
 
 # Add the project root to the Python path
 sys.path.insert(0, BASE_DIR)
@@ -20,6 +25,13 @@ DEBUG = True
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 
 # Application definition
+try:
+    import filer  # noqa: F401
+
+    _has_filer = True
+except ImportError:  # pragma: no cover - depends on the installed extras
+    _has_filer = False
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -28,6 +40,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django_xrechnung",
+    # Optional: exercises the filer artifact backend when django-filer is present.
+    *(["easy_thumbnails", "filer"] if _has_filer else []),
 ]
 
 MIDDLEWARE = [

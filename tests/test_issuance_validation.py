@@ -6,6 +6,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from lxml import etree
 
+from django_xrechnung.artifacts import read_artifact
 from django_xrechnung.bounded import ProcessingFailure
 from django_xrechnung.inbound_profiles import XRECHNUNG_PROFILE, scenario_repository
 from django_xrechnung.kosit import digest
@@ -197,7 +198,7 @@ def test_finalization_does_not_run_the_receipt_pipeline(invoice, monkeypatch, ho
     )
     finished = finalize_invoice(invoice)
     assert finished.status == "finalized"
-    assert finished.validation_report == ACCEPTED.decode()
+    assert read_artifact(finished.validation_report) == ACCEPTED
     assert finished.evidence["validation"]["validator"]
     assert finished.evidence["profile_identifier"] == XRECHNUNG_PROFILE
 

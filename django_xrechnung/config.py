@@ -37,6 +37,7 @@ class XRechnungConfig:
         "INBOUND_LIMITS": {},
         "VALIDATION_LIMITS": {},
         "VERAPDF_JAR": "",
+        "ARTIFACTS": {},
     }
 
     def __init__(self):

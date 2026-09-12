@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -218,8 +219,8 @@ def test_admin_csrf_scope_readonly_and_downloads(
         document=doc,
         processing_state="completed",
         validation_state="rejected",
-        report=b"<report/>",
-        extracted_xml=b"<xml/>",
+        report=ContentFile(b"<report/>", name="r.xml"),
+        extracted_xml=ContentFile(b"<xml/>", name="e.xml"),
         parsed={"number": "<script>alert(1)</script>"},
     )
     client.force_login(receiver)

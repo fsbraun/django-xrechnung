@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from pypdf import PdfWriter
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject
 
+from django_xrechnung.artifacts import read_artifact
 from django_xrechnung.inbound import (
     DEFAULT_LIMITS,
     create_inbox,
@@ -52,7 +53,7 @@ def pdf(*attachments, encrypted=False, associated=False, compressed=False):
 def receive(data, user, **kwargs):
     inbox = create_inbox(user=user, name="Formats")
     doc, created = ingest_document(inbox.pk, data, user=user, **kwargs)
-    assert created and bytes(doc.original) == data
+    assert created and read_artifact(doc.original) == data
     return doc
 
 
@@ -86,17 +87,17 @@ def test_corpus_receipts(case, accountant):
     if case["profile"]:
         assert attempt.profile == case["profile"]
     if case["expected_state"] == "accepted":
-        assert attempt.report and b"assessment" in attempt.report
+        assert attempt.report and b"assessment" in read_artifact(attempt.report)
         assert (
-            attempt.report_sha256 == hashlib.sha256(bytes(attempt.report)).hexdigest()
+            attempt.report_sha256 == hashlib.sha256(read_artifact(attempt.report)).hexdigest()
         )
     if case["file"] == "rejected-cii.xml":
-        assert b"BR-CO-16" in attempt.report
+        assert b"BR-CO-16" in read_artifact(attempt.report)
     if case["file"] in {"hybrid.pdf", "misnamed.pdf"}:
-        assert bytes(attempt.extracted_xml) == (CORPUS / "en16931.xml").read_bytes()
+        assert read_artifact(attempt.extracted_xml) == (CORPUS / "en16931.xml").read_bytes()
         assert (
             attempt.extracted_xml_sha256
-            == hashlib.sha256(bytes(attempt.extracted_xml)).hexdigest()
+            == hashlib.sha256(read_artifact(attempt.extracted_xml)).hexdigest()
         )
         assert (
             attempt.evidence["attachments"][0]["sha256"] == attempt.extracted_xml_sha256
@@ -136,13 +137,13 @@ def test_extraction_retry_retains_original_and_earlier_evidence(accountant, asso
     data = pdf(("../../unsafe.xml", xml), associated=associated)
     doc = receive(data, accountant)
     first = doc.latest_attempt
-    assert bytes(first.extracted_xml) == xml
+    assert read_artifact(first.extracted_xml) == xml
     assert first.evidence["attachments"][0]["name"] == "../../unsafe.xml"
     second = retry_document(doc.pk, user=accountant)
     first.refresh_from_db()
     assert first.pk != second.pk
-    assert bytes(first.extracted_xml) == bytes(second.extracted_xml) == xml
-    assert bytes(doc.original) == data
+    assert read_artifact(first.extracted_xml) == read_artifact(second.extracted_xml) == xml
+    assert read_artifact(doc.original) == data
     first.extracted_xml = b"changed"
     with pytest.raises(ValidationError):
         first.save()
@@ -187,7 +188,7 @@ def test_pdf_limits_keep_receipt(accountant, settings, limits, data):
 def test_malformed_attachment_xml_is_preserved(accountant):
     attempt = receive(pdf(("factur-x.xml", b"<broken>")), accountant).latest_attempt
     assert attempt.validation_state == "rejected"
-    assert bytes(attempt.extracted_xml) == b"<broken>"
+    assert read_artifact(attempt.extracted_xml) == b"<broken>"
     assert attempt.evidence["selected_attachment"] == 0
 
 
@@ -267,7 +268,7 @@ def test_pdf_name_and_af_reference_same_attachment(accountant):
     writer.write(out)
     attempt = receive(out.getvalue(), accountant).latest_attempt
     assert len(attempt.evidence["attachments"]) == 1
-    assert bytes(attempt.extracted_xml) == b"<unknown/>"
+    assert read_artifact(attempt.extracted_xml) == b"<unknown/>"
 
 
 @pytest.mark.parametrize("kind", ["long-name", "odd-tree", "compression"])

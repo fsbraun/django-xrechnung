@@ -105,15 +105,26 @@ Invoice model
 * Output: ``xml_syntax`` (``ubl``/``cii``), ``xml_profile`` (``xrechnung_3``/
   ``facturx_en16931``), and ``pdf_mode`` (``plain``/``facturx``).
 * Calculated fields: ``net_amount``, ``tax_amount``, ``total_amount``.
-* Stored artifacts: ``xml_content`` (text), ``pdf_content`` (binary),
-  ``validation_report`` (text), and ``validator_version``. New issuance also stores
-  ``xml_sha256``, ``pdf_sha256``, ``report_sha256``, and an ``evidence`` manifest.
-  Hybrid issuance additionally retains ``hybrid_report`` (text), whose hash and the
+* Stored artifacts: ``xml``, ``pdf``, ``validation_report`` and ``hybrid_report``
+  are read-only ``FileField``\ s on the configured storage, plus
+  ``validator_version``. New issuance also stores ``xml_sha256``, ``pdf_sha256``,
+  ``report_sha256``, and an ``evidence`` manifest. The hybrid report's hash and the
   embedded invoice's ``attachment_sha256`` are in ``evidence["hybrid"]``.
 
-Use ``bytes(invoice.pdf_content)`` to obtain portable PDF bytes. Amounts and
-artifacts are managed by the app. Drafts can be incomplete; finalization enforces
-:doc:`supported-invoices`.
+Read a stored artifact with ``django_xrechnung.artifacts.read_artifact``, which
+reopens the file so repeated reads work:
+
+.. code-block:: python
+
+   from django_xrechnung.artifacts import read_artifact
+
+   xml = read_artifact(invoice.xml).decode("utf-8")
+   pdf = read_artifact(invoice.pdf)
+
+``invoice.xml_content`` (text) and ``invoice.pdf_content`` (bytes) remain as
+read-only properties over the same files. Where the files are written is set by
+``ARTIFACTS``; see :doc:`configuration`. Amounts and artifacts are managed by the
+app. Drafts can be incomplete; finalization enforces :doc:`supported-invoices`.
 
 Line model
 ----------

@@ -148,13 +148,21 @@ def assess_report(report, returncode):
     return report.decode("utf-8")
 
 
+def require_http(url):
+    """Refuse anything but http(s): a configured URL must not read local files."""
+    if urlsplit(url).scheme not in {"http", "https"}:
+        raise ValidatorUnavailable("KOSIT_URL must be an http(s) URL.")
+    return url
+
+
 def daemon_version(url, *, timeout):
     """Confirm once per process that the daemon runs the pinned validator."""
     if url in _DAEMONS:
         return _DAEMONS[url]
-    health = url.rstrip("/") + "/server/health"
+    health = require_http(url).rstrip("/") + "/server/health"
     try:
-        with urllib.request.urlopen(health, timeout=timeout) as response:
+        # require_http() rejected every scheme but http(s)
+        with urllib.request.urlopen(health, timeout=timeout) as response:  # nosec B310
             body = response.read(64 * 1024)
         root = etree.fromstring(
             body, etree.XMLParser(resolve_entities=False, no_network=True)
@@ -179,18 +187,17 @@ def daemon_report(url, xml, *, timeout, limit):
     The report is the same VARL document the command line writes, so the verdict is
     still read from it by assess_report(); the status is kept as a cross-check.
     """
-    if urlsplit(url).scheme not in {"http", "https"}:
-        raise ValidatorUnavailable("KOSIT_URL must be an http(s) URL.")
     # The last path segment names the input in the report.
     request = urllib.request.Request(
-        url.rstrip("/") + "/" + REPORT_NAME.replace("-report", ""),
+        require_http(url).rstrip("/") + "/" + REPORT_NAME.replace("-report", ""),
         data=xml,
         method="POST",
         headers={"Content-Type": "application/xml"},
     )
     try:
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            # require_http() rejected every scheme but http(s)
+            with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
                 status, report = response.status, response.read(limit + 1)
         except urllib.error.HTTPError as error:
             status, report = error.code, error.read(limit + 1)

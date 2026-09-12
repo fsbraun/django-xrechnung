@@ -43,7 +43,8 @@ def install(destination, validator_archive=None, rules_archive=None):
                 shutil.copyfile(local, archive)
             else:
                 with (
-                    urllib.request.urlopen(url, timeout=60) as response,
+                    # url is one of the two pinned https constants
+                    urllib.request.urlopen(url, timeout=60) as response,  # nosec B310
                     archive.open("wb") as output,
                 ):
                     shutil.copyfileobj(response, output)

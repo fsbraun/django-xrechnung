@@ -90,13 +90,14 @@ Open Django's shell, then call the fixture with your existing superuser. Replace
 
    from pathlib import Path
    from django.contrib.auth import get_user_model
+   from django_xrechnung.artifacts import read_artifact
    from first_invoice import create_demo_invoice
 
    User = get_user_model()
    owner = User.objects.get(**{User.USERNAME_FIELD: "admin"})
    invoice = create_demo_invoice(owner)
-   Path("INV-DEMO-001.xml").write_text(invoice.xml_content, encoding="utf-8")
-   Path("INV-DEMO-001.pdf").write_bytes(bytes(invoice.pdf_content))
+   Path("INV-DEMO-001.xml").write_bytes(read_artifact(invoice.xml))
+   Path("INV-DEMO-001.pdf").write_bytes(read_artifact(invoice.pdf))
    print(invoice.status, invoice.total_amount)
 
 You should see ``finalized 226.00`` and find ``INV-DEMO-001.xml`` and

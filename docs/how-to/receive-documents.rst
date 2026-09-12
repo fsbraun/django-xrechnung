@@ -59,13 +59,15 @@ Handle the result
 
 .. code-block:: python
 
+   from django_xrechnung.artifacts import read_artifact
+
    attempt = receipt.latest_attempt
    if attempt is None:
        # A duplicate may be returned while its first processing call is running,
        # or the receiving process may have stopped after committing the receipt.
        pass
    elif attempt.validation_state == "accepted":
-       report = bytes(attempt.report)
+       report = read_artifact(attempt.report)
    else:
        findings = attempt.findings
 
@@ -102,11 +104,12 @@ Always scope application reads to the current user:
 
 .. code-block:: python
 
+   from django_xrechnung.artifacts import read_artifact
    from django_xrechnung.models import ReceivedDocument
    from django_xrechnung.inbound import retry_document
 
    receipt = ReceivedDocument.objects.visible_to(user).get(pk=receipt_id)
-   original_bytes = bytes(receipt.original)
+   original_bytes = read_artifact(receipt.original)
    attempt = retry_document(receipt.pk, user=user)
 
 Retry after correcting validator configuration or processing limits. A retry

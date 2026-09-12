@@ -36,7 +36,8 @@ def install(destination, *, java="java", archive=None):
             shutil.copyfile(archive, bundle)
         else:
             with (
-                urllib.request.urlopen(ARCHIVE_URL, timeout=60) as source,
+                # ARCHIVE_URL is a pinned https constant
+                urllib.request.urlopen(ARCHIVE_URL, timeout=60) as source,  # nosec B310
                 bundle.open("wb") as target,
             ):
                 size = 0

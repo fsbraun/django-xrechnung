@@ -30,6 +30,7 @@ solving a problem, looking up facts, and understanding the design.
    how-to/troubleshoot
    how-to/upgrade
    how-to/receive-documents
+   how-to/retention
 
 .. toctree::
    :maxdepth: 2

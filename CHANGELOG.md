@@ -49,9 +49,27 @@ See the [compatibility and release policy](docs/reference/releases.rst).
   (`django_xrechnung.W001`–`W002`, `E005`–`E007`).
 - The review page lists what still prevents issuing a draft, using `validate_invoice()`
   so no validator is needed, instead of only reporting it when finalization fails.
+- `ARTIFACTS` setting and `django_xrechnung.artifacts`, with an optional
+  `django-xrechnung[filer]` extra for filing documents in the django-filer media
+  library. See the configuration reference and the new retention how-to.
+- Retention how-to: where documents live, how to verify a stored file against the
+  hash the evidence manifest attests, and how to retire one without leaving a row
+  pointing at nothing.
 
 ### Changed
 
+- Documents are stored as files, not database rows. `xml`, `pdf`,
+  `validation_report`, `hybrid_report`, `ReceivedDocument.original`,
+  `ValidationAttempt.report` and `extracted_xml` are read-only `FileField`s on a
+  configurable storage; the database keeps only their paths and hashes. Tables no
+  longer grow with every invoice issued, and documents can be moved onto cheaper
+  storage without a schema change. New `ARTIFACTS` setting selects the storage and
+  the path pattern; `BACKEND: "filer"` additionally registers each file in the
+  django-filer media library, and requires an explicit `FOLDER`. Read stored bytes
+  with `django_xrechnung.artifacts.read_artifact()`; `invoice.xml_content` and
+  `invoice.pdf_content` remain as read-only properties. Migration 0010 copies
+  existing documents into storage before dropping the columns and copies them back
+  on reverse, so neither direction loses a document.
 - The admin asks for one **Output format** instead of three fields that must agree.
   Only four of their eight combinations are valid, and `clean()` used to reject the
   rest after the fact. The fields are still stored, and `invoice.output_format` reads
@@ -63,6 +81,12 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 - One-shot validator and veraPDF processes run with `-XX:TieredStopAtLevel=1`: they
   validate a single document and exit, so the C2 compiler never repays its cost
   (measured 5.9s to 3.8s). A long-lived daemon deliberately does not use it.
+- The declared tooling is the tooling that runs. `bandit` is now a CI gate and a
+  pre-commit hook, with the four `urlopen` findings resolved rather than muted:
+  `daemon_version()` shares the scheme guard `daemon_report()` already had, so a
+  `KOSIT_URL` of `file://` is refused before anything is opened. The unenforced
+  `mypy`, `black` and `isort` configuration is gone; `ruff check` (which includes
+  the import-order rules) stays the lint gate.
 
 - Hybrid issuance no longer validates the embedded XML a second time. The extracted
   bytes are already compared byte for byte with the document the validator accepted,

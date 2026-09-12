@@ -15,6 +15,7 @@ from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
+from .artifacts import read_artifact
 from .inbound import ingest_document, retry_document
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt
 
@@ -188,7 +189,7 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
 
     def original(self, request, pk):
         document = get_object_or_404(self.get_queryset(request), pk=pk)
-        return self.attachment(document.original, f"receipt-{document.pk}.bin")
+        return self.attachment(read_artifact(document.original), f"receipt-{document.pk}.bin")
 
     def download(self, request, pk, kind):
         attempt = get_object_or_404(
@@ -196,7 +197,7 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
         )
         if kind not in {"report", "extracted_xml"} or not getattr(attempt, kind):
             raise Http404
-        return self.attachment(getattr(attempt, kind), f"attempt-{pk}-{kind}.xml")
+        return self.attachment(read_artifact(getattr(attempt, kind)), f"attempt-{pk}-{kind}.xml")
 
 
 @admin.register(ValidationAttempt)

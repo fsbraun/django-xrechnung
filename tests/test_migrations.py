@@ -5,6 +5,8 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
+from django_xrechnung.artifacts import read_artifact
+
 
 @pytest.mark.django_db(transaction=True)
 def test_upgrade_preserves_legacy_records_and_makes_them_drafts():
@@ -41,7 +43,8 @@ def test_upgrade_preserves_legacy_records_and_makes_them_drafts():
             pk=invoice.pk
         )
         assert upgraded.status == "draft" and upgraded.owner_id is None
-        assert upgraded.xml_content == "<OldInvoice/>"
+        # 0010 moved it out of the database; the bytes must survive the move.
+        assert read_artifact(upgraded.xml) == b"<OldInvoice/>"
         assert upgraded.total_amount == Decimal("119")
         assert upgraded.net_amount == 0
         assert upgraded.line_items.get().line_total == 0
@@ -100,19 +103,33 @@ def test_extraction_migration_preserves_receipt_evidence(old_name):
         upgraded = apps.get_model("django_xrechnung", "ValidationAttempt").objects.get(
             pk=attempt.pk
         )
-        assert bytes(upgraded.report) == b"legacy report"
+        assert read_artifact(upgraded.report) == b"legacy report"
         assert upgraded.evidence == {"legacy": True}
         assert upgraded.parsed == upgraded.reconciliation == {}
         assert upgraded.parsing_state == upgraded.reconciliation_state == "not_run"
-        assert bytes(upgraded.document.original) == data
+        assert read_artifact(upgraded.document.original) == data
         if old_name.startswith("0006"):
-            assert bytes(upgraded.extracted_xml) == b"<legacy/>"
+            assert read_artifact(upgraded.extracted_xml) == b"<legacy/>"
             assert (
                 upgraded.extracted_xml_sha256
                 == hashlib.sha256(b"<legacy/>").hexdigest()
             )
         else:
             assert not upgraded.extracted_xml and upgraded.extracted_xml_sha256 == ""
+
+        # Reversing 0010 writes the documents back into the columns. This is the
+        # path that has to work if a deployment rolls back: the rows are rewritten
+        # and the file columns dropped in the same transaction.
+        executor = MigrationExecutor(connection)
+        executor.migrate(old)
+        old_apps = executor.loader.project_state(old).apps
+        restored = old_apps.get_model(
+            "django_xrechnung", "ValidationAttempt"
+        ).objects.get(pk=attempt.pk)
+        assert bytes(restored.report) == b"legacy report"
+        assert bytes(restored.document.original) == data
+        if old_name.startswith("0006"):
+            assert bytes(restored.extracted_xml) == b"<legacy/>"
     finally:
         MigrationExecutor(connection).migrate(latest)
 
@@ -142,11 +159,11 @@ def test_format_migration_marks_legacy_without_rewriting_artifacts():
         current = apps.get_model("django_xrechnung", "XRechnungInvoice").objects.get(
             pk=invoice.pk
         )
-        assert (
-            current.xml_content == "<legacy/>"
-            and bytes(current.pdf_content) == b"%PDF-legacy"
-        )
-        assert current.validation_report == "old report"
+        # 0010 moved these into storage; the point of the test is that their bytes
+        # are unchanged by the format migration and the move.
+        assert read_artifact(current.xml) == b"<legacy/>"
+        assert read_artifact(current.pdf) == b"%PDF-legacy"
+        assert read_artifact(current.validation_report) == b"old report"
         assert (current.xml_syntax, current.xml_profile, current.pdf_mode) == (
             "ubl",
             "xrechnung_3",
@@ -154,6 +171,9 @@ def test_format_migration_marks_legacy_without_rewriting_artifacts():
         )
         assert current.evidence["provenance"] == "legacy-unattested"
         assert not current.xml_sha256 and not current.hybrid_report
+        # A fresh executor: the one above has a stale record of what is applied, and
+        # 0010's data migration makes the reverse plan depend on it.
+        executor = MigrationExecutor(connection)
         executor.migrate(old)
         old_apps = executor.loader.project_state(old).apps
         restored = old_apps.get_model(

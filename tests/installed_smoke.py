@@ -50,6 +50,7 @@ from django.test import Client  # noqa: E402
 from django.urls import include, path  # noqa: E402
 
 import django_xrechnung  # noqa: E402
+from django_xrechnung.artifacts import read_artifact  # noqa: E402
 from django_xrechnung.inbound import create_inbox, ingest_document  # noqa: E402
 from django_xrechnung.models import XRechnungLineItem  # noqa: E402
 from django_xrechnung.services import (  # noqa: E402
@@ -152,7 +153,7 @@ for kind in ("381", "384"):
 inbox = create_inbox(user=user, name="Installed receipt test")
 receipt, created = ingest_document(inbox.pk, invoice.xml_content.encode(), user=user)
 assert created and receipt.latest_attempt.validation_state == "accepted"
-assert bytes(receipt.original) == invoice.xml_content.encode()
+assert read_artifact(receipt.original) == invoice.xml_content.encode()
 repeated, created = ingest_document(inbox.pk, invoice.xml_content.encode(), user=user)
 assert not created and repeated.pk == receipt.pk and repeated.attempts.count() == 1
 print(

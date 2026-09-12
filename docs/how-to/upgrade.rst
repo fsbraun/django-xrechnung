@@ -56,6 +56,25 @@ Reversing ``0009`` drops the format selections, hashes and the hybrid report. On
 have issued CII or hybrid documents, retain this schema and use a tested backup
 restore procedure when rolling back the application.
 
+Migration ``0010`` moves issued documents and received originals out of the
+database into a Django storage. The blob columns are renamed aside, every document
+is written to the storage configured by ``ARTIFACTS`` (by default ``MEDIA_ROOT``
+under ``xrechnung/{kind}/{year}/``), and only then are the columns dropped, so no
+document is lost. Reversing ``0010`` copies the files back into the columns; it
+does not delete them from storage, because an invoice or receipt may be the only
+record of one. Configure ``ARTIFACTS`` **before** migrating if the default location
+is not where these documents belong: the migration writes to whatever is configured
+when it runs, and re-configuring afterwards does not move what was already written.
+Back up both the database and the storage before and after.
+
+Code reading ``invoice.xml_content`` or ``invoice.pdf_content`` keeps working; both
+are read-only properties over the stored files now. Code reading
+``bytes(receipt.original)``, ``bytes(attempt.report)`` or ``attempt.extracted_xml``
+directly must use ``django_xrechnung.artifacts.read_artifact()`` instead, which
+reopens the file so repeated reads return the same bytes. A download of a document
+whose file is missing from storage answers ``410 Gone`` rather than an error page.
+See :doc:`retention` for moving and retiring stored documents.
+
 PDF template overrides receive frozen invoice values instead of a live ORM model;
 field access and choice display labels remain available. Replace related-object
 queries or model-method calls in overrides with the supplied values. The existing

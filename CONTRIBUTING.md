@@ -3,15 +3,20 @@
 Install the development tools from a checkout:
 
 ```bash
-python -m pip install -e '.[test,postgres]' build ruff
+python -m pip install -e '.[test,postgres]' build ruff bandit
 python -m django_xrechnung.verapdf /path/to/verapdf --java java
 KOSIT_HOME=/path/to/kosit VERAPDF_JAR=/path/to/verapdf/cli-1.30.2.jar JAVA_BIN=java python -m pytest --require-kosit --require-hybrid --cov=django_xrechnung --cov-branch --cov-report=term-missing
 python -m django check --settings=tests.settings
 python -m django makemigrations --check --dry-run --settings=tests.settings
 ruff check django_xrechnung tests docs example
+bandit -q -c pyproject.toml -r django_xrechnung
 make -C docs html
 python -m build
 ```
+
+`pre-commit install` runs the ruff and bandit gates before each commit, so a
+failure surfaces locally rather than in CI. Formatting is not gated: keep new
+code in the style of what surrounds it.
 
 The docs Makefile creates `docs/.venv` and installs `docs/requirements.txt`.
 Run `make -C docs linkcheck` for external links and `make -C docs clean` to

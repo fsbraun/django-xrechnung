@@ -171,7 +171,8 @@ def test_inconsistent_persisted_totals_rejected(invoice):
 
 
 def test_empty_draft_and_unchecked_xml(invoice):
-    invoice.xml_content = "<Invoice>unchecked</Invoice>"
+    # The stored file, not the read-only compatibility property.
+    invoice.xml = "smuggled-invoice.xml"
     with pytest.raises(ValidationError, match="artifacts"):
         invoice.save()
     with pytest.raises(ValidationError, match="artifacts"):

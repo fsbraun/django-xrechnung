@@ -1,9 +1,11 @@
+import os
 from pathlib import Path
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from lxml import etree
 
+from django_xrechnung.artifacts import read_artifact
 from django_xrechnung.config import config
 from django_xrechnung.services import finalize_invoice
 from django_xrechnung.validation import (
@@ -107,12 +109,43 @@ def test_settings_override_pyproject_and_changes_take_effect(settings, tmp_path)
         config.get("PAGINATION_SIZE")
 
 
+def test_a_project_without_a_pyproject_falls_back_to_the_defaults(settings, tmp_path):
+    settings.BASE_DIR = tmp_path
+    settings.DJANGO_XRECHNUNG = {}
+    assert config.get("PAGINATION_SIZE") == 20
+    assert config.get("KOSIT_HOME") == ""
+
+
+def test_an_unparsable_pyproject_is_reported_not_ignored(settings, tmp_path):
+    """Silently falling back would run with settings nobody wrote."""
+    settings.BASE_DIR = tmp_path
+    (tmp_path / "pyproject.toml").write_text("[tool.django-xrechnung\nbroken")
+    settings.DJANGO_XRECHNUNG = {}
+    with pytest.raises(ImproperlyConfigured, match="Cannot read XRechnung config"):
+        config.get("PAGINATION_SIZE")
+
+
+def test_an_unreadable_pyproject_is_reported_not_ignored(settings, tmp_path):
+    settings.BASE_DIR = tmp_path
+    target = tmp_path / "pyproject.toml"
+    target.write_text("[tool.django-xrechnung]\nPAGINATION_SIZE = 7\n")
+    target.chmod(0o000)
+    settings.DJANGO_XRECHNUNG = {}
+    try:
+        if os.access(target, os.R_OK):  # running as root; the mode is not enforced
+            pytest.skip("file permissions are not enforced for this user")
+        with pytest.raises(ImproperlyConfigured, match="Cannot read XRechnung config"):
+            config.get("PAGINATION_SIZE")
+    finally:
+        target.chmod(0o600)
+
+
 @pytest.mark.kosit
 @pytest.mark.django_db
 def test_official_validator_accepts_generated_invoice(invoice):
     finished = finalize_invoice(invoice)
     assert finished.status == "finalized"
-    assert "accept" in finished.validation_report
+    assert "accept" in read_artifact(finished.validation_report).decode()
     assert finished.pdf_content.startswith(b"%PDF-")
 
 

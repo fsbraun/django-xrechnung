@@ -280,6 +280,7 @@ def finalize_invoice(invoice):
     Permissions belong to the caller (admin/view); trusted Python integrations can
     call this service directly. No remote service receives invoice data.
     """
+    from .artifacts import store_artifacts
     from .cii import PROFILES, render_cii, require_cii
     from .config import config
     from .hybrid import checker, validate_hybrid
@@ -360,16 +361,25 @@ def finalize_invoice(invoice):
             }
 
         now = timezone.now()
+        # Written before the row is marked finalized, so a storage failure leaves a
+        # draft rather than an invoice pointing at files that do not exist.
+        store_artifacts(
+            current,
+            xml=xml,
+            pdf=pdf,
+            validation_report=report.encode("utf-8"),
+            hybrid_report=hybrid.report.encode("utf-8") if hybrid else None,
+        )
         models.QuerySet.update(
             XRechnungInvoice.objects.using(using).filter(pk=current.pk),
             status=XRechnungInvoice.Status.FINALIZED,
-            xml_content=xml.decode("utf-8"),
-            pdf_content=pdf,
-            validation_report=report,
+            xml=current.xml.name,
+            pdf=current.pdf.name,
+            validation_report=current.validation_report.name,
             validator_version=VALIDATOR_LABEL,
             **hashes,
             evidence=evidence,
-            hybrid_report=hybrid.report if hybrid else "",
+            hybrid_report=current.hybrid_report.name,
             finalized_at=now,
             updated_at=now,
         )

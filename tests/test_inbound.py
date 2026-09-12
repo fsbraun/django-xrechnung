@@ -8,12 +8,14 @@ from threading import Barrier
 import pytest
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.base import ContentFile
 from django.db import close_old_connections, transaction
 from django.db.models.deletion import ProtectedError
 
+from django_xrechnung.artifacts import read_artifact
 from django_xrechnung.inbound import create_inbox, ingest_document, retry_document
 from django_xrechnung.inbound_processing import ProcessingFailure, run_bounded
-from django_xrechnung.models import ReceivedDocument, ValidationAttempt
+from django_xrechnung.models import Inbox, ReceivedDocument, ValidationAttempt
 from django_xrechnung.services import finalize_invoice
 from tests.validation_helpers import fake_kosit_home
 
@@ -53,7 +55,7 @@ def test_receipt_is_exact_scoped_and_idempotent(inbox, receiver):
     doc, created = receive(inbox, receiver, io.BytesIO(data), filename="original.xml")
     again, repeated = receive(inbox, receiver, data, filename="renamed.xml")
     assert created and not repeated and doc.pk == again.pk
-    assert bytes(doc.original) == data and doc.size == len(data)
+    assert read_artifact(doc.original) == data and doc.size == len(data)
     assert again.filename == "original.xml"
     assert doc.attempts.count() == 1
     second = create_inbox(user=receiver, name="Other")
@@ -70,7 +72,7 @@ def test_receipt_is_exact_scoped_and_idempotent(inbox, receiver):
 )
 def test_malformed_or_entities_retained(inbox, receiver, data):
     doc, _ = receive(inbox, receiver, data)
-    assert bytes(doc.original) == data
+    assert read_artifact(doc.original) == data
     assert doc.latest_attempt.validation_state == "rejected"
     assert doc.latest_attempt.findings
 
@@ -118,7 +120,7 @@ def test_processing_limits_preserve_receipt(inbox, receiver, settings, limits, x
     settings.DJANGO_XRECHNUNG = {"INBOUND_LIMITS": limits}
     doc, _ = receive(inbox, receiver, xml)
     assert doc.latest_attempt.validation_state == "rejected"
-    assert bytes(doc.original) == xml
+    assert read_artifact(doc.original) == xml
 
 
 def test_commit_precedes_processor_failure_and_retry_appends(
@@ -176,6 +178,35 @@ def test_immutable_evidence_and_no_outbound_finalization(inbox, receiver):
         finalize_invoice(doc)
 
 
+def test_evidence_cannot_be_written_in_bulk(inbox, receiver):
+    """Bulk paths bypass save(), so each one has to refuse in its own right."""
+    doc, _ = receive(inbox, receiver)
+    attempt = doc.latest_attempt
+    for item in (inbox, doc, attempt):
+        manager = type(item).objects
+        with pytest.raises(ValidationError, match="with instance.save"):
+            manager.bulk_create([item])
+        with pytest.raises(ValidationError, match="cannot be updated"):
+            manager.bulk_update([item], ["pk"])
+        with pytest.raises(ValidationError, match="cannot be deleted"):
+            manager.all().delete()
+    assert ReceivedDocument.objects.filter(pk=doc.pk).exists()
+
+
+def test_evidence_is_invisible_to_users_who_are_not_signed_in(inbox, receiver):
+    from django.contrib.auth.models import AnonymousUser
+
+    doc, _ = receive(inbox, receiver)
+    for model in (Inbox, ReceivedDocument, ValidationAttempt):
+        assert not model.objects.visible_to(AnonymousUser()).exists()
+
+    receiver.is_active = False
+    receiver.save()
+    for model in (Inbox, ReceivedDocument, ValidationAttempt):
+        assert not model.objects.visible_to(receiver).exists()
+    assert ReceivedDocument.objects.filter(pk=doc.pk).exists()
+
+
 def test_output_and_time_limits_kill_processors():
     with pytest.raises(ProcessingFailure, match="output"):
         run_bounded(
@@ -211,7 +242,7 @@ def test_missing_validator_leaves_retryable_receipt(inbox, receiver, settings):
     doc, _ = receive(inbox, receiver, data)
     assert doc.latest_attempt.validation_state == "unavailable"
     assert doc.latest_attempt.processing_state == "failed"
-    assert bytes(doc.original) == data
+    assert read_artifact(doc.original) == data
 
 
 @pytest.mark.concurrency
@@ -291,7 +322,7 @@ def test_retry_applies_new_limits_without_changing_old_evidence(
     assert newer.evidence["limits"]["input_bytes"] == 1
     old.refresh_from_db()
     assert old.evidence["limits"]["input_bytes"] > 1
-    assert bytes(doc.original) == b"<other/>"
+    assert read_artifact(doc.original) == b"<other/>"
 
 
 def test_forged_primary_key_cannot_overwrite(inbox, receiver):
@@ -299,9 +330,12 @@ def test_forged_primary_key_cannot_overwrite(inbox, receiver):
 
     doc, _ = receive(inbox, receiver)
     with pytest.raises(IntegrityError), transaction.atomic():
-        ReceivedDocument(id=doc.pk, inbox=inbox, original=b"replacement").save()
+        ReceivedDocument(
+            id=doc.pk, inbox=inbox,
+            original=ContentFile(b"replacement", name="r.bin"),
+        ).save()
     doc.refresh_from_db()
-    assert bytes(doc.original) == b"<other/>"
+    assert read_artifact(doc.original) == b"<other/>"
 
 
 @pytest.mark.parametrize(
@@ -348,7 +382,7 @@ def test_validator_failures_bounded_and_retained(
     )
     assert doc.latest_attempt.validation_state == "unavailable"
     assert (tmp_path / "validator-started").exists()
-    assert len(doc.latest_attempt.report) <= 1024 * 1024
+    assert len(read_artifact(doc.latest_attempt.report)) <= 1024 * 1024
     assert ReceivedDocument.objects.get(pk=doc.pk).original
 
 

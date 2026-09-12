@@ -13,6 +13,7 @@ from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import DetailView, ListView
 
+from .artifacts import read_artifact
 from .config import config
 from .models import XRechnungInvoice
 from .pdf import PDFUnavailable
@@ -69,12 +70,6 @@ class XRechnungInvoiceListView(InvoiceAccessMixin, ListView):
         queryset = (
             super()
             .get_queryset()
-            .defer(
-                "xml_content",
-                "pdf_content",
-                "validation_report",
-                "hybrid_report",
-            )
         )
         supplier = self.request.GET.get("supplier")
         if supplier:
@@ -190,12 +185,7 @@ class XRechnungInvoiceApiView:
     @require_GET
     @api_permission
     def invoice_list_api(request):
-        invoices = invoices_for(request.user).defer(
-            "xml_content",
-            "pdf_content",
-            "validation_report",
-            "hybrid_report",
-        )
+        invoices = invoices_for(request.user)
         if request.GET.get("supplier"):
             invoices = invoices.filter(supplier_name__icontains=request.GET["supplier"])
         return JsonResponse(
@@ -264,7 +254,12 @@ def download(request, pk, extension):
             {"error": "Finalize and validate the invoice before downloading."},
             status=409,
         )
-    content = invoice.xml_content if extension == "xml" else bytes(invoice.pdf_content)
+    stored = invoice.xml if extension == "xml" else invoice.pdf
+    if not stored:
+        return JsonResponse(
+            {"error": "The issued document is no longer in storage."}, status=410
+        )
+    content = read_artifact(stored)
     response = HttpResponse(
         content,
         content_type="application/xml" if extension == "xml" else "application/pdf",

@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from django_xrechnung.artifacts import read_artifact
 from django_xrechnung.models import XRechnungInvoice
 from django_xrechnung.validation import ValidatorUnavailable
 from example.demo.first_invoice import create_demo_invoice
@@ -93,7 +94,7 @@ def test_receive_demo_preserves_first_attempt(demo_runtime, demo_owner):
     output = StringIO()
     call_command(ReceiveCommand(), owner=demo_owner.username, stdout=output)
     receipt = ReceivedDocument.objects.get()
-    assert bytes(receipt.original) == invoice.xml_content.encode("utf-8")
+    assert read_artifact(receipt.original) == invoice.xml_content.encode("utf-8")
     assert receipt.attempts.count() == 2
     assert all(a.reconciliation_state == "accepted" for a in receipt.attempts.all())
     assert "created=False" in output.getvalue()

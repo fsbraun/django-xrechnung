@@ -10,6 +10,14 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, router, transaction
 from django.utils.translation import gettext_lazy as _
 
+from .artifacts import (
+    artifact_storage,
+    hybrid_report_path,
+    invoice_pdf_path,
+    invoice_xml_path,
+    read_artifact,
+    validation_report_path,
+)
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt  # noqa: F401
 
 # Characters that XML 1.0 forbids outright: the C0 controls except tab, newline
@@ -293,12 +301,32 @@ class XRechnungInvoice(models.Model):
         default=Status.DRAFT,
         editable=False,
     )
-    xml_content = models.TextField(_("XML content"), blank=True, editable=False)
-    pdf_content = models.BinaryField(
-        _("PDF content"), blank=True, default=bytes, editable=False
+    # Files, not columns: these grow with every issued invoice and must be keepable
+    # for the statutory retention period. The hashes below stay in the database,
+    # because they are what the evidence manifest attests.
+    xml = models.FileField(
+        _("XML"),
+        blank=True,
+        storage=artifact_storage,
+        upload_to=invoice_xml_path,
+        max_length=500,
+        editable=False,
     )
-    validation_report = models.TextField(
-        _("Validation report"), blank=True, editable=False
+    pdf = models.FileField(
+        _("PDF"),
+        blank=True,
+        storage=artifact_storage,
+        upload_to=invoice_pdf_path,
+        max_length=500,
+        editable=False,
+    )
+    validation_report = models.FileField(
+        _("Validation report"),
+        blank=True,
+        storage=artifact_storage,
+        upload_to=validation_report_path,
+        max_length=500,
+        editable=False,
     )
     validator_version = models.CharField(
         _("Validator version"), max_length=100, blank=True, editable=False
@@ -313,7 +341,14 @@ class XRechnungInvoice(models.Model):
         _("Report SHA-256"), max_length=64, blank=True, editable=False
     )
     evidence = models.JSONField(_("Evidence"), default=dict, blank=True, editable=False)
-    hybrid_report = models.TextField(_("Hybrid report"), blank=True, editable=False)
+    hybrid_report = models.FileField(
+        _("Hybrid report"),
+        blank=True,
+        storage=artifact_storage,
+        upload_to=hybrid_report_path,
+        max_length=500,
+        editable=False,
+    )
     finalized_at = models.DateTimeField(
         _("Finalized at"), null=True, blank=True, editable=False
     )
@@ -344,6 +379,16 @@ class XRechnungInvoice(models.Model):
             "381": "Rechnungskorrektur (Gutschrift)",
             "384": "Berichtigte Rechnung",
         }.get(self.invoice_type, "Rechnung")
+
+    @property
+    def xml_content(self):
+        """The issued XML as text. Compatibility reader for the stored file."""
+        return read_artifact(self.xml).decode("utf-8")
+
+    @property
+    def pdf_content(self):
+        """The issued PDF as bytes. Compatibility reader for the stored file."""
+        return read_artifact(self.pdf)
 
     @property
     def output_format(self):
@@ -439,8 +484,11 @@ class XRechnungInvoice(models.Model):
                 raise ValidationError(_("Finalized invoices cannot be edited."))
             protected = (
                 "status",
-                "xml_content",
-                "pdf_content",
+                # The stored files themselves, not the compatibility readers: those
+                # are properties now and would compare equal while the real fields
+                # went unguarded.
+                "xml",
+                "pdf",
                 "validation_report",
                 "validator_version",
                 "xml_sha256",

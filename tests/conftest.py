@@ -7,6 +7,19 @@ from django.contrib.auth.models import Permission
 from django_xrechnung.models import XRechnungInvoice, XRechnungLineItem
 
 
+@pytest.fixture(autouse=True)
+def artifact_media(settings, tmp_path_factory, worker_id):
+    """Every test writes its documents into its own directory.
+
+    Artifacts are files, so without this they accumulate wherever the tests were
+    started from, and one test could read what another one wrote.
+    """
+    settings.MEDIA_ROOT = str(
+        tmp_path_factory.mktemp(f"media-{worker_id}", numbered=True)
+    )
+    return settings.MEDIA_ROOT
+
+
 @pytest.fixture
 def accountant(db, django_user_model):
     user = django_user_model.objects.create_user(

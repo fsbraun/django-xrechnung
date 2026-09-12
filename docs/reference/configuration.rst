@@ -49,6 +49,9 @@ when an invoice is finalized or a receipt admitted.
    * - ``VERAPDF_JAR``
      - ``""``
      - Pinned veraPDF 1.30.2 CLI jar; required only for Factur-X hybrid issuance.
+   * - ``ARTIFACTS``
+     - ``{}``
+     - Where issued documents and received originals are written; see below.
 
 ``KOSIT_URL`` changes only how a document reaches the validator, not which rules
 apply or how a verdict is read: see :doc:`../how-to/install` for what to run and
@@ -57,6 +60,82 @@ what the daemon does not check. ``KOSIT_HOME`` stays required either way.
 One configuration snapshot is used for all stages of a finalization. XML input,
 reports and diagnostics are bounded; hybrid PDF size is capped by ``expanded_bytes``.
 Missing tools, corrupt installations and limit violations leave the draft unissued.
+
+Artifacts
+---------
+
+Issued XML and PDF, validation reports, and received originals are files, not
+database columns. The database keeps their paths and hashes; the bytes go to a
+Django storage. Nothing is stored in the database, so the tables stay small and
+the documents can be moved onto cheaper storage without touching the schema.
+
+.. list-table:: ``ARTIFACTS`` keys
+   :header-rows: 1
+   :widths: 20 20 60
+
+   * - Key
+     - Default
+     - Meaning
+   * - ``BACKEND``
+     - ``"django"``
+     - ``"django"`` for a plain ``FileField``, or ``"filer"`` for django-filer.
+   * - ``STORAGE``
+     - ``""``
+     - Alias in Django's ``STORAGES``. Empty uses the default storage.
+   * - ``PATTERN``
+     - ``"xrechnung/{kind}/{year}/{name}"``
+     - Path within the storage. ``django`` backend only.
+   * - ``FOLDER``
+     - ``""``
+     - Media-library folder path. Required by, and only valid for, ``filer``.
+
+``PATTERN`` and ``FOLDER`` accept ``{kind}``, ``{name}``, ``{year}``, ``{month}``,
+``{number}`` (the invoice number, sanitised) and ``{pk}``. Any other placeholder
+raises ``ImproperlyConfigured`` rather than being written out literally.
+
+The default writes to ``MEDIA_ROOT`` through the default storage:
+
+.. code-block:: python
+
+   DJANGO_XRECHNUNG = {
+       "ARTIFACTS": {
+           "STORAGE": "archive",
+           "PATTERN": "invoices/{year}/{month}/{number}-{kind}.{name}",
+       },
+   }
+
+   STORAGES = {
+       "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+       "archive": {"BACKEND": "storages.backends.s3.S3Storage"},
+       "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+   }
+
+django-filer
+~~~~~~~~~~~~
+
+Install the extra and name the folder documents are filed under. The folder is
+required: without one, invoices would land at the media-library root.
+
+.. code-block:: console
+
+   python -m pip install 'django-xrechnung[filer]'
+
+.. code-block:: python
+
+   DJANGO_XRECHNUNG = {
+       "ARTIFACTS": {"BACKEND": "filer", "FOLDER": "XRechnung/{kind}/{year}"},
+   }
+
+Files are written to filer's private storage and registered in the library under
+the folders the pattern names, which are created as needed. ``PATTERN`` does not
+apply: filer owns the on-disk layout, and ``FOLDER`` is what the library shows.
+Registering a file that is already in the library moves it rather than duplicating
+it.
+
+Changing ``ARTIFACTS`` does not move documents that were already written. The
+paths in the database still point at where each one was stored, so a change
+applies to what is issued or received next. See :doc:`../how-to/retention` for
+moving and retiring stored documents.
 
 Seller defaults
 ---------------

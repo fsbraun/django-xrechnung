@@ -9,9 +9,11 @@ from django.core.exceptions import (
     PermissionDenied,
     ValidationError,
 )
+from django.core.files.base import ContentFile
 from django.db import connections, router, transaction
 from django.utils.translation import gettext_lazy as _
 
+from .artifacts import file_in_library, read_artifact
 from .config import config
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt
 from .inbound_processing import ReceiptResult, process_receipt
@@ -121,12 +123,14 @@ def ingest_document(inbox_id, source, *, user, filename="", media_type=""):
             inbox=inbox,
             sha256=checksum,
             defaults={
-                "original": original,
+                "original": ContentFile(original, name="receipt.bin"),
                 "size": len(original),
                 "filename": filename,
                 "media_type": media_type,
             },
         )
+    if created:
+        file_in_library(document.original, kind="receipt", instance=document)
     if created:
         _attempt(document.pk, using, settings, limits)
     return document, created
@@ -161,7 +165,7 @@ def _attempt(document_id, using, settings, limits):
                 raise ValueError(
                     "Stored document exceeds the current processing byte limit."
                 )
-            result = process_receipt(bytes(document.original), settings, limits)
+            result = process_receipt(read_artifact(document.original), settings, limits)
         except Exception:
             # The receipt has already committed; unexpected processors cannot erase it.
             result = ReceiptResult(
@@ -170,6 +174,13 @@ def _attempt(document_id, using, settings, limits):
                 findings=["Unexpected processing failure; original bytes retained."],
                 evidence={"limits": limits},
             )
-        return ValidationAttempt.objects.using(using).create(
-            document=document, **asdict(result)
+        values = asdict(result)
+        for field in ("report", "extracted_xml"):
+            data = values.pop(field)
+            values[field] = ContentFile(data, name=f"{field}.xml") if data else ""
+        attempt = ValidationAttempt.objects.using(using).create(
+            document=document, **values
         )
+        for field in ("report", "extracted_xml"):
+            file_in_library(getattr(attempt, field), kind=field, instance=document)
+        return attempt

@@ -7,6 +7,14 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from .artifacts import (
+    artifact_storage,
+    attempt_extracted_path,
+    attempt_report_path,
+    read_artifact,
+    receipt_original_path,
+)
+
 
 class EvidenceQuerySet(models.QuerySet):
     def update(self, **kwargs):
@@ -83,7 +91,16 @@ class ReceivedDocument(ImmutableEvidence):
         on_delete=models.PROTECT,
         related_name="documents",
     )
-    original = models.BinaryField(_("Original document"), editable=False, blank=True)
+    # The received bytes are kept unchanged for as long as the law requires, so they
+    # live in storage rather than in a table that only ever grows.
+    original = models.FileField(
+        _("Original document"),
+        blank=True,
+        storage=artifact_storage,
+        upload_to=receipt_original_path,
+        max_length=500,
+        editable=False,
+    )
     sha256 = models.CharField(_("SHA-256 digest"), max_length=64, editable=False)
     size = models.PositiveBigIntegerField(_("Size"), editable=False)
     filename = models.CharField(_("Filename"), max_length=255, blank=True)
@@ -100,9 +117,12 @@ class ReceivedDocument(ImmutableEvidence):
         ]
 
     def save(self, *args, **kwargs):
-        self.original = bytes(self.original)
-        self.sha256 = hashlib.sha256(self.original).hexdigest()
-        self.size = len(self.original)
+        # sha256 and size describe the admitted bytes and are set once, here, so a
+        # receipt can never disagree with the file it points at.
+        if self._state.adding and not self.sha256:
+            data = read_artifact(self.original)
+            self.sha256 = hashlib.sha256(data).hexdigest()
+            self.size = len(data)
         return super().save(*args, **kwargs)
 
     @property
@@ -154,8 +174,13 @@ class ValidationAttempt(ImmutableEvidence):
         _("Detected media type"), max_length=100, blank=True
     )
     findings = models.JSONField(_("Findings"), default=list, blank=True)
-    report = models.BinaryField(
-        _("Validation report"), blank=True, default=bytes, editable=False
+    report = models.FileField(
+        _("Validation report"),
+        blank=True,
+        storage=artifact_storage,
+        upload_to=attempt_report_path,
+        max_length=500,
+        editable=False,
     )
     report_sha256 = models.CharField(
         _("Validation report SHA-256 digest"),
@@ -163,8 +188,13 @@ class ValidationAttempt(ImmutableEvidence):
         blank=True,
         editable=False,
     )
-    extracted_xml = models.BinaryField(
-        _("Extracted XML"), blank=True, default=bytes, editable=False
+    extracted_xml = models.FileField(
+        _("Extracted XML"),
+        blank=True,
+        storage=artifact_storage,
+        upload_to=attempt_extracted_path,
+        max_length=500,
+        editable=False,
     )
     extracted_xml_sha256 = models.CharField(
         _("Extracted XML SHA-256 digest"),
@@ -181,12 +211,14 @@ class ValidationAttempt(ImmutableEvidence):
         verbose_name_plural = _("Validation attempts")
 
     def save(self, *args, **kwargs):
-        self.extracted_xml = bytes(self.extracted_xml)
-        self.extracted_xml_sha256 = (
-            hashlib.sha256(self.extracted_xml).hexdigest() if self.extracted_xml else ""
-        )
-        self.report = bytes(self.report)
-        self.report_sha256 = (
-            hashlib.sha256(self.report).hexdigest() if self.report else ""
-        )
+        # Digests of what was actually stored, computed once when the attempt is
+        # created; the files themselves are immutable afterwards.
+        for field, digest_field in (
+            ("report", "report_sha256"),
+            ("extracted_xml", "extracted_xml_sha256"),
+        ):
+            stored = getattr(self, field)
+            if stored and not getattr(self, digest_field):
+                digest = hashlib.sha256(read_artifact(stored)).hexdigest()
+                setattr(self, digest_field, digest)
         return super().save(*args, **kwargs)
