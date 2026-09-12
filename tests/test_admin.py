@@ -16,6 +16,7 @@ from django_xrechnung.models import (
     XRechnungInvoice,
     XRechnungLineItem,
 )
+from tests.validation_helpers import accepted_validation
 
 pytestmark = pytest.mark.django_db
 
@@ -156,7 +157,7 @@ def test_admin_finalization_action_and_readonly_finalized_invoice(
     client, accountant, invoice, monkeypatch
 ):
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_xml", lambda xml: "accepted-report"
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
     client.force_login(accountant)
     response = client.post(

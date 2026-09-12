@@ -8,9 +8,5 @@ class DjangoXrechnungConfig(AppConfig):
     verbose_name = _("Django XRechnung")
 
     def ready(self):
-        """
-        Perform initialization tasks when Django starts.
-        This method is called when the app is ready.
-        """
-        # Import signal handlers or perform other initialization
-        pass
+        """Register the configuration checks once the app registry is populated."""
+        from . import checks  # noqa: F401

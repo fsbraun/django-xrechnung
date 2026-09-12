@@ -60,7 +60,7 @@ TEMPLATES = [
 
 # Database. SQLite is the default; set XRECHNUNG_TEST_DB=postgres to run the
 # documented PostgreSQL matrix entry, which the concurrency tests require because
-# SQLite has no real row locking. See docs/how-to/develop.rst.
+# SQLite has no real row locking. See CONTRIBUTING.md.
 TEST_DATABASE_BACKEND = os.environ.get("XRECHNUNG_TEST_DB", "sqlite").lower()
 
 if TEST_DATABASE_BACKEND in {"postgres", "postgresql"}:
@@ -121,6 +121,10 @@ TESTING = True
 
 DJANGO_XRECHNUNG = {
     "KOSIT_HOME": os.environ.get("KOSIT_HOME", ""),
+    # Set KOSIT_URL to validate through one long-lived validator instead of starting
+    # a process per document. See docs/how-to/install.rst.
+    "KOSIT_URL": os.environ.get("KOSIT_URL", ""),
+    "VERAPDF_JAR": os.environ.get("VERAPDF_JAR", ""),
     "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
     "VALIDATOR_TIMEOUT": int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60")),
 }

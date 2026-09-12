@@ -83,6 +83,10 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         "status",
         "finalized_at",
         "validator_version",
+        "xml_sha256",
+        "pdf_sha256",
+        "report_sha256",
+        "evidence",
         "created_at",
         "updated_at",
         "downloads",
@@ -98,6 +102,9 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                     "status",
                     "invoice_date",
                     "service_date",
+                    "xml_syntax",
+                    "xml_profile",
+                    "pdf_mode",
                     "buyer_reference",
                     "downloads",
                 )
@@ -190,6 +197,10 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                 "fields": (
                     "finalized_at",
                     "validator_version",
+                    "xml_sha256",
+                    "pdf_sha256",
+                    "report_sha256",
+                    "evidence",
                     "created_at",
                     "updated_at",
                 ),
@@ -298,7 +309,12 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             super()
             .get_queryset(request)
             .visible_to(request.user)
-            .defer("xml_content", "pdf_content", "validation_report")
+            .defer(
+                "xml_content",
+                "pdf_content",
+                "validation_report",
+                "hybrid_report",
+            )
         )
 
     def get_readonly_fields(self, request, obj=None):

@@ -13,7 +13,7 @@ Services
 .. py:function:: django_xrechnung.services.finalize_invoice(invoice)
 
    Reload a saved invoice and its lines under a transaction lock, validate,
-   generate XML and PDF, and store both with the KoSIT report. Returns the refreshed
+   freeze calculated values, generate the selected XML and PDF, and store both with the KoSIT report. Returns the refreshed
    invoice. Save pending changes before calling. Repeated calls on a finalized
    invoice return its stored artifacts. Caller authorization is the integration's
    responsibility.
@@ -44,6 +44,41 @@ Services
    ``ValidationError`` and leaves no partial copy. Callers enforce authorization.
    See :doc:`../how-to/adjustments` for the review and issuance workflow.
 
+Validation
+----------
+
+Two entry points, for two kinds of input. Both end at the same pinned validator.
+
+.. py:function:: django_xrechnung.validation.validate_document(xml, *, settings=None)
+
+   Validate arbitrary, possibly hostile bytes. Detects syntax and profile, bounds
+   size, depth and time, and runs every step in a separate resource-limited process.
+   Returns a ``ReceiptResult``: ``validation_state``, original ``report`` bytes,
+   findings, parsed values, reconciliation, profile and tool evidence. Use this for
+   anything you did not generate yourself. The existing ``validate_xml(xml)``
+   report-or-exception API remains available and calls this function.
+
+.. py:function:: django_xrechnung.validation.validate_generated(xml, *, syntax, profile, settings)
+
+   Validate bytes this package just serialized, as ``finalize_invoice()`` does.
+   ``syntax`` is an invoice ``xml_syntax`` value and ``profile`` the identifier the
+   document must declare; nothing is re-detected, and the untrusted-input pipeline is
+   skipped. A cheap in-process check confirms the document declares the selected
+   syntax and profile before the validator runs. Returns a ``ValidationOutcome``
+   with ``validation_state`` (``accepted`` or ``rejected``), ``report``, ``findings``,
+   ``evidence`` and ``profile``. Anything that prevents a verdict — a missing or
+   modified installation, a timeout, an unreadable report — raises
+   ``ValidatorUnavailable`` rather than being recorded as an invoice outcome.
+
+   Never call this on input you did not produce: it applies none of the bounds that
+   make ``validate_document`` safe for untrusted documents.
+
+.. py:function:: django_xrechnung.validation.require_accepted(result)
+
+   Return the report text of an accepted result from either function; raise
+   ``ValidationError`` for a rejected one and ``ValidatorUnavailable`` when no
+   verdict was reached.
+
 Invoice model
 -------------
 
@@ -67,9 +102,14 @@ Invoice model
   reverse relation ``adjustments``) and ``adjustment_reason`` (500 characters).
 * VAT exemption: ``tax_exemption_reason`` (500 characters), required when E lines
   are present, and empty otherwise at finalization.
+* Output: ``xml_syntax`` (``ubl``/``cii``), ``xml_profile`` (``xrechnung_3``/
+  ``facturx_en16931``), and ``pdf_mode`` (``plain``/``facturx``).
 * Calculated fields: ``net_amount``, ``tax_amount``, ``total_amount``.
 * Stored artifacts: ``xml_content`` (text), ``pdf_content`` (binary),
-  ``validation_report`` (text), and ``validator_version``.
+  ``validation_report`` (text), and ``validator_version``. New issuance also stores
+  ``xml_sha256``, ``pdf_sha256``, ``report_sha256``, and an ``evidence`` manifest.
+  Hybrid issuance additionally retains ``hybrid_report`` (text), whose hash and the
+  embedded invoice's ``attachment_sha256`` are in ``evidence["hybrid"]``.
 
 Use ``bytes(invoice.pdf_content)`` to obtain portable PDF bytes. Amounts and
 artifacts are managed by the app. Drafts can be incomplete; finalization enforces

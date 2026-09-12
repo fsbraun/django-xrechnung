@@ -1,88 +1,34 @@
-"""Bounded, isolated processing for admitted receipt bytes."""
+"""Bounded, isolated processing for admitted receipt bytes.
+
+Untrusted input only: every step is size-, depth- and time-bounded and runs in a
+separate resource-limited process. Bytes this package generated itself take the
+shorter ``validation.validate_generated`` path instead.
+"""
 
 import json
 import os
-import signal
-import subprocess
 import sys
 import tempfile
-import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
 
-from .inbound_profiles import facturx_scenario, route
-from .kosit import JAR_NAME, RULES_VERSION, VALIDATOR_VERSION, digest
-from .validation import ValidatorUnavailable, assess_report, validator_home
-
-XRECHNUNG_PROFILE = (
-    "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
+# run_bounded is re-exported: existing callers and tests patch it here.
+from .bounded import ProcessingFailure, run_bounded  # noqa: F401
+from .inbound_profiles import route, scenario_repository
+from .kosit import RULES_VERSION, VALIDATOR_VERSION, digest
+from .kosit_runner import (
+    ValidatorUnavailable,
+    assess_daemon_report,
+    assess_report,
+    daemon_report,
+    daemon_version,
+    kosit_command,
+    read_report,
+    validator_home,
 )
-
-
-class ProcessingFailure(Exception):
-    pass
-
-
-def run_bounded(command, *, seconds, output_bytes):
-    """Drain both pipes with bounded buffers and terminate the whole process group."""
-    buffers = [bytearray(), bytearray()]
-    exceeded = threading.Event()
-    try:
-        process = subprocess.Popen(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-        )
-    except OSError as exc:
-        raise ProcessingFailure("Processor executable is unavailable.") from exc
-
-    def drain(stream, buffer):
-        try:
-            while chunk := stream.read(4096):
-                remaining = output_bytes - len(buffer)
-                buffer.extend(chunk[:remaining])
-                if len(chunk) > remaining:
-                    exceeded.set()
-        finally:
-            stream.close()
-
-    threads = [
-        threading.Thread(target=drain, args=(stream, buffer), daemon=True)
-        for stream, buffer in zip(
-            (process.stdout, process.stderr), buffers, strict=True
-        )
-    ]
-    for thread in threads:
-        thread.start()
-    deadline = time.monotonic() + seconds
-    reason = None
-    try:
-        while process.poll() is None or any(thread.is_alive() for thread in threads):
-            if exceeded.is_set():
-                reason = "Processor output exceeds the configured limit."
-                break
-            if time.monotonic() >= deadline:
-                reason = "Processing exceeded the configured time limit."
-                break
-            time.sleep(0.01)
-    finally:
-        # Also terminate descendants that retained pipes after the direct child exited.
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        process.wait()
-        for thread in threads:
-            thread.join(timeout=1)
-    if reason or exceeded.is_set():
-        raise ProcessingFailure(
-            reason or "Processor output exceeds the configured limit."
-        )
-    return process.returncode, bytes(buffers[0]), bytes(buffers[1])
 
 
 @dataclass
@@ -213,44 +159,46 @@ def process_receipt(original, settings, limits):
                 rules=RULES_VERSION,
                 manifest_sha256=digest(home / "manifest.json"),
             )
-            scenarios = home / "scenarios.xml"
-            if selected != "xrechnung":
-                scenarios = work / "scenarios.xml"
-                result.evidence.update(
-                    facturx_scenario(home, scenarios, result.profile)
+            url = settings.get("KOSIT_URL", "")
+            if url:
+                # The daemon holds its own configuration; see validate_generated().
+                result.evidence["transport"] = "daemon"
+                result.evidence["scenarios"] = "daemon"
+                result.evidence["daemon"] = daemon_version(
+                    url, timeout=limits["seconds"]
                 )
-            command = [
-                str(settings.get("JAVA_BIN", "java")),
-                "-Xmx512m",
-                "-jar",
-                str(home / JAR_NAME),
-                "-s",
-                str(scenarios),
-                "-r",
-                str(home if selected == "xrechnung" else work),
-                "-o",
-                str(work),
-                str(source),
-            ]
-            code, _, diagnostics = execute({"mode": "validator", "command": command})
-            result.evidence["returncode"] = code
-            result.evidence["diagnostics"] = diagnostics.decode(
-                "utf-8", errors="replace"
-            )[:2000]
-            report = work / "invoice-report.xml"
-            if not report.is_file():
-                raise ProcessingFailure(
-                    "Validator produced no report (or exceeded its file-size limit)."
+                status, result.report = daemon_report(
+                    url,
+                    source.read_bytes(),
+                    timeout=limits["seconds"],
+                    limit=limits["report_bytes"],
                 )
-            with report.open("rb") as stream:
-                result.report = stream.read(limits["report_bytes"] + 1)
-            if len(result.report) > limits["report_bytes"]:
-                result.report = b""
-                raise ProcessingFailure(
-                    "Validation report exceeds the configured limit."
+                result.evidence["status"] = status
+            else:
+                scenarios = scenario_repository(home, selected)
+                result.evidence.update(scenarios.evidence)
+                result.evidence["transport"] = "cli"
+                command = kosit_command(
+                    java=settings.get("JAVA_BIN", "java"),
+                    home=home,
+                    scenarios=scenarios.config,
+                    repository=scenarios.repository,
+                    source=source,
+                    output=work,
                 )
+                code, _, diagnostics = execute(
+                    {"mode": "validator", "command": command}
+                )
+                result.evidence["returncode"] = code
+                result.evidence["diagnostics"] = diagnostics.decode(
+                    "utf-8", errors="replace"
+                )[:2000]
+                result.report = read_report(work, limits["report_bytes"])
             try:
-                assess_report(result.report, code)
+                if url:
+                    assess_daemon_report(status, result.report)
+                else:
+                    assess_report(result.report, code)
             except ValidationError as exc:
                 result.validation_state = "rejected"
                 result.findings.extend(

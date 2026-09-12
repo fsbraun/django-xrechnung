@@ -42,6 +42,10 @@ JSON list and detail also include ``invoice_type``, ``adjustment_reason``, and
 ``preceding_invoice``. The reference is null for ordinary invoices or an object
 with ``id``, ``invoice_number``, and ISO ``invoice_date`` for adjustments.
 
+JSON list and detail include ``xml_syntax``, ``xml_profile``, ``pdf_mode``,
+``xml_sha256`` and ``pdf_sha256``. Downloads return the selected stored format;
+a hybrid PDF contains the same CII bytes as its XML download.
+
 E groups additionally include ``exemption_reason``. AE groups include
 ``exemption_reason`` and ``exemption_reason_code`` (``VATEX-EU-AE``). S groups
 have no exemption fields. E and AE rates and tax amounts are zero.

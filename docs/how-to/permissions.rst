@@ -14,7 +14,8 @@ normal model permissions still apply. Superusers have all these permissions.
 
 To issue an invoice in admin, add its parties and payment details, add lines
 inline, then follow **Review and finalize invoice** and submit **Validate and
-finalize**. The list action **Validate and finalize selected invoices** also
+finalize**. The review page lists what is still missing before that will succeed,
+checked without running the validator, so a draft can be completed in one pass. The list action **Validate and finalize selected invoices** also
 supports issuance. Errors leave the affected invoice as a draft.
 
 For custom views or background jobs, check authorization before calling the

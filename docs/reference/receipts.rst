@@ -52,6 +52,7 @@ Processing support
   Factur-X 1.09 XSD and Schematron from pinned ``factur-x==6.8``. Bundle hashes are
   checked before use; KoSIT produces the retained report. A schema check alone is
   never labelled accepted. Other profile identifiers remain ``unsupported``.
+
 * PDF extraction uses pinned ``pypdf==6.18.0`` inside the isolated worker. Catalog
   attachment name trees and associated files (``/AF``) are inspected. A filespec
   referenced in both is counted once; distinct attachments with duplicate names
@@ -64,6 +65,47 @@ Processing support
 * Validator outages, process timeouts, and processing-resource failures are
   ``unavailable`` with ``processing_state='failed'``. Other completed inspections
   use ``processing_state='completed'``.
+
+Scenario repository
+~~~~~~~~~~~~~~~~~~~
+
+The installation is verified against its manifest once per process and reused until
+manifest.json changes, because hashing every file costs about as much as reading the
+installation. A file replaced in place without touching the manifest is noticed when
+the process restarts; the check catches a wrong, partial or corrupted installation,
+and anything able to rewrite files inside it can rewrite the manifest too.
+
+KoSIT refuses resources outside the repository it is given (``-r``), so the Factur-X
+routes need one built from the verified rule sets. It is prepared once per process
+and reused, rather than copied for every validation, and the installation itself is
+never modified: its files are hard-linked into the repository and ``scenarios.xml``
+is written separately.
+
+Each route is validated with the smallest configuration that serves it, because
+KoSIT compiles every scenario's Schematron when it starts. The XRechnung route keeps
+only the scenarios ``route()`` can select — UBL Invoice, UBL CreditNote and CII — and
+drops the installation's Extension, CVD and generic EN 16931 scenarios, which no
+document reaching the validator can match. Each Factur-X profile gets a
+single-scenario configuration.
+``django_xrechnung.inbound_profiles.merged_scenarios(home)`` additionally returns one
+configuration covering every route, for a single long-lived validator instance that
+pays the compilation cost once; loading it costs roughly 2.5 seconds more than a
+single-route configuration.
+
+The generated Factur-X EN 16931 scenario matches the same profile identifier as the
+stock generic ``EN16931 (CII)`` scenario. Because KoSIT requires a unique match and
+reports that no scenario applied when two of them match, the merged configuration
+drops the superseded stock scenario rather than relying on ordering.
+
+``evidence['repository']`` records which configuration validated a document —
+``prepared`` for a per-route one, ``merged`` for the all-routes one — alongside its
+``scenario_sha256``. ``evidence['transport']`` records how the document reached the
+validator: ``cli`` additionally records ``returncode`` and ``diagnostics``, while
+``daemon`` records the ``status`` returned and the ``daemon`` version reported by
+``/server/health``. The verdict is read from the returned report either way.
+A daemon was started with its own configuration, which the application cannot
+inspect, so ``evidence['scenarios']`` is ``daemon`` and no scenario digest is
+recorded: the attested rules are the ones the operator started it with.
 
 Parsed snapshots and reconciliation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

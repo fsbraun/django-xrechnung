@@ -1,4 +1,5 @@
 import io
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -14,6 +15,7 @@ from django_xrechnung.inbound import create_inbox, ingest_document, retry_docume
 from django_xrechnung.inbound_processing import ProcessingFailure, run_bounded
 from django_xrechnung.models import ReceivedDocument, ValidationAttempt
 from django_xrechnung.services import finalize_invoice
+from tests.validation_helpers import fake_kosit_home
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -187,6 +189,22 @@ def test_output_and_time_limits_kill_processors():
         )
 
 
+def test_descendants_holding_pipes_are_killed_with_the_group():
+    # The direct child exits immediately; its grandchild keeps the pipes open and
+    # must be killed with the process group rather than outliving the run.
+    spawn = (
+        "import subprocess, sys;"
+        "print(subprocess.Popen([sys.executable, '-c', "
+        "'import time; time.sleep(120)']).pid, flush=True)"
+    )
+    with pytest.raises(ProcessingFailure, match="time"):
+        run_bounded([sys.executable, "-c", spawn], seconds=1, output_bytes=1024)
+    survivors = subprocess.run(
+        ["pgrep", "-f", "import time; time.sleep(120)"], capture_output=True
+    )
+    assert survivors.stdout == b""
+
+
 def test_missing_validator_leaves_retryable_receipt(inbox, receiver, settings):
     settings.DJANGO_XRECHNUNG = {"KOSIT_HOME": ""}
     data = Path("tests/fixtures/valid_invoice.xml").read_bytes()
@@ -295,9 +313,7 @@ def test_validator_failures_bounded_and_retained(
 ):
     from tests.test_validation import ACCEPTED
 
-    home = tmp_path / "validator"
-    home.mkdir()
-    (home / "manifest.json").write_text("{}")
+    home = fake_kosit_home(tmp_path / "validator")
     monkeypatch.setattr(
         "django_xrechnung.inbound_processing.validator_home", lambda **kw: home
     )

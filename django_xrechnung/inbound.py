@@ -10,6 +10,7 @@ from django.core.exceptions import (
     ValidationError,
 )
 from django.db import connections, router, transaction
+from django.utils.translation import gettext_lazy as _
 
 from .config import config
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt
@@ -26,8 +27,8 @@ DEFAULT_LIMITS = {
 }
 
 
-def _configuration():
-    settings = copy.deepcopy(config.snapshot())
+def inbound_limits(settings):
+    """Resolve the receipt limits, or raise ImproperlyConfigured for bad settings."""
     supplied = settings.get("INBOUND_LIMITS", {})
     if not isinstance(supplied, dict) or supplied.keys() - DEFAULT_LIMITS.keys():
         raise ImproperlyConfigured(
@@ -36,7 +37,12 @@ def _configuration():
     limits = {**DEFAULT_LIMITS, **supplied}
     if any(type(value) is not int or value <= 0 for value in limits.values()):
         raise ImproperlyConfigured("Inbound limits must be positive integers.")
-    return settings, limits
+    return limits
+
+
+def _configuration():
+    settings = copy.deepcopy(config.snapshot())
+    return settings, inbound_limits(settings)
 
 
 def _require(user, permission):
@@ -68,7 +74,7 @@ def _read(source, limit):
     if isinstance(source, (bytes, bytearray, memoryview)):
         if len(source) > limit:
             raise ValidationError(
-                "Document exceeds the configured admission byte limit."
+                _("Document exceeds the configured admission byte limit.")
             )
         return bytes(source)
     if not hasattr(source, "read"):
@@ -82,7 +88,7 @@ def _read(source, limit):
         total += len(chunk)
         if total > limit:
             raise ValidationError(
-                "Document exceeds the configured admission byte limit."
+                _("Document exceeds the configured admission byte limit.")
             )
         if not chunk:
             return b"".join(chunks)
@@ -106,7 +112,7 @@ def ingest_document(inbox_id, source, *, user, filename="", media_type=""):
             or any(ord(c) < 32 for c in value)
         ):
             raise ValidationError(
-                "Filename/media type contains invalid or excessive metadata."
+                _("Filename/media type contains invalid or excessive metadata.")
             )
     checksum = hashlib.sha256(original).hexdigest()
     # A committed row exists before any untrusted parsing or validator execution.

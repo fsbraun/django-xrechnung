@@ -1,12 +1,16 @@
 """Calculations and the transaction that turns a draft into a finished invoice."""
 
+import copy
+import hashlib
 import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
+from importlib.metadata import version
 
 from django.core.exceptions import ValidationError
 from django.db import models, router, transaction
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
 CENT = Decimal("0.01")
 MAX_AMOUNT = Decimal("9999999999.99")
@@ -21,7 +25,7 @@ def money(value):
             raise ValueError
         return amount
     except (InvalidOperation, ValueError, TypeError) as exc:
-        raise ValidationError("Amount exceeds the supported invoice range.") from exc
+        raise ValidationError(_("Amount exceeds the supported invoice range.")) from exc
 
 
 def line_amount(line):
@@ -31,7 +35,7 @@ def line_amount(line):
             return money(Decimal(line.quantity) * Decimal(line.unit_price))
     except (InvalidOperation, ValueError, TypeError) as exc:
         raise ValidationError(
-            "Quantity and unit price must be finite decimal numbers."
+            _("Quantity and unit price must be finite decimal numbers.")
         ) from exc
 
 
@@ -77,7 +81,7 @@ def recalculate_invoice(invoice, using):
         updated_at=timezone.now(),
     )
     if not updated:
-        raise ValidationError("Finalized invoices cannot be recalculated.")
+        raise ValidationError(_("Finalized invoices cannot be recalculated."))
 
 
 def validate_invoice(invoice, lines):
@@ -85,10 +89,10 @@ def validate_invoice(invoice, lines):
     invoice.full_clean()
     errors = {}
     if invoice.service_date is None:
-        errors["service_date"] = "Supply the actual delivery or service date."
+        errors["service_date"] = _("Supply the actual delivery or service date.")
     if not invoice.supplier_vat_id.strip() and not invoice.supplier_identifier.strip():
         errors["supplier_identifier"] = (
-            "A seller identifier is required when no VAT ID is supplied (BR-CO-26)."
+            _("A seller identifier is required when no VAT ID is supplied (BR-CO-26).")
         )
     for instance in [invoice, *lines]:
         for field in instance._meta.fields:
@@ -102,7 +106,7 @@ def validate_invoice(invoice, lines):
                 )
             ):
                 errors[field.name] = (
-                    "Remove characters that cannot be represented in XML."
+                    _("Remove characters that cannot be represented in XML.")
                 )
     required = [
         "buyer_reference",
@@ -123,44 +127,44 @@ def validate_invoice(invoice, lines):
     ]
     for field in required:
         if not getattr(invoice, field).strip():
-            errors[field] = "Required to finalize an XRechnung invoice."
+            errors[field] = _("Required to finalize an XRechnung invoice.")
     if not (invoice.supplier_vat_id.strip() or invoice.supplier_tax_id.strip()):
         errors["supplier_vat_id"] = (
-            "Supply a seller VAT ID or national tax registration number."
+            _("Supply a seller VAT ID or national tax registration number.")
         )
     for field in ("supplier_vat_id", "buyer_vat_id"):
         value = getattr(invoice, field)
         if value and not re.fullmatch(r"DE[0-9]{9}", value):
-            errors[field] = "Enter a German VAT ID: DE followed by nine digits."
+            errors[field] = _("Enter a German VAT ID: DE followed by nine digits.")
     for field in ("supplier_postcode", "buyer_postcode"):
         if not re.fullmatch(r"[0-9]{5}", getattr(invoice, field)):
-            errors[field] = "Enter a five-digit German postal code."
+            errors[field] = _("Enter a five-digit German postal code.")
     if not invoice.due_date and not invoice.payment_terms.strip():
-        errors["due_date"] = "Supply a due date or payment terms."
+        errors["due_date"] = _("Supply a due date or payment terms.")
     if invoice.due_date and invoice.due_date < invoice.invoice_date:
-        errors["due_date"] = "Due date must not precede the invoice date."
+        errors["due_date"] = _("Due date must not precede the invoice date.")
     # First release supports domestic SEPA payments with German IBANs.
     iban = invoice.payment_account
     if (
         not re.fullmatch(r"DE[0-9]{20}", iban)
         or int(iban[4:] + "1314" + iban[2:4]) % 97 != 1
     ):
-        errors["payment_account"] = "Enter a valid German IBAN without spaces."
+        errors["payment_account"] = _("Enter a valid German IBAN without spaces.")
     if not lines:
-        errors["line_items"] = "At least one invoice line is required."
+        errors["line_items"] = _("At least one invoice line is required.")
     categories = {line.tax_category for line in lines}
     if "E" in categories:
         if not invoice.tax_exemption_reason.strip():
             errors["tax_exemption_reason"] = (
-                "Supply a reason for VAT exemption (BR-E-10)."
+                _("Supply a reason for VAT exemption (BR-E-10).")
             )
     elif invoice.tax_exemption_reason.strip():
         errors["tax_exemption_reason"] = (
-            "Remove the exemption reason when there are no exempt (E) lines."
+            _("Remove the exemption reason when there are no exempt (E) lines.")
         )
     if "AE" in categories and not invoice.buyer_vat_id.strip():
         errors["buyer_vat_id"] = (
-            "A buyer VAT ID is required for reverse charge (BR-AE-02)."
+            _("A buyer VAT ID is required for reverse charge (BR-AE-02).")
         )
     for line in lines:
         try:
@@ -172,19 +176,19 @@ def validate_invoice(invoice, lines):
             Decimal("19"),
         }:
             errors[f"line_{line.position}_tax"] = (
-                "Only standard-rated German VAT at 7% or 19% is supported."
+                _("Only standard-rated German VAT at 7 or 19 percent is supported.")
             )
         elif line.tax_category in {"E", "AE"} and line.tax_rate != Decimal("0"):
             errors[f"line_{line.position}_tax"] = (
-                "Exempt and reverse-charge lines must have a zero VAT rate."
+                _("Exempt and reverse-charge lines must have a zero VAT rate.")
             )
         if not line.description.strip():
             errors[f"line_{line.position}_description"] = (
-                "An item or service name is required."
+                _("An item or service name is required.")
             )
         if line.line_total != line_amount(line):
             errors[f"line_{line.position}_total"] = (
-                "Stored line total is inconsistent; save the line again."
+                _("Stored line total is inconsistent; save the line again.")
             )
     totals = calculate_totals(lines)
     if (invoice.net_amount, invoice.tax_amount, invoice.total_amount) != (
@@ -193,10 +197,10 @@ def validate_invoice(invoice, lines):
         totals.payable,
     ):
         errors["total_amount"] = (
-            "Stored totals do not reconcile with the invoice lines."
+            _("Stored totals do not reconcile with the invoice lines.")
         )
     if totals.payable <= 0:
-        errors["total_amount"] = "The invoice payable amount must be positive."
+        errors["total_amount"] = _("The invoice payable amount must be positive.")
     if errors:
         raise ValidationError(errors)
     return totals
@@ -233,11 +237,11 @@ def create_adjustment(
             or source.invoice_type not in {"380", "384"}
         ):
             raise ValidationError(
-                "Only finalized invoices can be credited or corrected."
+                _("Only finalized invoices can be credited or corrected.")
             )
         if invoice_type not in {"381", "384"}:
             raise ValidationError(
-                "Choose credit note (381) or corrected invoice (384)."
+                _("Choose credit note (381) or corrected invoice (384).")
             )
         # Copy only editable business fields; never artifacts or calculated totals.
         values = {
@@ -276,13 +280,17 @@ def finalize_invoice(invoice):
     Permissions belong to the caller (admin/view); trusted Python integrations can
     call this service directly. No remote service receives invoice data.
     """
+    from .cii import PROFILES, render_cii, require_cii
+    from .config import config
+    from .hybrid import checker, validate_hybrid
     from .models import XRechnungInvoice
     from .pdf import render_pdf
+    from .snapshot import freeze_invoice
     from .ubl import render_ubl
-    from .validation import VALIDATOR_LABEL, validate_xml
+    from .validation import VALIDATOR_LABEL, require_accepted, validate_generated
 
     if not isinstance(invoice, XRechnungInvoice):
-        raise ValidationError("Only outbound invoice drafts can be finalized.")
+        raise ValidationError(_("Only outbound invoice drafts can be finalized."))
 
     using = invoice._state.db or router.db_for_write(XRechnungInvoice, instance=invoice)
     with transaction.atomic(using=using):
@@ -293,9 +301,64 @@ def finalize_invoice(invoice):
             return current
         lines = list(current.line_items.using(using).order_by("position"))
         totals = validate_invoice(current, lines)
-        xml = render_ubl(current, lines, totals)
-        report = validate_xml(xml)
-        pdf = render_pdf(current, lines, totals)
+        settings = copy.deepcopy(config.snapshot())
+        if current.xml_syntax == "cii":
+            require_cii()
+        # Verify the checker before rendering anything, then reuse that one result.
+        jar = checker(settings) if current.pdf_mode == "facturx" else None
+        snapshot = freeze_invoice(current, lines, totals)
+        xml = (
+            render_cii(snapshot)
+            if current.xml_syntax == "cii"
+            else render_ubl(snapshot)
+        )
+        # Our own bytes: validated directly, without the untrusted-input pipeline.
+        validation = validate_generated(
+            xml,
+            syntax=current.xml_syntax,
+            profile=PROFILES[current.xml_profile],
+            settings=settings,
+        )
+        report = require_accepted(validation)
+        if current.pdf_mode == "facturx":
+            pdf = render_pdf(snapshot, xml=xml)
+            hybrid = validate_hybrid(pdf, xml, settings, jar=jar)
+        else:
+            pdf = render_pdf(snapshot)
+            hybrid = None
+        hashes = {
+            "xml_sha256": hashlib.sha256(xml).hexdigest(),
+            "pdf_sha256": hashlib.sha256(pdf).hexdigest(),
+            "report_sha256": hashlib.sha256(report.encode("utf-8")).hexdigest(),
+        }
+        evidence = {
+            "provenance": "issued",
+            "syntax": current.xml_syntax,
+            "profile": current.xml_profile,
+            "profile_identifier": validation.profile,
+            "pdf_mode": current.pdf_mode,
+            "validation": validation.evidence,
+            "weasyprint": version("weasyprint"),
+            **hashes,
+        }
+        if current.xml_syntax == "cii":
+            evidence["drafthorse"] = version("drafthorse")
+        if hybrid:
+            # Independent confirmation, in this process, that the XML inside the
+            # issued PDF is the document the validator accepted. It replaces a second
+            # validator run over bytes already proven identical.
+            if hybrid.evidence.get("attachment_sha256") != hashes["xml_sha256"]:
+                raise ValidationError(
+                    _("The embedded invoice does not match the validated document.")
+                )
+            evidence["hybrid"] = {
+                **hybrid.evidence,
+                "report_sha256": hashlib.sha256(
+                    hybrid.report.encode("utf-8")
+                ).hexdigest(),
+                "embedded_matches_validated": True,
+            }
+
         now = timezone.now()
         models.QuerySet.update(
             XRechnungInvoice.objects.using(using).filter(pk=current.pk),
@@ -304,6 +367,9 @@ def finalize_invoice(invoice):
             pdf_content=pdf,
             validation_report=report,
             validator_version=VALIDATOR_LABEL,
+            **hashes,
+            evidence=evidence,
+            hybrid_report=hybrid.report if hybrid else "",
             finalized_at=now,
             updated_at=now,
         )

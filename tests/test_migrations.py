@@ -115,3 +115,53 @@ def test_extraction_migration_preserves_receipt_evidence(old_name):
             assert not upgraded.extracted_xml and upgraded.extracted_xml_sha256 == ""
     finally:
         MigrationExecutor(connection).migrate(latest)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_format_migration_marks_legacy_without_rewriting_artifacts():
+    executor = MigrationExecutor(connection)
+    old = [("django_xrechnung", "0007_validationattempt_parsed_and_more")]
+    latest = executor.loader.graph.leaf_nodes()
+    try:
+        executor.migrate(old)
+        apps = executor.loader.project_state(old).apps
+        Invoice = apps.get_model("django_xrechnung", "XRechnungInvoice")
+        invoice = Invoice.objects.create(
+            invoice_number="LEGACY-ISSUED",
+            invoice_date=date(2026, 9, 9),
+            supplier_name="Seller",
+            buyer_name="Buyer",
+            status="finalized",
+            xml_content="<legacy/>",
+            pdf_content=b"%PDF-legacy",
+            validation_report="old report",
+        )
+        executor = MigrationExecutor(connection)
+        executor.migrate(latest)
+        apps = executor.loader.project_state(latest).apps
+        current = apps.get_model("django_xrechnung", "XRechnungInvoice").objects.get(
+            pk=invoice.pk
+        )
+        assert (
+            current.xml_content == "<legacy/>"
+            and bytes(current.pdf_content) == b"%PDF-legacy"
+        )
+        assert current.validation_report == "old report"
+        assert (current.xml_syntax, current.xml_profile, current.pdf_mode) == (
+            "ubl",
+            "xrechnung_3",
+            "plain",
+        )
+        assert current.evidence["provenance"] == "legacy-unattested"
+        assert not current.xml_sha256 and not current.hybrid_report
+        executor.migrate(old)
+        old_apps = executor.loader.project_state(old).apps
+        restored = old_apps.get_model(
+            "django_xrechnung", "XRechnungInvoice"
+        ).objects.get(pk=invoice.pk)
+        assert (
+            bytes(restored.pdf_content) == b"%PDF-legacy"
+            and restored.validation_report == "old report"
+        )
+    finally:
+        MigrationExecutor(connection).migrate(latest)

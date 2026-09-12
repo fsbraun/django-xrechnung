@@ -8,6 +8,14 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Added
 
+- Selectable CII XRechnung / Factur-X EN 16931 output using drafthorse and one
+  frozen calculated snapshot shared with UBL and WeasyPrint.
+- Factur-X PDF/A-3b output with exact CII attachment, XMP/ICC checks, pinned
+  veraPDF runtime validation and revalidation of extracted XML. Separate `cii`
+  and `hybrid` extras and a checksum-pinned veraPDF CLI installer.
+- Migration 0009 adds format choices, artifact hashes and XML/PDF/A evidence;
+  existing issued bytes stay unchanged and are marked legacy/unattested.
+
 - Read-only inbound party/line/amount snapshots, Decimal reconciliation with
   explicit unsupported outcomes, and preservation of unmodeled XML paths.
   Migration 0007 leaves earlier attempts unchanged. CII parsing uses drafthorse
@@ -31,7 +39,69 @@ See the [compatibility and release policy](docs/reference/releases.rst).
   fixture, with a command requiring an existing superuser.
 - Real validator, PDF, migration, and installed-package checks.
 
+### Added
+
+- `manage.py xrechnung_doctor` verifies Java, the validator installation and its
+  prepared scenarios, PDF rendering, the optional extras and a configured daemon, and
+  exits non-zero when something required is missing. `manage.py check` now also reports
+  the parts of this that cost nothing to probe: an unset `KOSIT_HOME` is a warning
+  because drafting works without it, a broken path or URL is an error
+  (`django_xrechnung.W001`–`W002`, `E005`–`E007`).
+- The review page lists what still prevents issuing a draft, using `validate_invoice()`
+  so no validator is needed, instead of only reporting it when finalization fails.
+
 ### Changed
+
+- Hybrid issuance no longer validates the embedded XML a second time. The extracted
+  bytes are already compared byte for byte with the document the validator accepted,
+  and finalization now confirms independently that their SHA-256 equals the issued
+  `xml_sha256`, which is a stronger claim than re-running a deterministic validator on
+  identical input. This removes a JVM start and a full validation per hybrid invoice.
+  The `embedded_validation_report` field is gone; `evidence["hybrid"]` records
+  `attachment_sha256` and `embedded_matches_validated` instead.
+- The validator installation is verified once per process rather than once per
+  document, and re-verified when manifest.json changes. Hashing a 16 MB installation
+  took about as long as reading it, on every single validation.
+
+- Validation messages are translatable and translated into German. Field labels were
+  already localized, but the message a user has to act on was not. Messages that mean
+  the Python API was called incorrectly stay in English, because a developer reads
+  those. "Only standard-rated German VAT at 7% or 19% is supported." lost its literal
+  percent signs, which made gettext treat it as a printf format string.
+
+- Each validation route now loads only the scenarios it can actually select. The
+  XRechnung route no longer compiles the installation's Extension, CVD and generic
+  EN 16931 Schematron rules, which `route()` never sends a document to. A test
+  asserts the configuration matches what `route()` can return, so the two cannot
+  drift apart.
+- New `KOSIT_URL` setting: with it set, documents are validated by a running KoSIT
+  daemon instead of a new process per document, which is substantially faster.
+  `KOSIT_HOME` is still required, the verdict is still read from the returned report,
+  and a status disagreeing with that report, an unreachable daemon or one reporting an
+  unexpected version are all treated as validator failures rather than invoice
+  outcomes. Attempts record `evidence['transport']`. See the installation guide.
+
+- Issuance and receipt validation are separate paths. `finalize_invoice()` now calls
+  `validation.validate_generated()`, which validates the bytes just serialized without
+  the untrusted-input pipeline: no detection subprocess, no parsing, no reconciliation
+  of the document against itself. A plain finalization runs one subprocess instead of
+  two. `validate_document()`/`validate_xml()` keep the bounded, isolated behaviour and
+  remain the entry point for documents you did not generate.
+- The Factur-X scenario repository is prepared once per process and reused instead
+  of being copied on every validation. The installation is hard-linked rather than
+  copied and is never modified. `inbound_profiles.merged_scenarios()` builds one
+  configuration covering every pinned route, for a single long-lived validator
+  instance; per-invocation validation keeps the smallest configuration per route,
+  because KoSIT compiles every scenario's Schematron at startup (measured: ~2.5 s
+  more per run for an all-routes configuration). `facturx_scenario()` is replaced by
+  `scenario_repository()`, and attempts record `evidence['repository']`.
+- The KoSIT invocation moved to `django_xrechnung.kosit_runner` and the bounded
+  subprocess runner to `django_xrechnung.bounded`, so both callers depend on them and
+  neither depends on the other. This removes the circular import between `validation`
+  and `inbound_processing`. All previously importable names still resolve from their
+  old modules.
+- Outbound validation uses the shared bounded, profile-specific result interface.
+  PDF overrides receive frozen values; issuance requires a POSIX host.
 
 - Project metadata and documentation link to the canonical Codeberg repository.
 - Added a documented compatibility and deprecation policy for future releases.
@@ -44,11 +114,23 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 - `XRechnungInvoiceAdmin.get_actions()` accepts Django 6.1's `action_location`
   argument, removing a deprecation that becomes an error in Django 7.0.
 
+### Fixed
+
+- `python -m django_xrechnung.verapdf` no longer requires Django. The installer owns
+  its pinned version and checksum, as `kosit.py` already did, instead of importing
+  them from `hybrid`, which imports Django. `hybrid` re-exports both names.
+
 ### Testing
 
-- Continuous integration runs on Codeberg CI (Woodpecker) via `.woodpecker/`,
-  covering the oldest and newest supported Django/Python pairs and a PostgreSQL
-  job. `.github/workflows/` is retained as an optional mirror.
+- Continuous integration is split into parallel jobs: the database matrix (Python,
+  Django and backend) no longer installs the validator, the validator-backed tests
+  run once on SQLite because they are backend-independent, and building and verifying
+  the wheel is its own job. The coverage gate is enforced on the validator run, which
+  is the only one that exercises every path.
+
+- Continuous integration runs on Codeberg Actions via `.forgejo/workflows/`, covering
+  the oldest and newest supported Django/Python pairs and a PostgreSQL job.
+  `.github/workflows/` is retained as an optional mirror.
 - Tests run against PostgreSQL with `XRECHNUNG_TEST_DB=postgres`, including new
   concurrent-finalization tests that require real row locking.
 - Branch coverage is enabled with a non-regressing `fail_under` gate, and every
@@ -56,9 +138,17 @@ See the [compatibility and release policy](docs/reference/releases.rst).
 
 ### Upgrade notes
 
-- Apply migrations through `0004` before using the current invoice features.
-  Migration `0002` turns prototype records into unassigned drafts; `0003` adds
-  adjustment references, and `0004` adds exemption reasons and VAT categories.
+- Apply migrations through `0009` before using the current features. `0002` turns
+  prototype records into unassigned drafts; `0003` adds adjustment references;
+  `0004` adds exemption reasons and VAT categories; `0005`–`0007` add inbound
+  receipts, extracted XML and parsed snapshots; `0008` adds translated labels and
+  `0009` adds output selections and
+  issuance evidence. The [upgrade guide](docs/how-to/upgrade.rst) describes each
+  migration and what reversing it discards.
+- Invalid `DJANGO_XRECHNUNG` values now raise `ImproperlyConfigured` consistently
+  and are reported by `manage.py check` as `django_xrechnung.E001`–`E004`. Bad
+  `VALIDATOR_TIMEOUT` or `VALIDATION_LIMITS` values previously escaped
+  finalization as a `ValueError`, which views and the admin action did not handle.
 - Old unchecked XML exports and manual totals are replaced by validated issuance.
   Finalized invoices and lines cannot be edited through the supported API.
 - Legacy configuration options are rejected. See the [configuration reference](docs/reference/configuration.rst)

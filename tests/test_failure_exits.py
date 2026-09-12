@@ -26,6 +26,7 @@ from django_xrechnung.validation import (
     ValidatorUnavailable,
     validator_home,
 )
+from tests.validation_helpers import accepted_validation
 
 # --- Validator installation integrity -------------------------------------
 
@@ -113,7 +114,7 @@ def test_non_finite_amounts_are_rejected(invoice):
 @pytest.mark.django_db
 def test_finalized_invoice_cannot_be_recalculated(invoice, monkeypatch):
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_xml", lambda xml: "<report/>"
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
     finalize_invoice(invoice)
     invoice.refresh_from_db()
@@ -161,7 +162,7 @@ def test_pdf_failure_rolls_back_finalization(invoice, monkeypatch):
     from django_xrechnung.pdf import PDFUnavailable
 
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_xml", lambda xml: "<report/>"
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
 
     def unavailable(*args, **kwargs):

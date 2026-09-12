@@ -17,6 +17,7 @@ from django_xrechnung.services import (
     validate_invoice,
 )
 from django_xrechnung.ubl import NS
+from tests.validation_helpers import accepted_validation
 
 pytestmark = pytest.mark.django_db
 
@@ -38,7 +39,7 @@ def adjustment(source, invoice_type="381", **overrides):
 def issued(mixed_invoice, monkeypatch):
     # Fast workflow tests; real KoSIT coverage below does not use these substitutes.
     monkeypatch.setattr(
-        "django_xrechnung.validation.validate_xml", lambda xml: "accepted"
+        "django_xrechnung.validation.validate_generated", accepted_validation
     )
     monkeypatch.setattr("django_xrechnung.pdf.render_pdf", lambda *args: b"pdf")
     return finalize_invoice(mixed_invoice)

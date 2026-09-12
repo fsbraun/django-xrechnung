@@ -31,6 +31,8 @@ settings.configure(
     DJANGO_XRECHNUNG={
         "KOSIT_HOME": os.environ["KOSIT_HOME"],
         "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
+        "VALIDATOR_TIMEOUT": int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60")),
+        "INBOUND_LIMITS": {"seconds": int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60"))},
         "SELLER_DEFAULTS": {
             "supplier_name": "Test GmbH",
             "payment_account": "DE89370400440532013000",
@@ -41,6 +43,8 @@ django.setup()
 
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.core.management import call_command  # noqa: E402
+from django.db import connection  # noqa: E402
+from django.db.migrations.loader import MigrationLoader  # noqa: E402
 from django.db.migrations.recorder import MigrationRecorder  # noqa: E402
 from django.test import Client  # noqa: E402
 from django.urls import include, path  # noqa: E402
@@ -57,9 +61,21 @@ from django_xrechnung.services import (  # noqa: E402
 urlpatterns = [path("xrechnung/", include("django_xrechnung.urls"))]
 assert Path(django_xrechnung.__file__).is_relative_to(Path(sys.prefix))
 call_command("migrate", verbosity=0)
-assert MigrationRecorder.Migration.objects.filter(
-    app="django_xrechnung", name="0005_inbox_receiveddocument_validationattempt_and_more"
-).exists()
+# Every migration the wheel ships must be present and applied. Asserting the set
+# rather than one filename catches a migration missing from the wheel without
+# breaking whenever migrations are renumbered.
+shipped = {
+    name
+    for app_label, name in MigrationLoader(connection).disk_migrations
+    if app_label == "django_xrechnung"
+}
+applied = set(
+    MigrationRecorder.Migration.objects.filter(app="django_xrechnung").values_list(
+        "name", flat=True
+    )
+)
+assert len(shipped) >= 9, shipped
+assert not shipped - applied, shipped - applied
 user = get_user_model().objects.create_superuser(
     "smoke", "smoke@example.org", "test-password"
 )

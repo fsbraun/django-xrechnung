@@ -1,8 +1,11 @@
 # django-xrechnung
 
-[![PyPI version](https://badge.fury.io/py/django-xrechnung.svg)](https://pypi.org/project/django-xrechnung/)
-[![Python versions](https://img.shields.io/pypi/pyversions/django-xrechnung)](https://pypi.org/project/django-xrechnung/)
-[![Django versions](https://img.shields.io/pypi/frameworkversions/django/django-xrechnung)](https://pypi.org/project/django-xrechnung/)
+[![Status: alpha](https://img.shields.io/badge/status-alpha-orange)](https://codeberg.org/fsbraun/django-xrechnung)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%20%E2%80%93%203.14-blue)](pyproject.toml)
+[![Django 5.2 – 6.1](https://img.shields.io/badge/django-5.2%20%E2%80%93%206.1-0C4B33)](pyproject.toml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-green)](LICENSE)
+[![Latest on Django Packages](https://img.shields.io/badge/PyPI-django-xrechnung-tags-8c3c26.svg)](https://djangopackages.org/packages/p/django-xrechnung/)
+                        
 
 **Create validated XRechnung XML and printable PDF invoices in Django.**
 
@@ -14,11 +17,13 @@ XML, PDF, and the validation report are stored together when finalization succee
 ## What it does
 
 - **Invoices, credit notes, and corrections:** generate XRechnung 3.0.2 documents
-  in UBL 2.1, including credit notes and corrected invoices linked to their originals.
+  in UBL 2.1 or CII, including credit notes and corrected invoices linked to their originals.
 - **Flexible VAT:** combine German 7% and 19% VAT, exempt lines, and reverse charge
   with separate tax breakdowns, exemption reasons, and consistent decimal rounding.
 - **Printable PDFs:** produce German invoice layouts with customizable templates,
   wrapping descriptions, repeated table headers, and page numbers.
+- **Factur-X output:** generate PDF/A-3b invoices with embedded CII using WeasyPrint,
+  validated by veraPDF and the pinned XML rules before issuance.
 - **Less repeated data entry:** reuse seller, contact, and payment defaults for
   new drafts without changing existing invoices.
 - **Controlled issuance:** enforce ownership and Django permissions, validate
@@ -49,8 +54,8 @@ to German IBANs. See the
 
 Creating invoices with discounts, charges, attachments, or additional countries,
 and transmission integrations, are not yet supported. Settlement tracking and cumulative credit
-limits remain outside the app. PDFs are separate printable documents; PDF/A and
-ZUGFeRD/Factur-X output are not supported.
+limits remain outside the app. PDFs can be separate printable documents or
+Factur-X EN 16931 hybrids with embedded CII and mandatory runtime PDF/A-3b checks.
 
 ## Get started
 
@@ -81,6 +86,7 @@ reference, and explanation:
   [HTTP endpoints](docs/reference/http-api.rst).
 - Understand [finalization](docs/explanation/lifecycle.rst) and
   [VAT calculations](docs/explanation/calculations.rst).
+- [Choose CII or Factur-X PDF output](docs/how-to/output-formats.rst).
 - [Receive and review documents](docs/how-to/receive-documents.rst).
 
 For repository development, see [contributing](CONTRIBUTING.md).
