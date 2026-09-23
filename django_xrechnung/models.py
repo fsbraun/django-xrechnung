@@ -21,6 +21,7 @@ from .artifacts import (
 )
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt  # noqa: F401
 from .seller_models import (  # noqa: F401
+    ApiRequestKey,
     InvoiceNumberCounter,
     InvoiceNumberSeries,
     SellerMembership,
@@ -427,6 +428,16 @@ class XRechnungInvoice(models.Model):
     )
     currency = models.CharField(
         _("Currency"), max_length=3, default="EUR", choices=[("EUR", _("Euro"))]
+    )
+    document_locale = models.CharField(
+        _("Document language"),
+        max_length=10,
+        default="de",
+        choices=[("de", _("German")), ("en", _("English"))],
+        help_text=_(
+            "The language the PDF is written in. A property of the document, not "
+            "of whoever is looking at it, so re-rendering is reproducible."
+        ),
     )
     total_amount = models.DecimalField(
         _("Total amount"),
@@ -838,6 +849,28 @@ class XRechnungLineItem(models.Model):
         decimal_places=2,
         default=Decimal("19.00"),
         validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+
+    # Where this line came from, when a host filled the invoice from its own
+    # records. Plain values rather than a foreign key: the line is a copy, and an
+    # issued invoice must not change because the order behind it did.
+    source_type = models.CharField(
+        _("Source type"),
+        max_length=100,
+        blank=True,
+        help_text=_("What kind of host record this line was billed from."),
+    )
+    source_id = models.CharField(
+        _("Source identifier"),
+        max_length=100,
+        blank=True,
+        help_text=_("Which host record this line was billed from."),
+    )
+    source_version = models.CharField(
+        _("Source version"),
+        max_length=100,
+        blank=True,
+        help_text=_("Which revision of that record was billed."),
     )
 
     objects = LineItemQuerySet.as_manager()

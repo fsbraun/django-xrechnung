@@ -75,6 +75,16 @@ jobs:
       - run: python -m django makemigrations --check --dry-run --settings=tests.settings
       - run: ruff check django_xrechnung tests docs example
       - run: bandit -q -c pyproject.toml -r django_xrechnung
+      # Both need their own settings module, because Django fixes AUTH_USER_MODEL
+      # and the database routers at startup. They skip in the ordinary run above.
+      - name: Custom user model
+        run: python -m pytest tests/test_custom_user.py -q
+        env:
+          DJANGO_SETTINGS_MODULE: tests.settings_custom_user
+      - name: Routed non-default database
+        run: python -m pytest tests/test_routed_database.py -q
+        env:
+          DJANGO_SETTINGS_MODULE: tests.settings_routed
       # tests/test_translations.py checks the catalogue is complete and compiled;
       # this checks it still covers the strings the code marks today, which needs
       # xgettext and so cannot live in the test suite.

@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import api
 from .views import (
     XRechnungInvoiceApiView,
     XRechnungInvoiceDetailView,
@@ -16,6 +17,15 @@ urlpatterns = [
         "invoice/<int:pk>/", XRechnungInvoiceDetailView.as_view(), name="invoice_detail"
     ),
     path("invoice/<int:pk>/finalize/", invoice_finalize, name="invoice_finalize"),
+    # Writable API
+    path("api/invoices/create/", api.create_draft, name="api_invoice_create"),
+    path("api/invoices/<int:pk>/update/", api.update_draft, name="api_invoice_update"),
+    path("api/invoices/<int:pk>/lines/", api.replace_lines, name="api_invoice_lines"),
+    path(
+        "api/invoices/<int:pk>/finalize/",
+        api.finalize,
+        name="api_invoice_finalize",
+    ),
     # API endpoints
     path(
         "api/invoices/",

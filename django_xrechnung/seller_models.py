@@ -306,3 +306,43 @@ class InvoiceNumberCounter(models.Model):
 
     def __str__(self):
         return f"{self.series}/{self.year}: {self.next_value}"
+
+
+class ApiRequestKey(models.Model):
+    """One recorded write from the API, so a retry does not act twice.
+
+    Scoped to the user as well as the key: one caller's idempotency key must never
+    replay another caller's result, or a guessed key would hand back somebody
+    else's invoice.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_("User"),
+        on_delete=models.CASCADE,
+        related_name="xrechnung_api_keys",
+    )
+    key = models.CharField(_("Idempotency key"), max_length=200)
+    operation = models.CharField(_("Operation"), max_length=50)
+    invoice = models.ForeignKey(
+        "django_xrechnung.XRechnungInvoice",
+        verbose_name=_("Invoice"),
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="api_request_keys",
+    )
+    created_at = models.DateTimeField(_("Created at"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("API Request Key")
+        verbose_name_plural = _("API Request Keys")
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "key", "operation"], name="unique_api_request_key"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.operation}:{self.key}"

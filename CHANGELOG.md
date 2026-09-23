@@ -8,6 +8,48 @@ version numbers promise.
 
 ### Added
 
+- `document_locale` on the invoice (migration 0029, default `de`): the PDF is
+  rendered in the **document's** language, not the reader's. A reader whose
+  browser asks for English still gets the document as issued, and re-rendering is
+  reproducible. Existing invoices become `de`, which is what they already were.
+
+- The PDF's tax labels are translatable instead of fixed German, so a project
+  that supplies its own template gets localized labels without mapping anything.
+  They use a message context, because "Reverse charge" already exists as a
+  category name with longer wording than a narrow table column wants.
+
+### Fixed
+
+- **A reader's locale could not previously be proven harmless.** Issued artifacts
+  were locale-independent only because nothing was translated; that is now an
+  invariant with tests behind it, covering stored XML, PDF bytes and both hashes.
+  Exemption reasons stay untranslated on purpose: they reach BT-120 in the issued
+  document, and the legal text of an invoice must not depend on the language of
+  whoever triggered issuance.
+
+- `tests/test_translations.py` understands message contexts. Its compiled-catalogue
+  check looked entries up by bare msgid, so a contextual entry could differ between
+  the `.po` and the `.mo` without the check noticing.
+
+- `django_xrechnung.line_sources`: fill an invoice from a host project's own
+  models. A host yields `SourceLine` values — from a plain iterable or anything
+  with a `get_invoice_lines()` method — and `materialize_lines()` copies them onto
+  the draft as ordinary invoice lines, with allowances if the source supplies them.
+  Migration 0027 adds `source_type`, `source_id` and `source_version` to lines.
+  See the new [how-to](docs/how-to/line-sources.rst).
+
+  **Lines are copied, never referenced, and the provenance is plain text rather
+  than a foreign key.** A line pointing at an order line would change what an
+  already-issued invoice says whenever that order was edited, and the document
+  would stop being a record of what was sent. `source_version` keeps the trail:
+  a later change to the host record shows up as a difference instead of silently
+  rewriting the past.
+
+  Refuses an invoice that already has lines unless `replace=True`, a finalized
+  invoice, and a source that yields nothing or the wrong type. One transaction
+  throughout, so a source that fails halfway leaves no partial lines and a failed
+  `replace=True` restores the original lines.
+
 - Host hooks: `django_xrechnung.hooks` provides `invoice_finalizing`,
   `invoice_finalized` and `document_received`, with stated guarantees. See the
   new [how-to](docs/how-to/hooks.rst).

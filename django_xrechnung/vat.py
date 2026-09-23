@@ -20,21 +20,32 @@ must **not** carry a reason. Treating every zero-rate line as exempt would produ
 documents the validator rejects.
 """
 
+from django.utils.translation import pgettext_lazy
+
+# Reasons reach BT-120 in the issued XML, so they are deliberately **not**
+# translated: the legal text of a document must not depend on the language of
+# whoever happened to trigger issuance. A seller who needs different wording
+# sets tax_exemption_reason on the invoice, which is stored with it.
 REVERSE_CHARGE_REASON = "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge)"
 INTRA_COMMUNITY_REASON = "Steuerfreie innergemeinschaftliche Lieferung"
 EXPORT_REASON = "Steuerfreie Ausfuhrlieferung"
 
+# Presentation only: these reach the PDF template and nothing else, so unlike the
+# reasons above they follow the document's language. A context is used because
+# "Reverse charge" already exists as a category name with a longer translation,
+# and a tax line in a narrow table wants the short form.
 PDF_LABELS = {
-    "S": "Umsatzsteuer",
-    "Z": "Nullsatz",
-    "E": "Umsatzsteuerbefreit",
-    "AE": "Reverse Charge",
-    "K": "Innergemeinschaftliche Lieferung",
-    "G": "Ausfuhrlieferung",
+    "S": pgettext_lazy("PDF tax label", "VAT"),
+    "Z": pgettext_lazy("PDF tax label", "Zero rate"),
+    "E": pgettext_lazy("PDF tax label", "VAT exempt"),
+    "AE": pgettext_lazy("PDF tax label", "Reverse charge"),
+    "K": pgettext_lazy("PDF tax label", "Intra-community supply"),
+    "G": pgettext_lazy("PDF tax label", "Export"),
 }
 
-# The categories whose breakdown carries a reason the seller has to supply.
+# Categories whose breakdown must carry a reason the seller supplies.
 REASON_CATEGORIES = ("E", "K", "G")
+
 
 # UNTDID VATEX codes for the categories that have a standard one.
 EXEMPTION_CODES = {"AE": "VATEX-EU-AE", "K": "VATEX-EU-IC", "G": "VATEX-EU-G"}
@@ -53,8 +64,11 @@ def exemption_details(invoice, category):
     if category == "E":
         return {"exemption_reason": invoice.tax_exemption_reason}
     if category == "AE":
-        # Fixed wording, as it has been since reverse charge was added: the reason
-        # is a statement of law rather than something a seller phrases per invoice.
+        # Fixed wording, deliberately. Making this read tax_exemption_reason was
+        # tried and reverted: that field is shared across categories, so on an
+        # invoice with both E and AE lines the reverse-charge notice would silently
+        # become the E lines' exemption reason — a different legal statement.
+        # Per-recipient wording needs a field of its own, not this one.
         return {
             "exemption_reason_code": EXEMPTION_CODES["AE"],
             "exemption_reason": REVERSE_CHARGE_REASON,

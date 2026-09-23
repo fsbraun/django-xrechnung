@@ -36,6 +36,7 @@ Issuing invoices
    Bill for more than one seller <multiple-sellers>
    Number invoices automatically <numbering>
    Run your own code when an invoice is issued <hooks>
+   Fill an invoice from your own models <line-sources>
    Customize the PDF <customize-pdf>
 
 Receiving and keeping documents

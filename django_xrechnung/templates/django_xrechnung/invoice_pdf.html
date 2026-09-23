@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{ invoice.document_locale|default:"de" }}">
 <head>
     <meta charset="utf-8">
     <title>{{ invoice.document_title }} {{ invoice.invoice_number }}</title>

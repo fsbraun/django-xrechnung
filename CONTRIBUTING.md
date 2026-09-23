@@ -22,6 +22,15 @@ The docs Makefile creates `docs/.venv` and installs `docs/requirements.txt`.
 Run `make -C docs linkcheck` for external links and `make -C docs clean` to
 remove generated documentation while retaining the environment.
 
+Two checks need their own settings module, because Django fixes
+`AUTH_USER_MODEL` and the database routers at startup. They skip in the ordinary
+run, so run them explicitly:
+
+```bash
+DJANGO_SETTINGS_MODULE=tests.settings_custom_user python -m pytest tests/test_custom_user.py
+DJANGO_SETTINGS_MODULE=tests.settings_routed python -m pytest tests/test_routed_database.py
+```
+
 Tests default to SQLite. Select PostgreSQL with `XRECHNUNG_TEST_DB=postgres`
 and `XRECHNUNG_TEST_DB_NAME`, `XRECHNUNG_TEST_DB_USER`,
 `XRECHNUNG_TEST_DB_PASSWORD`, `XRECHNUNG_TEST_DB_HOST`, and
