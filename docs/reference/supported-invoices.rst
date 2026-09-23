@@ -69,6 +69,65 @@ PDFs default to separate printable documents. Optional Factur-X output embeds
 CII in a PDF/A-3b invoice and requires runtime veraPDF checks. Other hybrid
 profiles are not supported. See :doc:`../how-to/output-formats`.
 
+What is in which version
+------------------------
+
+This table is the single answer to "can my installed version do this". The
+released column was checked against the ``0.2.0`` tag rather than the current
+checkout, because the point of the table is to describe the wheel you installed.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Capability
+     - Released 0.2.0
+     - Development (these docs)
+     - Inbound review
+   * - VAT S, E, AE
+     - Yes
+     - Yes
+     - Parsed and reconciled
+   * - VAT Z, K, G
+     - No
+     - Yes
+     - Not reconciled
+   * - Line allowances and charges
+     - No
+     - Yes
+     - Retained, not reconciled
+   * - Prepaid, rounding, instalments
+     - No
+     - Yes
+     - Parsed where present
+   * - Order/contract references, delivery party
+     - No
+     - Yes
+     - Parsed where present
+   * - Supporting documents (attachments)
+     - No
+     - Yes
+     - Retained; no effect on totals
+   * - SEPA direct debit, card payment
+     - No
+     - Yes
+     - Parsed where supported
+   * - Seller profiles, number series, hooks
+     - No
+     - Yes
+     - Not applicable
+   * - Writable JSON API
+     - No
+     - Yes
+     - Not applicable
+
+.. note::
+
+   Outbound has grown faster than inbound reconciliation, and the last column says
+   where. "Retained" means the document and its evidence are kept and officially
+   validated; it does not mean this application has checked the arithmetic. Those
+   are different claims and the receipt review keeps them apart — see
+   :doc:`receipts`.
+
 Pinned validation artifacts
 ---------------------------
 

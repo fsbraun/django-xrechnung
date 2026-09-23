@@ -137,7 +137,8 @@ Line model
 ``django_xrechnung.models.XRechnungLineItem`` has an ``invoice`` foreign key
 (reverse relation ``line_items``), unique per-invoice positive ``position``,
 ``description`` (500 characters), ``quantity`` (three decimals), ``unit_code``,
-``unit_price`` (six decimals), ``tax_category`` (S, E, AE), ``tax_rate`` (two decimals), and
+``unit_price`` (six decimals), ``tax_category`` (S, Z, E, AE, K, G — see
+:doc:`../how-to/vat-categories`), ``tax_rate`` (two decimals), and
 calculated ``line_total`` (two decimals).
 
 Saving or deleting a line updates parent totals. Call ``invoice.refresh_from_db()``

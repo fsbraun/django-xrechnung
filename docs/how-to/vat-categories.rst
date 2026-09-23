@@ -41,6 +41,11 @@ applies to a transaction.
    where E, K and G each require one. Treating every zero-rate line as exempt
    produces invoices that are refused.
 
+.. note::
+
+   Z, K and G are **development** features: they are not in the released 0.2.0
+   wheel. :doc:`../reference/supported-invoices` has the version matrix.
+
 Where these rules come from
 ---------------------------
 
@@ -164,8 +169,10 @@ The same rules apply to credit notes and corrected invoices. Their draft-copy
 workflow preserves categories, rates, buyer VAT ID, and the exemption reason.
 Review those values after changing any copied lines.
 
-Unsupported categories include zero-rated (Z), outside-scope (O), exports, and
-intra-community supplies. Other countries remain outside the supported scope.
+Outside-scope (O) is the one category that cannot be used at all, for the reason
+given above. Other countries remain outside the supported scope, which limits how
+useful K and G are in practice today even though the categories themselves are
+supported and validated.
 
 The XML rules are described in `BR-E-10
 <https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/BR-E-10/>`_,

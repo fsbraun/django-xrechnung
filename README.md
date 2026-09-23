@@ -48,14 +48,18 @@ including credit notes and corrections. Automated tests exercise real KoSIT
 acceptance and rejection, PDF output, permissions, calculations, migrations, and
 installation from a built wheel.
 
-The current outgoing invoice scope covers German sellers and buyers, EUR, standard
-VAT, exemptions and reverse charge, email electronic addresses, and SEPA transfers
-to German IBANs. See the
-[supported invoice scenarios](https://django-xrechnung.readthedocs.io/en/latest/reference/supported-invoices.html) for exact limits.
+The current outgoing invoice scope covers German sellers and buyers, EUR, and
+email electronic addresses. VAT covers standard rates, exemption, reverse charge,
+zero rating, intra-community supply and export. Payment can be a SEPA transfer to a
+German IBAN, a SEPA direct debit, or a card. Lines carry discounts and surcharges,
+and an invoice can carry prepaid and rounding amounts, an instalment schedule,
+order and contract references, a delivery address, and supporting documents. See the
+[supported invoice scenarios](https://django-xrechnung.readthedocs.io/en/stable/reference/supported-invoices.html)
+for exact limits.
 
-Lines carry discounts and surcharges. Document-level allowances and charges,
-attachments, additional countries, and transmission integrations are not yet supported. Settlement tracking and cumulative credit
-limits remain outside the app. PDFs can be separate printable documents or
+Document-level allowances and charges, additional countries and currencies, and
+transmission integrations are not yet supported. Settlement tracking and cumulative
+credit limits remain outside the app. PDFs can be separate printable documents or
 Factur-X EN 16931 hybrids with embedded CII and mandatory runtime PDF/A-3b checks.
 
 ## Get started
@@ -69,33 +73,33 @@ Optional extras: `[cii]` for CII output, `[hybrid]` for Factur-X PDF/A-3b,
 django-filer media library. The development version lives on
 [Codeberg](https://codeberg.org/fsbraun/django-xrechnung).
 
-Follow the **[first-invoice tutorial](https://django-xrechnung.readthedocs.io/en/latest/tutorials/first-invoice.html)** to install
+Follow the **[first-invoice tutorial](https://django-xrechnung.readthedocs.io/en/stable/tutorials/first-invoice.html)** to install
 into a Django project and generate your first XML and PDF. The
-[installation guide](https://django-xrechnung.readthedocs.io/en/latest/how-to/install.html) covers Java and WeasyPrint's
+[installation guide](https://django-xrechnung.readthedocs.io/en/stable/how-to/install.html) covers Java and WeasyPrint's
 system dependencies.
 
 ## Documentation
 
-The [documentation](https://django-xrechnung.readthedocs.io/en/latest/) is organized around tutorials, how-to guides,
+The [documentation](https://django-xrechnung.readthedocs.io/en/stable/) is organized around tutorials, how-to guides,
 reference, and explanation:
 
-- [Configure seller defaults](https://django-xrechnung.readthedocs.io/en/latest/how-to/seller-defaults.html),
-  [manage permissions](https://django-xrechnung.readthedocs.io/en/latest/how-to/permissions.html), and
-  [customize PDFs](https://django-xrechnung.readthedocs.io/en/latest/how-to/customize-pdf.html).
-- [Use VAT exemptions and reverse charge](https://django-xrechnung.readthedocs.io/en/latest/how-to/vat-categories.html).
-- [Create credit notes and corrected invoices](https://django-xrechnung.readthedocs.io/en/latest/how-to/adjustments.html).
-- Look up [configuration](https://django-xrechnung.readthedocs.io/en/latest/reference/configuration.html),
-  [Python services](https://django-xrechnung.readthedocs.io/en/latest/reference/python-api.html), and
-  [HTTP endpoints](https://django-xrechnung.readthedocs.io/en/latest/reference/http-api.html).
-- Understand [finalization](https://django-xrechnung.readthedocs.io/en/latest/explanation/lifecycle.html) and
-  [VAT calculations](https://django-xrechnung.readthedocs.io/en/latest/explanation/calculations.html).
-- [Choose CII or Factur-X PDF output](https://django-xrechnung.readthedocs.io/en/latest/how-to/output-formats.html).
-- [Receive and review documents](https://django-xrechnung.readthedocs.io/en/latest/how-to/receive-documents.html).
+- [Configure seller defaults](https://django-xrechnung.readthedocs.io/en/stable/how-to/seller-defaults.html),
+  [manage permissions](https://django-xrechnung.readthedocs.io/en/stable/how-to/permissions.html), and
+  [customize PDFs](https://django-xrechnung.readthedocs.io/en/stable/how-to/customize-pdf.html).
+- [Use VAT exemptions and reverse charge](https://django-xrechnung.readthedocs.io/en/stable/how-to/vat-categories.html).
+- [Create credit notes and corrected invoices](https://django-xrechnung.readthedocs.io/en/stable/how-to/adjustments.html).
+- Look up [configuration](https://django-xrechnung.readthedocs.io/en/stable/reference/configuration.html),
+  [Python services](https://django-xrechnung.readthedocs.io/en/stable/reference/python-api.html), and
+  [HTTP endpoints](https://django-xrechnung.readthedocs.io/en/stable/reference/http-api.html).
+- Understand [finalization](https://django-xrechnung.readthedocs.io/en/stable/explanation/lifecycle.html) and
+  [VAT calculations](https://django-xrechnung.readthedocs.io/en/stable/explanation/calculations.html).
+- [Choose CII or Factur-X PDF output](https://django-xrechnung.readthedocs.io/en/stable/how-to/output-formats.html).
+- [Receive and review documents](https://django-xrechnung.readthedocs.io/en/stable/how-to/receive-documents.html).
 
 For repository development, see [contributing](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/CONTRIBUTING.md).
 
 See the [runnable example](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/example/README.md), [changelog](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/CHANGELOG.md), and
-[compatibility and release policy](https://django-xrechnung.readthedocs.io/en/latest/reference/releases.html).
+[compatibility and release policy](https://django-xrechnung.readthedocs.io/en/stable/reference/releases.html).
 
 ## License
 

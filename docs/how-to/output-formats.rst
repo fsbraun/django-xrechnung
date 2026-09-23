@@ -9,13 +9,13 @@ Install the optional dependencies
 ---------------------------------
 
 For standalone CII, install the ``cii`` extra. For a PDF containing the invoice
-XML, install ``hybrid`` instead. Keep Git available when installing from Codeberg:
+XML, install ``hybrid`` instead:
 
 .. code-block:: console
 
-   python -m pip install 'django-xrechnung[cii] @ git+https://codeberg.org/fsbraun/django-xrechnung.git'
+   python -m pip install 'django-xrechnung[cii]'
    # Or, for hybrid output:
-   python -m pip install 'django-xrechnung[hybrid] @ git+https://codeberg.org/fsbraun/django-xrechnung.git'
+   python -m pip install 'django-xrechnung[hybrid]'
    python manage.py migrate
 
 Both extras pin drafthorse 2025.2.0 and factur-x 6.8. Hybrid also pins pypdf 6.18.0.

@@ -16,7 +16,7 @@ environment:
 
    git clone https://codeberg.org/fsbraun/django-xrechnung.git
    cd django-xrechnung
-   python -m pip install git+https://codeberg.org/fsbraun/django-xrechnung.git
+   python -m pip install -e .
    cd example
 
 For local development of this checkout, replace the pip command with

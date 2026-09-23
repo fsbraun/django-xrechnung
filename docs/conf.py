@@ -24,9 +24,23 @@ def package_version():
 
 
 release = package_version()
+# A development build documents APIs that are not in any released wheel, so it has
+# to say so on every page. Without this a reader can install the release from PyPI,
+# land on a development page, and copy an example that does not exist in their
+# version -- which is exactly the confusion the version in the title implies is
+# impossible.
+is_development = ".dev" in release
+
 extensions = ["sphinx_design"]
 root_doc = "index"
 exclude_patterns = ["_build", ".venv"]
 nitpicky = True
 html_theme = "furo"
 html_title = f"{project} {release}"
+html_theme_options = {}
+if is_development:
+    html_theme_options["announcement"] = (
+        "These pages document unreleased development work. "
+        "For the version on PyPI, see "
+        '<a href="https://django-xrechnung.readthedocs.io/en/stable/">stable</a>.'
+    )

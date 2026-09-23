@@ -23,11 +23,22 @@ Install and wire up the app
 ---------------------------
 
 With Git installed and your project's virtual environment active, install from
-Codeberg:
+PyPI:
 
 .. code-block:: console
 
-   python -m pip install git+https://codeberg.org/fsbraun/django-xrechnung.git
+   python -m pip install django-xrechnung
+
+.. admonition:: Installing the development version
+   :class: note
+
+   The examples in these pages describe the version this documentation was built
+   from. To follow unreleased work on ``main`` instead, install from Codeberg —
+   this needs Git, and its APIs may change before release:
+
+   .. code-block:: console
+
+      python -m pip install git+https://codeberg.org/fsbraun/django-xrechnung.git
 
 For a new development project, run ``django-admin startproject demo`` and change
 into ``demo``. Keep Django's generated authentication, sessions, messages,

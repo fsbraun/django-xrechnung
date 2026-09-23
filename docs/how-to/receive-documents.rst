@@ -15,7 +15,7 @@ optional dependencies alongside your package version:
 
 .. code-block:: console
 
-   python -m pip install 'django-xrechnung[inbound] @ git+https://codeberg.org/fsbraun/django-xrechnung.git'
+   python -m pip install 'django-xrechnung[inbound]'
 
 The extra pins the CII reader, PDF extractor and Factur-X rules. It uses the same local
 KoSIT/Java installation; processing does not call an external validation service.

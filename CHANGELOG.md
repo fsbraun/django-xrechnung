@@ -6,6 +6,25 @@ version numbers promise.
 
 ## Unreleased
 
+Development version `0.3.dev0`. The documentation built from `main` is labelled
+with it and carries a banner, so a page describing unreleased work can no longer
+be mistaken for the released manual.
+
+### Documentation
+
+- The VAT guide and Python API reference no longer contradict the supported-invoice
+  table about which VAT categories exist. Both now describe S, Z, E, AE, K and G,
+  and say which of those are unreleased.
+- Installation, the tutorial and the extras how-tos install from PyPI instead of
+  `git+https://…`, so following a page installs the version that page documents.
+  The Codeberg command remains, clearly labelled as the development path.
+- `docs/reference/supported-invoices` gained a capability matrix covering released
+  0.2.0, development, and inbound review. Its released column was checked against
+  the `0.2.0` tag rather than the working tree.
+- The README describes the current scope — direct debit, card, attachments,
+  references, prepaid and instalments — and links to `/en/stable/` rather than
+  `/en/latest/`, since it ships with the release.
+
 ### Added
 
 - `document_locale` on the invoice (migration 0029, default `de`): the PDF is

@@ -9,12 +9,11 @@ Install into your Django project
 --------------------------------
 
 You need a development Django project with a superuser account. Activate the
-project's virtual environment and install the app from Codeberg. Git must be
-installed for pip to fetch the repository:
+project's virtual environment and install the app:
 
 .. code-block:: console
 
-   python -m pip install git+https://codeberg.org/fsbraun/django-xrechnung.git
+   python -m pip install django-xrechnung
 
 In your project's ``settings.py``, add the app to the existing ``INSTALLED_APPS``
 list. Keep Django's admin, authentication, sessions, messages, CSRF middleware,
