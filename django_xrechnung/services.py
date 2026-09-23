@@ -28,11 +28,35 @@ def money(value):
         raise ValidationError(_("Amount exceeds the supported invoice range.")) from exc
 
 
+def line_adjustments(line):
+    """Return the line's (allowance, charge) sums, as BT-136 and BT-141 totals.
+
+    An unsaved line has no reverse manager to query, and a frozen snapshot carries
+    its own tuple, so both answer zero rather than touching the database.
+    """
+    rows = getattr(line, "allowance_charges", None)
+    if rows is None:
+        return Decimal("0"), Decimal("0")
+    if hasattr(rows, "all"):
+        # A reverse manager. An unsaved line cannot have related rows yet, and
+        # asking would raise; a frozen snapshot carries a plain tuple instead and
+        # must never take this branch, or its allowances would silently vanish.
+        if getattr(line, "pk", None) is None:
+            return Decimal("0"), Decimal("0")
+        rows = rows.all()
+    allowances = sum((row.amount for row in rows if not row.is_charge), Decimal("0"))
+    charges = sum((row.amount for row in rows if row.is_charge), Decimal("0"))
+    return allowances, charges
+
+
 def line_amount(line):
+    """The line net amount, BT-131: quantity times price, less allowances, plus charges."""
     try:
         with localcontext() as context:
             context.prec = 40
-            return money(Decimal(line.quantity) * Decimal(line.unit_price))
+            gross = money(Decimal(line.quantity) * Decimal(line.unit_price))
+            allowances, charges = line_adjustments(line)
+            return money(gross - Decimal(allowances) + Decimal(charges))
     except (InvalidOperation, ValueError, TypeError) as exc:
         raise ValidationError(
             _("Quantity and unit price must be finite decimal numbers.")
@@ -70,9 +94,28 @@ def apply_totals(invoice, totals):
     invoice.total_amount = totals.payable
 
 
+def recalculate_line(line, using):
+    """Recompute one line's net amount. Caller must hold the parent invoice lock."""
+    from .models import XRechnungLineItem
+
+    # Read the allowances back rather than trusting a cache filled before the write.
+    line = (
+        XRechnungLineItem.objects.using(using)
+        .prefetch_related("allowance_charges")
+        .get(pk=line.pk)
+    )
+    line.line_total = line_amount(line)
+    models.QuerySet.update(
+        XRechnungLineItem.objects.using(using).filter(pk=line.pk),
+        line_total=line.line_total,
+    )
+    return line
+
+
 def recalculate_invoice(invoice, using):
     """Caller must hold the parent invoice lock."""
-    apply_totals(invoice, calculate_totals(invoice.line_items.using(using).all()))
+    lines = invoice.line_items.using(using).prefetch_related("allowance_charges").all()
+    apply_totals(invoice, calculate_totals(lines))
     updated = models.QuerySet.update(
         type(invoice).objects.using(using).filter(pk=invoice.pk, status="draft"),
         net_amount=invoice.net_amount,
@@ -190,6 +233,18 @@ def validate_invoice(invoice, lines):
             errors[f"line_{line.position}_total"] = (
                 _("Stored line total is inconsistent; save the line again.")
             )
+        for index, row in enumerate(line.allowance_charges.all(), start=1):
+            label = f"line_{line.position}_{'charge' if row.is_charge else 'allowance'}_{index}"
+            try:
+                row.full_clean()
+            except ValidationError as exc:
+                errors[label] = exc.messages
+        # BR-CO-10 holds by construction, but a line that nets out below zero is not
+        # something this app knows how to express in any of its target syntaxes.
+        if line.line_total < 0:
+            errors[f"line_{line.position}_allowances"] = _(
+                "Allowances cannot exceed the line amount; the line net would be negative."
+            )
     totals = calculate_totals(lines)
     if (invoice.net_amount, invoice.tax_amount, invoice.total_amount) != (
         totals.net,
@@ -230,7 +285,11 @@ def create_adjustment(
     Trusted Python API: callers enforce access and creation permissions. Amounts
     remain positive. Credit drafts require explicit refund payment instructions.
     """
-    from .models import XRechnungInvoice, XRechnungLineItem
+    from .models import (
+        XRechnungInvoice,
+        XRechnungLineAllowanceCharge,
+        XRechnungLineItem,
+    )
 
     using = source._state.db or router.db_for_write(XRechnungInvoice, instance=source)
     with transaction.atomic(using=using):
@@ -267,13 +326,31 @@ def create_adjustment(
         draft._state.db = using
         draft.full_clean()
         draft.save(using=using)
-        for line in source.line_items.using(using).order_by("position"):
+        for line in (
+            source.line_items.using(using)
+            .prefetch_related("allowance_charges")
+            .order_by("position")
+        ):
             values = {
                 field.attname: getattr(line, field.attname)
                 for field in line._meta.concrete_fields
                 if field.editable and not field.primary_key and field.name != "invoice"
             }
-            XRechnungLineItem.objects.using(using).create(invoice=draft, **values)
+            copy_of_line = XRechnungLineItem.objects.using(using).create(
+                invoice=draft, **values
+            )
+            # An adjustment restates the original, so its discounts come along.
+            for row in line.allowance_charges.all():
+                XRechnungLineAllowanceCharge.objects.using(using).create(
+                    line=copy_of_line,
+                    **{
+                        field.attname: getattr(row, field.attname)
+                        for field in row._meta.concrete_fields
+                        if field.editable
+                        and not field.primary_key
+                        and field.name != "line"
+                    },
+                )
         draft.refresh_from_db()
         return draft
 
@@ -304,7 +381,11 @@ def finalize_invoice(invoice):
         )
         if current.status == XRechnungInvoice.Status.FINALIZED:
             return current
-        lines = list(current.line_items.using(using).order_by("position"))
+        lines = list(
+            current.line_items.using(using)
+            .prefetch_related("allowance_charges")
+            .order_by("position")
+        )
         totals = validate_invoice(current, lines)
         settings = copy.deepcopy(config.snapshot())
         if current.xml_syntax == "cii":

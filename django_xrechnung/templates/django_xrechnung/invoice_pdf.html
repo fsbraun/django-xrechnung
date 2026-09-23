@@ -24,6 +24,7 @@
         th { background: #edf1f5; border-bottom: 0.3mm solid #526276; font-size: 8pt; }
         td { border-bottom: 0.15mm solid #d5dce3; }
         .numeric { text-align: right; font-size: 8pt; }
+        .adjustment td { border-bottom: 0; padding-top: 0; padding-left: 4mm; font-size: 8pt; color: #4a5560; }
         .summary { margin: 5mm 0; break-inside: avoid; }
         .summary td { border: 0; padding: 1mm 1.5mm; }
         .payable { font-weight: bold; font-size: 11pt; }
@@ -76,6 +77,14 @@
                 <td class="numeric">{{ line.unit_price }}</td><td class="numeric">{% if line.tax_category != "S" %}{{ line.tax_label }}<br>{% endif %}{{ line.tax_rate }}%</td>
                 <td class="numeric">{{ line.net }}</td>
             </tr>
+            {% for row in line.allowance_charges %}
+            <tr class="adjustment">
+                <td></td>
+                <td>{% if row.is_charge %}Zuschlag{% else %}Abschlag{% endif %}: {{ row.label }} (im Positionsbetrag enthalten)</td>
+                <td colspan="3"></td>
+                <td class="numeric">{{ row.amount }}</td>
+            </tr>
+            {% endfor %}
             {% endfor %}
         </tbody>
     </table>

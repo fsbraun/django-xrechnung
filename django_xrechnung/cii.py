@@ -29,6 +29,24 @@ def require_cii():
     return Document
 
 
+def line_allowance_charge(row):
+    """Build a line-level BG-27/BG-28 for CII, matching what the UBL binding emits."""
+    from drafthorse.models.accounting import TradeAllowanceCharge
+
+    node = TradeAllowanceCharge()
+    node.indicator = row.is_charge
+    if row.percentage is not None:
+        node.calculation_percent = row.percentage
+    if row.base_amount is not None:
+        node.basis_amount = row.base_amount
+    node.actual_amount = row.amount
+    if row.reason_code:
+        node.reason_code = row.reason_code
+    if row.reason:
+        node.reason = row.reason
+    return node
+
+
 def render_cii(invoice, lines=None, totals=None):
     invoice = freeze_invoice(invoice, lines, totals)
     Document = require_cii()
@@ -121,6 +139,8 @@ def render_cii(invoice, lines=None, totals=None):
         tax.type_code = "VAT"
         tax.category_code = source.tax_category
         tax.rate_applicable_percent = source.tax_rate
+        for row in source.allowance_charges:
+            line.settlement.allowance_charge.add(line_allowance_charge(row))
         line.settlement.monetary_summation.total_amount = source.line_total
         document.trade.items.add(line)
     # The selected, pinned KoSIT route supplies authoritative schema/business checks.

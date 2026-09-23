@@ -6,6 +6,29 @@ version numbers promise.
 
 ## Unreleased
 
+### Added
+
+- Discounts and surcharges on an invoice line: `XRechnungLineAllowanceCharge`,
+  the EN 16931 line allowance (BG-27) and line charge (BG-28). Each carries a
+  positive amount, an optional base amount and percentage, and a reason or reason
+  code — one of the two is required, as the standard requires. Saving or deleting
+  one recalculates the line net amount and the invoice totals, so a discounted
+  line is taxed on the discounted amount under its own VAT category and rate.
+  Both syntaxes carry the individual entries rather than only the net: UBL writes
+  `cac:AllowanceCharge` on the line, CII `ram:SpecifiedTradeAllowanceCharge`. The
+  PDF lists them under the line, the invoice JSON under `allowance_charges`, and
+  credit notes and corrected invoices copy them with the lines they adjust.
+  Migration 0012 adds the table. See the new
+  [how-to](docs/how-to/allowances.rst).
+
+  A stated calculation must produce the stated amount: when a base amount and a
+  percentage are both given, the amount must equal their product rounded to the
+  cent. A percentage without a base amount is rejected for the same reason. A
+  line's net amount may not fall below zero, and finalization names the line where
+  it does, because none of the target syntaxes express that in the supported
+  scenario. Document-level allowances and charges (BG-20/BG-21), which carry a VAT
+  category of their own, are not part of this change.
+
 ## 0.2.0 (2026-09-12)
 
 Everything since `0.1.0`, which shipped UBL issuance with the documents held in

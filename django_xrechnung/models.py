@@ -658,3 +658,152 @@ class XRechnungLineItem(models.Model):
             result = super().delete(using=using, keep_parents=keep_parents)
             recalculate_invoice(parent, using)
             return result
+
+
+class LineAllowanceChargeQuerySet(InvoiceQuerySet):
+    def visible_to(self, user):
+        # Like line items, these have no owner; the invoice at the top decides.
+        return self.filter(line__invoice__in=XRechnungInvoice.objects.visible_to(user))
+
+
+class XRechnungLineAllowanceCharge(models.Model):
+    """A discount or surcharge on one invoice line (BG-27 and BG-28).
+
+    One model for both, distinguished by ``is_charge``, because EN 16931 gives them
+    the same fields and the same rules with the sign reversed: an allowance reduces
+    the line net amount (BT-131) and a charge increases it. Keeping them apart would
+    duplicate every field and every check for no gain.
+
+    These never reach the document-level VAT breakdown on their own. They are folded
+    into the line net amount and inherit the line's VAT category and rate, which is
+    why there is no tax allocation here. Document-level allowances and charges
+    (BG-20/BG-21) do carry their own, and are a separate model.
+    """
+
+    line = models.ForeignKey(
+        XRechnungLineItem,
+        verbose_name=_("Line"),
+        on_delete=models.CASCADE,
+        related_name="allowance_charges",
+    )
+    is_charge = models.BooleanField(
+        _("Charge"),
+        default=False,
+        help_text=_("A charge adds to the line; an allowance is a discount."),
+    )
+    amount = models.DecimalField(
+        _("Amount"),
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("BT-136/BT-141. Always positive; the kind decides the sign."),
+    )
+    base_amount = models.DecimalField(
+        _("Base amount"),
+        max_digits=12,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("BT-137/BT-142. Optional, and required when a percentage is given."),
+    )
+    percentage = models.DecimalField(
+        _("Percentage"),
+        max_digits=5,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text=_("BT-138/BT-143. Optional; must agree with base amount and amount."),
+    )
+    reason = models.CharField(
+        _("Reason"),
+        max_length=500,
+        blank=True,
+        help_text=_("BT-139/BT-144. Supply a reason or a reason code."),
+    )
+    reason_code = models.CharField(
+        _("Reason code"),
+        max_length=10,
+        blank=True,
+        help_text=_("BT-140/BT-145. UNTDID 5189 for allowances, 7161 for charges."),
+    )
+
+    objects = LineAllowanceChargeQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("Line Allowance or Charge")
+        verbose_name_plural = _("Line Allowances and Charges")
+        ordering = ["line", "is_charge", "pk"]
+
+    def __str__(self):
+        kind = _("Charge") if self.is_charge else _("Allowance")
+        return f"{kind}: {self.amount}"
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if not self.reason.strip() and not self.reason_code.strip():
+            # BR-42/BR-44: one of the two, so the recipient can tell what this is.
+            errors["reason"] = _("Supply a reason or a reason code.")
+        if self.percentage is not None and self.base_amount is None:
+            errors["base_amount"] = _("A percentage needs the base amount it applies to.")
+        if self.percentage is not None and self.base_amount is not None:
+            from .services import money
+
+            expected = money(self.base_amount * self.percentage / Decimal("100"))
+            if self.amount != expected:
+                errors["amount"] = _(
+                    "Amount must equal base amount times percentage (expected %(expected)s)."
+                ) % {"expected": expected}
+        if errors:
+            raise ValidationError(errors)
+
+    def _locked_line(self, using):
+        """Lock the invoice this belongs to, and return the line, refusing finalized."""
+        line = (
+            XRechnungLineItem.objects.using(using)
+            .select_related("invoice")
+            .get(pk=self.line_id)
+        )
+        parent = (
+            XRechnungInvoice.objects.using(using)
+            .select_for_update()
+            .get(pk=line.invoice_id)
+        )
+        if parent.status == XRechnungInvoice.Status.FINALIZED:
+            raise ValidationError(
+                _("Allowances and charges of finalized invoices cannot be edited.")
+            )
+        return line, parent
+
+    def save(self, *args, **kwargs):
+        from .services import recalculate_invoice, recalculate_line
+
+        reject_illegal_text(self)
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            line, parent = self._locked_line(using)
+            previous = (
+                type(self).objects.using(using).filter(pk=self.pk).first()
+                if self.pk
+                else None
+            )
+            if previous and previous.line_id != self.line_id:
+                raise ValidationError(_("This cannot be moved to another line."))
+            self.full_clean()
+            super().save(*args, **kwargs)
+            # The line net amount is derived from these, so both levels move together.
+            recalculate_line(line, using)
+            recalculate_invoice(parent, using)
+
+    def delete(self, using=None, keep_parents=False):
+        from .services import recalculate_invoice, recalculate_line
+
+        using = using or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            line, parent = self._locked_line(using)
+            result = super().delete(using=using, keep_parents=keep_parents)
+            recalculate_line(line, using)
+            recalculate_invoice(parent, using)
+            return result

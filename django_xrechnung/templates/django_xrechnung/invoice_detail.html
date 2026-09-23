@@ -121,6 +121,17 @@
                     <td>{% if item.tax_category != "S" %}{{ item.get_tax_category_display }} · {% endif %}{{ item.tax_rate }}%</td>
                     <td>{{ item.line_total }} {{ invoice.currency }}</td>
                 </tr>
+                {% for row in item.allowance_charges.all %}
+                <tr class="allowance-charge">
+                    <td></td>
+                    <td colspan="4">
+                        {% if row.is_charge %}{% translate "Charge" %}{% else %}{% translate "Allowance" %}{% endif %}:
+                        {{ row.reason|default:row.reason_code }}
+                        {% if row.percentage is not None %}({{ row.percentage }}% · {{ row.base_amount }} {{ invoice.currency }}){% endif %}
+                    </td>
+                    <td>{% if row.is_charge %}+{% else %}−{% endif %}{{ row.amount }} {{ invoice.currency }}</td>
+                </tr>
+                {% endfor %}
                 {% endfor %}
             </tbody>
         </table>

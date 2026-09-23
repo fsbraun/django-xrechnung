@@ -139,7 +139,7 @@ def blocking_issues(invoice, lines):
 
 
 def detail_context(invoice, user, errors=None):
-    lines = list(invoice.line_items.all())
+    lines = list(invoice.line_items.prefetch_related("allowance_charges").all())
     return {
         "invoice": invoice,
         "line_items": lines,
@@ -225,7 +225,7 @@ class XRechnungInvoiceApiView:
     @api_permission
     def invoice_detail_api(request, pk):
         invoice = get_object_or_404(invoices_for(request.user), pk=pk)
-        lines = list(invoice.line_items.all())
+        lines = list(invoice.line_items.prefetch_related("allowance_charges").all())
         data = serialize_invoice(invoice)
         data.update(
             {
@@ -255,6 +255,25 @@ class XRechnungInvoiceApiView:
                         "line_total": str(item.line_total),
                         "tax_rate": str(item.tax_rate),
                         "tax_category": item.tax_category,
+                        "allowance_charges": [
+                            {
+                                "is_charge": row.is_charge,
+                                "amount": str(row.amount),
+                                "base_amount": (
+                                    None
+                                    if row.base_amount is None
+                                    else str(row.base_amount)
+                                ),
+                                "percentage": (
+                                    None
+                                    if row.percentage is None
+                                    else str(row.percentage)
+                                ),
+                                "reason": row.reason,
+                                "reason_code": row.reason_code,
+                            }
+                            for row in item.allowance_charges.all()
+                        ],
                     }
                     for item in lines
                 ],

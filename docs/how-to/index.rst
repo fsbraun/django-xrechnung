@@ -26,6 +26,7 @@ Issuing invoices
 
    Choose an output format <output-formats>
    Charge the right VAT <vat-categories>
+   Discount or surcharge a line <allowances>
    Credit or correct an invoice <adjustments>
    Fill new drafts from seller defaults <seller-defaults>
    Customize the PDF <customize-pdf>

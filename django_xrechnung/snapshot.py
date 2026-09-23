@@ -23,6 +23,33 @@ class InvoiceSnapshot(Values):
     totals: Any
 
 
+def _frozen_allowances(line):
+    """Copy a line's allowances and charges, in the order the adapters must emit them."""
+    rows = getattr(line, "allowance_charges", None)
+    if rows is None:
+        return ()
+    if hasattr(rows, "all"):
+        rows = rows.all()
+    return tuple(
+        Values(
+            MappingProxyType(
+                {
+                    name: getattr(row, name)
+                    for name in (
+                        "is_charge",
+                        "amount",
+                        "base_amount",
+                        "percentage",
+                        "reason",
+                        "reason_code",
+                    )
+                }
+            )
+        )
+        for row in rows
+    )
+
+
 def freeze_invoice(invoice, lines=None, totals=None):
     """Copy scalar values; adapters cannot query or mutate the source models."""
     if isinstance(invoice, InvoiceSnapshot):
@@ -69,17 +96,20 @@ def freeze_invoice(invoice, lines=None, totals=None):
         Values(
             MappingProxyType(
                 {
-                    name: getattr(line, name)
-                    for name in (
-                        "position",
-                        "description",
-                        "quantity",
-                        "unit_code",
-                        "unit_price",
-                        "tax_category",
-                        "tax_rate",
-                        "line_total",
-                    )
+                    **{
+                        name: getattr(line, name)
+                        for name in (
+                            "position",
+                            "description",
+                            "quantity",
+                            "unit_code",
+                            "unit_price",
+                            "tax_category",
+                            "tax_rate",
+                            "line_total",
+                        )
+                    },
+                    "allowance_charges": _frozen_allowances(line),
                 }
             )
         )

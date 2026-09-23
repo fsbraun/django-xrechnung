@@ -38,6 +38,16 @@ def render_pdf(invoice, lines=None, totals=None, *, xml=None):
                 "tax_category": line.tax_category,
                 "tax_label": PDF_LABELS.get(line.tax_category, line.tax_category),
                 "net": f"{line.line_total:.2f}",
+                "allowance_charges": [
+                    {
+                        "is_charge": row.is_charge,
+                        "label": row.reason or row.reason_code,
+                        # The reader sees what was taken off, so an allowance is
+                        # shown negative even though BT-136 is always positive.
+                        "amount": f"{row.amount if row.is_charge else -row.amount:.2f}",
+                    }
+                    for row in line.allowance_charges
+                ],
             }
         )
     html = render_to_string(

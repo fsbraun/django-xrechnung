@@ -25,6 +25,8 @@ unsupported XML paths; unsupported calculations are reported explicitly.
      - S at 7% and 19%; E (exempt) and AE (reverse charge) at 0%; mixed categories supported
    * - Quantities / prices
      - Positive quantities (minimum 0.001), nonnegative unit prices
+   * - Line allowances / charges
+     - Any number per line, with an optional base amount and percentage; the line net must stay at or above zero
    * - Payable amount
      - Positive; monetary totals fit 12 digits including two decimal places
    * - Units
@@ -50,7 +52,12 @@ Credit notes and corrected invoices reference an existing finalized invoice; see
 Exempt lines require a reason; reverse-charge lines require the buyer VAT ID.
 See :doc:`../how-to/vat-categories` for the category rules.
 
-Zero-rated (Z), outside-scope (O), exports, intra-community supplies, discounts, charges,
+Lines carry discounts and surcharges; see :doc:`../how-to/allowances`. They are
+folded into the line net amount and take the line's VAT category and rate.
+Document-level allowances and charges, which carry a VAT category of their own,
+are not yet supported.
+
+Zero-rated (Z), outside-scope (O), exports, intra-community supplies,
 attachments, other countries, and transmission integrations are not supported.
 PDFs default to separate printable documents. Optional Factur-X output embeds
 CII in a PDF/A-3b invoice and requires runtime veraPDF checks. Other hybrid

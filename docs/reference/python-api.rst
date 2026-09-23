@@ -146,5 +146,26 @@ to another invoice. Finalized invoices and lines reject edits and deletion.
 Bulk create/update operations are disabled; direct SQL and private managers are
 outside these API safeguards.
 
+Line allowance and charge model
+-------------------------------
+
+``django_xrechnung.models.XRechnungLineAllowanceCharge`` has a ``line`` foreign key
+(reverse relation ``allowance_charges``), ``is_charge`` (false for an allowance,
+BG-27; true for a charge, BG-28), positive ``amount`` (BT-136/BT-141), optional
+``base_amount`` (BT-137/BT-142) and ``percentage`` (BT-138/BT-143), and ``reason``
+(BT-139/BT-144) with ``reason_code`` (BT-140/BT-145).
+
+At least one of ``reason`` and ``reason_code`` is required. A ``percentage``
+requires a ``base_amount``, and when both are given ``amount`` must equal their
+product rounded to the cent.
+
+Saving or deleting one recalculates the line's ``line_total`` and the invoice
+totals, so ``line.refresh_from_db()`` and ``invoice.refresh_from_db()`` are needed
+to see the change on instances already in hand. They cannot be moved to another
+line, and finalized invoices reject edits and deletion. A line's net amount may
+not fall below zero; finalization refuses an invoice where it does.
+
+See :doc:`../how-to/allowances`.
+
 For separate, immutable inbound documents, see :doc:`receipts` and
 :doc:`../how-to/receive-documents`. They do not use the outbound invoice models.

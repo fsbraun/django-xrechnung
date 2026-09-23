@@ -24,6 +24,22 @@ def element(parent, name, text=None, **attributes):
     return child
 
 
+def allowance_charge(parent, row, currency):
+    """Emit BG-27 or BG-28 on a line, in the order UBL's schema requires."""
+    node = element(parent, "cac:AllowanceCharge")
+    element(node, "cbc:ChargeIndicator", "true" if row.is_charge else "false")
+    if row.reason_code:
+        element(node, "cbc:AllowanceChargeReasonCode", row.reason_code)
+    if row.reason:
+        element(node, "cbc:AllowanceChargeReason", row.reason)
+    if row.percentage is not None:
+        element(node, "cbc:MultiplierFactorNumeric", f"{row.percentage:.2f}")
+    element(node, "cbc:Amount", f"{row.amount:.2f}", currencyID=currency)
+    if row.base_amount is not None:
+        element(node, "cbc:BaseAmount", f"{row.base_amount:.2f}", currencyID=currency)
+    return node
+
+
 def party(root, invoice, prefix, role):
     party_node = element(element(root, role), "cac:Party")
 
@@ -172,6 +188,9 @@ def render_ubl(invoice, lines=None, totals=None):
             f"{line.line_total:.2f}",
             currencyID=invoice.currency,
         )
+        # UBL orders cac:AllowanceCharge before cac:Item and cac:Price.
+        for row in line.allowance_charges:
+            allowance_charge(node, row, invoice.currency)
         item = element(node, "cac:Item")
         element(item, "cbc:Name", line.description)
         tax_category(

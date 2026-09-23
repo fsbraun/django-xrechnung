@@ -9,7 +9,12 @@ from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 from .defaults import get_seller_defaults
-from .models import OUTPUT_FORMAT_CHOICES, XRechnungInvoice, XRechnungLineItem
+from .models import (
+    OUTPUT_FORMAT_CHOICES,
+    XRechnungInvoice,
+    XRechnungLineAllowanceCharge,
+    XRechnungLineItem,
+)
 from .pdf import PDFUnavailable
 from .services import create_adjustment, finalize_invoice
 from .validation import ValidatorUnavailable
@@ -464,8 +469,33 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                 )
 
 
+class XRechnungLineAllowanceChargeInline(admin.TabularInline):
+    """Edited on the line's own page: Django admin has no nested inlines, and these
+    belong to a line rather than to the invoice the line inline sits on."""
+
+    model = XRechnungLineAllowanceCharge
+    extra = 0
+    fields = ["is_charge", "amount", "base_amount", "percentage", "reason", "reason_code"]
+
+    def has_add_permission(self, request, obj=None):
+        return (obj is None or editable(obj.invoice)) and super().has_add_permission(
+            request, obj
+        )
+
+    def has_change_permission(self, request, obj=None):
+        return (obj is None or editable(obj.invoice)) and super().has_change_permission(
+            request, obj
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return (obj is None or editable(obj.invoice)) and super().has_delete_permission(
+            request, obj
+        )
+
+
 @admin.register(XRechnungLineItem)
 class XRechnungLineItemAdmin(admin.ModelAdmin):
+    inlines = [XRechnungLineAllowanceChargeInline]
     list_display = [
         "invoice",
         "position",

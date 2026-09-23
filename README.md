@@ -17,6 +17,8 @@ XML, PDF, and the validation report are stored together when finalization succee
 
 - **Invoices, credit notes, and corrections:** generate XRechnung 3.0.2 documents
   in UBL 2.1 or CII, including credit notes and corrected invoices linked to their originals.
+- **Discounts and surcharges:** put any number of allowances and charges on a line,
+  with an optional base amount and percentage, carried through to XML and PDF.
 - **Flexible VAT:** combine German 7% and 19% VAT, exempt lines, and reverse charge
   with separate tax breakdowns, exemption reasons, and consistent decimal rounding.
 - **Printable PDFs:** produce German invoice layouts with customizable templates,
@@ -51,8 +53,8 @@ VAT, exemptions and reverse charge, email electronic addresses, and SEPA transfe
 to German IBANs. See the
 [supported invoice scenarios](https://django-xrechnung.readthedocs.io/en/latest/reference/supported-invoices.html) for exact limits.
 
-Creating invoices with discounts, charges, attachments, or additional countries,
-and transmission integrations, are not yet supported. Settlement tracking and cumulative credit
+Lines carry discounts and surcharges. Document-level allowances and charges,
+attachments, additional countries, and transmission integrations are not yet supported. Settlement tracking and cumulative credit
 limits remain outside the app. PDFs can be separate printable documents or
 Factur-X EN 16931 hybrids with embedded CII and mandatory runtime PDF/A-3b checks.
 
