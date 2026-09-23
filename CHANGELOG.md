@@ -8,6 +8,59 @@ version numbers promise.
 
 ### Added
 
+- Host hooks: `django_xrechnung.hooks` provides `invoice_finalizing`,
+  `invoice_finalized` and `document_received`, with stated guarantees. See the
+  new [how-to](docs/how-to/hooks.rst).
+
+  `invoice_finalizing` fires inside the issuing transaction, before a number is
+  allocated and before anything is rendered: a receiver that raises **stops the
+  issuance**, nothing is stored and no number is spent. It is also where a host
+  can impose its own `invoice_number`.
+
+  `invoice_finalized` fires after commit, when the invoice is issued and cannot be
+  taken back. A receiver that raises is logged, the remaining receivers still run,
+  and the caller is not told the issuance failed — because it did not. It is
+  **not a delivery queue**: `on_commit` callbacks are lost if the process dies
+  after committing, so work that must survive a crash belongs in a durable row
+  that a worker picks up.
+
+  `document_received` fires after an inbound receipt commits, and only for
+  genuinely new bytes: ingestion is idempotent, so a resubmission does not look
+  like a second arrival.
+
+- Invoice number series and automatic allocation. `InvoiceNumberSeries` and
+  `InvoiceNumberCounter`: leave `invoice_number` empty and the invoice takes the
+  next number from its seller's series when it is issued. Supply one and it is
+  used as it stands, touching no counter, so hand-numbering cannot leave a hole in
+  an automatic series. Migrations 0023-0025. See the new
+  [how-to](docs/how-to/numbering.rst).
+
+  Numbers are consecutive among **committed** invoices, per seller, series and
+  year. A failed issuance releases its number with the rest of its transaction; an
+  issued invoice keeps its number even if later credited; issuing twice returns
+  the original number without advancing the counter. Allocation happens inside the
+  issuing transaction and before rendering, because the number is part of the XML
+  and the PDF, and the counter row stays locked until that transaction commits.
+
+  **Proven on PostgreSQL**, where concurrent issuance in one series produces no
+  gaps and no repeats, two sellers issue independently, and a failure among
+  concurrent issuers leaves no gap. SQLite has no row-level locking, so those
+  tests skip there rather than passing without testing anything.
+
+### Changed
+
+- **Invoice numbers are now unique per series rather than globally.** Two sellers
+  may legitimately both issue `2026-0001`. Invoices belonging to no series keep
+  the old global uniqueness, preserved by a second constraint that exists because
+  SQL does not compare two NULL series with each other — without it the upgrade
+  would have quietly allowed duplicates that were previously impossible. Migration
+  0024 puts every existing numbered invoice into a legacy series so the guarantee
+  is unbroken; it asserts nothing about which entity issued them.
+
+- `invoice_number` may be blank on a draft, which is what asks for automatic
+  numbering. A draft that has neither a number nor a seller with a default series
+  is reported while it is edited rather than only when issuing fails.
+
 - Three more VAT categories: **Z** (zero rated), **K** (intra-community supply) and
   **G** (export, VAT not charged), beside the existing S, E and AE. All six can
   appear on one invoice. Migration 0021.

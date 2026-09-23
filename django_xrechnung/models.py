@@ -20,7 +20,12 @@ from .artifacts import (
     validation_report_path,
 )
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt  # noqa: F401
-from .seller_models import SellerMembership, SellerProfile  # noqa: F401
+from .seller_models import (  # noqa: F401
+    InvoiceNumberCounter,
+    InvoiceNumberSeries,
+    SellerMembership,
+    SellerProfile,
+)
 
 # Characters that XML 1.0 forbids outright: the C0 controls except tab, newline
 # and carriage return. SQLite stores them and PostgreSQL rejects NUL at the
@@ -153,7 +158,27 @@ class XRechnungInvoice(models.Model):
             "draft; the issued document never reads them back."
         ),
     )
-    invoice_number = models.CharField(_("Invoice number"), max_length=100, unique=True)
+    series = models.ForeignKey(
+        InvoiceNumberSeries,
+        verbose_name=_("Number series"),
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="invoices",
+        help_text=_(
+            "Which series supplies the number. Left empty, the seller's default is "
+            "used at finalization."
+        ),
+    )
+    invoice_number = models.CharField(
+        _("Invoice number"),
+        max_length=100,
+        blank=True,
+        help_text=_(
+            "Leave empty to take the next number from the series when the invoice "
+            "is issued. A number given here is used as it stands."
+        ),
+    )
     invoice_date = models.DateField(_("Invoice date"))
     service_date = models.DateField(
         _("Service date"),
@@ -519,6 +544,34 @@ class XRechnungInvoice(models.Model):
         verbose_name = _("XRechnung Invoice")
         verbose_name_plural = _("XRechnung Invoices")
         ordering = ["-invoice_date", "-created_at"]
+        constraints = [
+            # Identity is per series, not global: two sellers may legitimately
+            # both issue "2026-0001". Drafts have no number yet, and the
+            # condition keeps them out of the constraint rather than colliding
+            # with each other on the empty string.
+            models.UniqueConstraint(
+                fields=["series", "invoice_number"],
+                condition=~models.Q(invoice_number=""),
+                name="unique_invoice_number_per_series",
+                # Without this Django reports "Constraint ... is violated", which
+                # tells the person filling in the form nothing they can act on.
+                violation_error_message=_(
+                    "An invoice with this number already exists in this series."
+                ),
+            ),
+            # SQL says no NULL equals another, so the constraint above would not
+            # compare two series-less invoices with each other at all — silently
+            # dropping the global uniqueness invoice numbers used to have. This
+            # keeps exactly that guarantee for invoices that belong to no series.
+            models.UniqueConstraint(
+                fields=["invoice_number"],
+                condition=models.Q(series__isnull=True) & ~models.Q(invoice_number=""),
+                name="unique_invoice_number_without_series",
+                violation_error_message=_(
+                    "An invoice with this number already exists."
+                ),
+            ),
+        ]
         permissions = [
             (
                 "finalize_xrechnunginvoice",

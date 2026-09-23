@@ -66,7 +66,10 @@ def test_admin_submission_preserves_edits_and_blank_values(
     assert created.payment_terms == ""
     assert created.supplier_endpoint == seller_defaults["supplier_endpoint"]
     assert created.owner == accountant
-    data["invoice_number"] = ""  # Redisplay an invalid form without restoring defaults.
+    # Redisplay an invalid form without restoring defaults. A blank invoice
+    # number no longer makes it invalid -- that asks for automatic numbering --
+    # so an unparseable date stands in.
+    data["invoice_date"] = "not-a-date"
     response = client.post(admin_url("add"), data)
     assert response.status_code == 200
     form = response.context["adminform"].form

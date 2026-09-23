@@ -34,6 +34,8 @@ Issuing invoices
    Credit or correct an invoice <adjustments>
    Fill new drafts from seller defaults <seller-defaults>
    Bill for more than one seller <multiple-sellers>
+   Number invoices automatically <numbering>
+   Run your own code when an invoice is issued <hooks>
    Customize the PDF <customize-pdf>
 
 Receiving and keeping documents

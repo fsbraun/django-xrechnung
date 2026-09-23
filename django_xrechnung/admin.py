@@ -3,6 +3,7 @@ from decimal import Decimal
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import models
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -13,6 +14,8 @@ from django.utils.translation import gettext_lazy as _
 from .defaults import get_seller_defaults
 from .models import (
     OUTPUT_FORMAT_CHOICES,
+    InvoiceNumberCounter,
+    InvoiceNumberSeries,
     SellerMembership,
     SellerProfile,
     XRechnungAttachment,
@@ -201,6 +204,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                 "fields": (
                     "owner",
                     "seller",
+                    "series",
                     "invoice_number",
                     "invoice_type",
                     "status",
@@ -731,6 +735,47 @@ class XRechnungLineItemAdmin(admin.ModelAdmin):
         return (obj is None or editable(obj.invoice)) and super().has_delete_permission(
             request, obj
         )
+
+
+class InvoiceNumberCounterInline(admin.TabularInline):
+    model = InvoiceNumberCounter
+    extra = 0
+    fields = ["year", "next_value", "updated_at"]
+    readonly_fields = ["updated_at"]
+
+    def has_add_permission(self, request, obj=None):
+        # Counters appear when a number is first taken. Creating one by hand is a
+        # way to skip or repeat numbers by accident.
+        return False
+
+
+@admin.register(InvoiceNumberSeries)
+class InvoiceNumberSeriesAdmin(admin.ModelAdmin):
+    list_display = ["code", "seller", "pattern", "resets_yearly", "is_default"]
+    list_filter = ["resets_yearly", "is_default"]
+    search_fields = ["code", "name", "seller__name"]
+    inlines = [InvoiceNumberCounterInline]
+    fieldsets = (
+        (None, {"fields": ("seller", "code", "name", "is_default")}),
+        (
+            _("Numbering"),
+            {
+                "fields": ("pattern", "resets_yearly"),
+                "description": _(
+                    "The pattern accepts {code}, {year} and {counter}, for example "
+                    "{code}-{year}-{counter:04d}."
+                ),
+            },
+        ),
+    )
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request).select_related("seller")
+        if request.user.has_perm("django_xrechnung.manage_all_invoices"):
+            return queryset
+        return queryset.filter(
+            models.Q(seller__isnull=True) | models.Q(seller__memberships__user=request.user)
+        ).distinct()
 
 
 # Register the separate, immutable inbound evidence views.

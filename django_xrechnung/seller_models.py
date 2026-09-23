@@ -12,6 +12,7 @@ for access control and numbering; every value that reaches the XML is copied.
 """
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -175,3 +176,133 @@ class SellerMembership(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.seller}"
+
+
+class InvoiceNumberSeries(models.Model):
+    """A run of invoice numbers belonging to one seller.
+
+    Numbering is per seller, per series, per year, because that is the unit a
+    sequence has to be gap-free within. A series with no seller is the legacy
+    series: invoices issued before series existed keep their numbers there, and it
+    is where manually numbered invoices are recorded.
+    """
+
+    seller = models.ForeignKey(
+        SellerProfile,
+        verbose_name=_("Seller"),
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="number_series",
+        help_text=_("Empty for the legacy series carrying pre-existing numbers."),
+    )
+    code = models.CharField(
+        _("Code"),
+        max_length=20,
+        help_text=_("Short identifier used in the numbers this series produces."),
+    )
+    name = models.CharField(_("Name"), max_length=200, blank=True)
+    pattern = models.CharField(
+        _("Pattern"),
+        max_length=100,
+        default="{code}-{year}-{counter:04d}",
+        help_text=_(
+            "Number format. Available: {code}, {year} and {counter}. It must use "
+            "{counter}, and include {year} unless the counter never resets."
+        ),
+    )
+    resets_yearly = models.BooleanField(
+        _("Restart each year"),
+        default=True,
+        help_text=_("Start again at 1 in January. Leave off for a continuous run."),
+    )
+    is_default = models.BooleanField(
+        _("Default for this seller"),
+        default=False,
+        help_text=_("Used when an invoice names no series of its own."),
+    )
+    created_at = models.DateTimeField(_("Created at"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("Invoice Number Series")
+        verbose_name_plural = _("Invoice Number Series")
+        ordering = ["seller__name", "code"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["seller", "code"], name="unique_series_code_per_seller"
+            ),
+            # One default per seller, enforced by the database rather than by a
+            # save() that two connections could pass at once.
+            models.UniqueConstraint(
+                fields=["seller"],
+                condition=models.Q(is_default=True),
+                name="one_default_series_per_seller",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.code} ({self.seller.name})" if self.seller_id else self.code
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if "{counter}" not in self.pattern and "{counter:" not in self.pattern:
+            errors["pattern"] = _("The pattern must contain {counter}.")
+        elif not self.resets_yearly and "{year}" in self.pattern:
+            # Harmless but misleading: the year would change while the sequence
+            # runs on, so the number stops identifying its position in the series.
+            errors["pattern"] = _(
+                "Remove {year} from a series that does not restart each year."
+            )
+        elif self.resets_yearly and "{year}" not in self.pattern:
+            # This one is not harmless: the counter returns to 1 in January and
+            # reissues numbers that already exist.
+            errors["pattern"] = _(
+                "A series that restarts each year must include {year}, or it will "
+                "repeat last year's numbers."
+            )
+        if not errors:
+            try:
+                self.format_number(1, 2026)
+            except (KeyError, IndexError, ValueError) as exc:
+                errors["pattern"] = _("The pattern is not a usable format: %(error)s") % {
+                    "error": exc
+                }
+        if errors:
+            raise ValidationError(errors)
+
+    def format_number(self, counter, year):
+        return self.pattern.format(code=self.code, year=year, counter=counter)
+
+
+class InvoiceNumberCounter(models.Model):
+    """The next number for one series in one year.
+
+    Deliberately its own table. The counter is the row that concurrent
+    finalizations contend on, and keeping it apart from the series means locking
+    it does not block anyone editing the series' name or pattern.
+    """
+
+    series = models.ForeignKey(
+        InvoiceNumberSeries,
+        verbose_name=_("Series"),
+        on_delete=models.CASCADE,
+        related_name="counters",
+    )
+    # Zero for a series that does not restart, so one row carries the whole run.
+    year = models.PositiveIntegerField(_("Year"))
+    next_value = models.PositiveIntegerField(_("Next number"), default=1)
+    updated_at = models.DateTimeField(_("Updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("Invoice Number Counter")
+        verbose_name_plural = _("Invoice Number Counters")
+        ordering = ["series", "year"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["series", "year"], name="unique_counter_per_series_year"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.series}/{self.year}: {self.next_value}"
