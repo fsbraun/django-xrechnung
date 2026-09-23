@@ -5,30 +5,21 @@ from collections.abc import Mapping
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 
 from .config import config
+from .seller_models import PROFILE_FIELDS
 
-SELLER_DEFAULT_FIELDS = (
-    "supplier_name",
-    "supplier_vat_id",
-    "supplier_identifier",
-    "supplier_tax_id",
-    "supplier_street",
-    "supplier_postcode",
-    "supplier_city",
-    "supplier_country",
-    "supplier_contact_name",
-    "supplier_contact_phone",
-    "supplier_contact_email",
-    "supplier_endpoint",
-    "supplier_endpoint_scheme",
-    "payment_means_code",
-    "payment_account",
-    "payment_account_name",
-    "payment_terms",
-)
+# Defined from the profile's own list so the two cannot drift apart.
+SELLER_DEFAULT_FIELDS = PROFILE_FIELDS
 
 
-def get_seller_defaults():
-    """Return an independent, field-validated copy of the configured defaults."""
+def get_seller_defaults(seller=None):
+    """Return an independent, field-validated copy of the values a draft inherits.
+
+    A seller profile wins when one is given; otherwise the ``SELLER_DEFAULTS``
+    setting is used, which is what a single-seller installation has always relied
+    on and which keeps working untouched.
+    """
+    if seller is not None:
+        return seller.draft_defaults()
     from .models import XRechnungInvoice
 
     configured = config.get("SELLER_DEFAULTS")

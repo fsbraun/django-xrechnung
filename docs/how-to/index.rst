@@ -27,8 +27,13 @@ Issuing invoices
    Choose an output format <output-formats>
    Charge the right VAT <vat-categories>
    Discount or surcharge a line <allowances>
+   Record a deposit or a payment plan <prepaid-and-instalments>
+   Be paid by direct debit or card <payment-means>
+   Reference an order, contract or delivery <references>
+   Attach a supporting document <attachments>
    Credit or correct an invoice <adjustments>
    Fill new drafts from seller defaults <seller-defaults>
+   Bill for more than one seller <multiple-sellers>
    Customize the PDF <customize-pdf>
 
 Receiving and keeping documents

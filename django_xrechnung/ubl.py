@@ -1,5 +1,7 @@
 """UBL 2.1 binding for the supported XRechnung 3.0 invoice scenario."""
 
+from base64 import b64encode
+
 from lxml import etree
 
 from .snapshot import freeze_invoice
@@ -57,6 +59,15 @@ def party(root, invoice, prefix, role):
             element(party_node, "cac:PartyIdentification"),
             "cbc:ID",
             invoice.supplier_identifier,
+        )
+    if prefix == "supplier" and invoice.payment_means_code == "59":
+        # BT-90 has no element of its own: EN 16931 carries the SEPA creditor
+        # identifier as a seller identification with schemeID "SEPA".
+        element(
+            element(party_node, "cac:PartyIdentification"),
+            "cbc:ID",
+            invoice.creditor_identifier,
+            schemeID="SEPA",
         )
     address = element(party_node, "cac:PostalAddress")
     element(address, "cbc:StreetName", value("street"))
@@ -121,6 +132,15 @@ def render_ubl(invoice, lines=None, totals=None):
         element(root, "cbc:Note", invoice.adjustment_reason)
     element(root, "cbc:DocumentCurrencyCode", invoice.currency)
     element(root, "cbc:BuyerReference", invoice.buyer_reference)
+    # UBL fixes this order: OrderReference, BillingReference, then the despatch,
+    # receipt, originator, contract and project references.
+    if invoice.order_reference or invoice.sales_order_reference:
+        order = element(root, "cac:OrderReference")
+        # cbc:ID is mandatory in cac:OrderReference, so a sales order on its own
+        # still needs the element present; UBL uses a single space for "none".
+        element(order, "cbc:ID", invoice.order_reference or " ")
+        if invoice.sales_order_reference:
+            element(order, "cbc:SalesOrderID", invoice.sales_order_reference)
     if invoice.preceding_invoice_id:
         reference = element(
             element(root, "cac:BillingReference"), "cac:InvoiceDocumentReference"
@@ -131,23 +151,99 @@ def render_ubl(invoice, lines=None, totals=None):
             "cbc:IssueDate",
             invoice.preceding_invoice.invoice_date.isoformat(),
         )
+    for value, wrapper in [
+        (invoice.despatch_advice_reference, "cac:DespatchDocumentReference"),
+        (invoice.receiving_advice_reference, "cac:ReceiptDocumentReference"),
+        (invoice.tender_reference, "cac:OriginatorDocumentReference"),
+        (invoice.contract_reference, "cac:ContractDocumentReference"),
+    ]:
+        if value:
+            element(element(root, wrapper), "cbc:ID", value)
+    # cac:AdditionalDocumentReference sits after the contract reference and before
+    # cac:ProjectReference.
+    for row in invoice.attachments:
+        node = element(root, "cac:AdditionalDocumentReference")
+        element(node, "cbc:ID", row.reference)
+        if row.description:
+            element(node, "cbc:DocumentDescription", row.description)
+        if row.content is not None:
+            element(
+                element(node, "cac:Attachment"),
+                "cbc:EmbeddedDocumentBinaryObject",
+                b64encode(row.content).decode("ascii"),
+                mimeCode=row.mime_type,
+                filename=row.filename,
+            )
+        elif row.external_uri:
+            element(
+                element(
+                    element(node, "cac:Attachment"), "cac:ExternalReference"
+                ),
+                "cbc:URI",
+                row.external_uri,
+            )
+    if invoice.project_reference:
+        element(element(root, "cac:ProjectReference"), "cbc:ID", invoice.project_reference)
     party(root, invoice, "supplier", "cac:AccountingSupplierParty")
     party(root, invoice, "buyer", "cac:AccountingCustomerParty")
-    if invoice.service_date:
-        element(
-            element(root, "cac:Delivery"),
-            "cbc:ActualDeliveryDate",
-            invoice.service_date.isoformat(),
-        )
+    if invoice.service_date or invoice.delivery_name or invoice.has_delivery_address:
+        delivery = element(root, "cac:Delivery")
+        if invoice.service_date:
+            element(
+                delivery, "cbc:ActualDeliveryDate", invoice.service_date.isoformat()
+            )
+        # UBL order inside cac:Delivery: the date, then the location, then the party.
+        if invoice.delivery_location_id or invoice.has_delivery_address:
+            location = element(delivery, "cac:DeliveryLocation")
+            if invoice.delivery_location_id:
+                element(location, "cbc:ID", invoice.delivery_location_id)
+            if invoice.has_delivery_address:
+                address = element(location, "cac:Address")
+                element(address, "cbc:StreetName", invoice.delivery_street)
+                element(address, "cbc:CityName", invoice.delivery_city)
+                element(address, "cbc:PostalZone", invoice.delivery_postcode)
+                # BR-57: an address that exists must say which country.
+                element(
+                    element(address, "cac:Country"),
+                    "cbc:IdentificationCode",
+                    invoice.delivery_country,
+                )
+        if invoice.delivery_name:
+            element(
+                element(
+                    element(delivery, "cac:DeliveryParty"), "cac:PartyName"
+                ),
+                "cbc:Name",
+                invoice.delivery_name,
+            )
     payment = element(root, "cac:PaymentMeans")
     element(payment, "cbc:PaymentMeansCode", invoice.payment_means_code)
     if credit and invoice.due_date:
         element(payment, "cbc:PaymentDueDate", invoice.due_date.isoformat())
     element(payment, "cbc:PaymentID", invoice.invoice_number)
-    account = element(payment, "cac:PayeeFinancialAccount")
-    element(account, "cbc:ID", invoice.payment_account)
-    if invoice.payment_account_name:
-        element(account, "cbc:Name", invoice.payment_account_name)
+    # UBL order inside cac:PaymentMeans: CardAccount, PayeeFinancialAccount,
+    # PaymentMandate. Which one applies follows from the payment means code.
+    if invoice.payment_means_code == "48":
+        card = element(payment, "cac:CardAccount")
+        element(card, "cbc:PrimaryAccountNumberID", invoice.card_account_number)
+        # Mandatory in UBL's schema; this app does not model card networks, and
+        # BT-87/BT-88 are all EN 16931 asks for.
+        element(card, "cbc:NetworkID", "not-available")
+        if invoice.card_holder_name:
+            element(card, "cbc:HolderName", invoice.card_holder_name)
+    elif invoice.payment_means_code == "58":
+        account = element(payment, "cac:PayeeFinancialAccount")
+        element(account, "cbc:ID", invoice.payment_account)
+        if invoice.payment_account_name:
+            element(account, "cbc:Name", invoice.payment_account_name)
+    elif invoice.payment_means_code == "59":
+        mandate = element(payment, "cac:PaymentMandate")
+        element(mandate, "cbc:ID", invoice.mandate_reference)
+        element(
+            element(mandate, "cac:PayerFinancialAccount"),
+            "cbc:ID",
+            invoice.debited_account,
+        )
     if invoice.payment_terms:
         element(element(root, "cac:PaymentTerms"), "cbc:Note", invoice.payment_terms)
     tax = element(root, "cac:TaxTotal")
@@ -166,12 +262,19 @@ def render_ubl(invoice, lines=None, totals=None):
             exemption_details(invoice, category),
         )
     monetary = element(root, "cac:LegalMonetaryTotal")
-    for name, amount in [
+    # UBL fixes this order, and BT-112 is the tax-inclusive total before anything
+    # already paid, which is only the same as BT-115 when nothing was.
+    amounts = [
         ("LineExtensionAmount", totals.net),
         ("TaxExclusiveAmount", totals.net),
-        ("TaxInclusiveAmount", totals.payable),
-        ("PayableAmount", totals.payable),
-    ]:
+        ("TaxInclusiveAmount", totals.tax_inclusive),
+    ]
+    if totals.prepaid:
+        amounts.append(("PrepaidAmount", totals.prepaid))
+    if totals.rounding:
+        amounts.append(("PayableRoundingAmount", totals.rounding))
+    amounts.append(("PayableAmount", totals.payable))
+    for name, amount in amounts:
         element(monetary, f"cbc:{name}", f"{amount:.2f}", currencyID=invoice.currency)
     for line in lines:
         node = element(root, "cac:CreditNoteLine" if credit else "cac:InvoiceLine")

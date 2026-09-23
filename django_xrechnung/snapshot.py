@@ -23,6 +23,67 @@ class InvoiceSnapshot(Values):
     totals: Any
 
 
+def _frozen_attachments(invoice):
+    """Copy each attachment, reading embedded bytes once, here.
+
+    The adapters must not reach into storage while serializing: a frozen snapshot
+    is supposed to be everything the document needs.
+    """
+    from .artifacts import read_artifact
+
+    rows = getattr(invoice, "attachments", None)
+    if rows is None or getattr(invoice, "pk", None) is None:
+        return ()
+    if hasattr(rows, "all"):
+        rows = rows.all()
+    frozen = []
+    for row in rows:
+        values = {
+            name: getattr(row, name)
+            for name in ("reference", "description", "external_uri", "mime_type", "filename")
+        }
+        values["content"] = read_artifact(row.file) if row.file else None
+        frozen.append(Values(MappingProxyType(values)))
+    return tuple(frozen)
+
+
+def _frozen_instalments(invoice):
+    rows = getattr(invoice, "instalments", None)
+    if rows is None or getattr(invoice, "pk", None) is None:
+        return ()
+    if hasattr(rows, "all"):
+        rows = rows.all()
+    return tuple(
+        Values(
+            MappingProxyType(
+                {name: getattr(row, name) for name in ("due_date", "amount", "note")}
+            )
+        )
+        for row in rows
+    )
+
+
+def payment_terms_text(terms, instalments):
+    """The payment terms a document carries, with any schedule appended.
+
+    BT-20 is where a schedule can live, because EN 16931 has no instalment
+    elements; see ``XRechnungInstalment``. The caller's own terms come first and
+    are never replaced.
+    """
+    if not instalments:
+        return terms
+    lines = [
+        "{date}: {amount}{note}".format(
+            date=row.due_date.isoformat(),
+            amount=f"{row.amount:.2f}",
+            note=f" ({row.note})" if row.note else "",
+        )
+        for row in instalments
+    ]
+    schedule = "Zahlungsplan:\n" + "\n".join(lines)
+    return f"{terms}\n{schedule}" if terms else schedule
+
+
 def _frozen_allowances(line):
     """Copy a line's allowances and charges, in the order the adapters must emit them."""
     rows = getattr(line, "allowance_charges", None)
@@ -74,7 +135,17 @@ def freeze_invoice(invoice, lines=None, totals=None):
                 invoice, "get_" + field.name + "_display"
             )()
     values.update(
-        document_title=invoice.document_title, is_credit_note=invoice.is_credit_note
+        document_title=invoice.document_title,
+        is_credit_note=invoice.is_credit_note,
+        has_delivery_address=invoice.has_delivery_address,
+    )
+    # An instalment schedule has no structured home in EN 16931, so it is folded
+    # into the payment terms text here, once, for every adapter to use.
+    values["attachments"] = _frozen_attachments(invoice)
+    instalments = _frozen_instalments(invoice)
+    values["instalments"] = instalments
+    values["payment_terms"] = payment_terms_text(
+        values.get("payment_terms", ""), instalments
     )
     values.setdefault("xml_syntax", "ubl")
     values.setdefault("xml_profile", "xrechnung_3")

@@ -20,10 +20,92 @@ categories, including combinations on the same document:
    * - AE — Reverse charge
      - 0
      - ``buyer_vat_id`` as well as seller tax identification.
+   * - Z — Zero rated
+     - 0
+     - Nothing. It must **not** have ``tax_exemption_reason``.
+   * - K — Intra-community supply
+     - 0
+     - ``tax_exemption_reason``, ``buyer_vat_id``, and a delivery address.
+   * - G — Export, VAT not charged
+     - 0
+     - ``tax_exemption_reason``.
 
-Setting a standard-rated line to zero does not make it exempt. Select E or AE
+Setting a standard-rated line to zero does not make it exempt. Select the category
 explicitly and set its rate to zero. The app does not determine which tax treatment
 applies to a transaction.
+
+.. warning::
+
+   **Zero-rated is not exempt.** Z is the one untaxed category that must not carry
+   an exemption reason: the validator rejects the document if it does (BR-Z-10),
+   where E, K and G each require one. Treating every zero-rate line as exempt
+   produces invoices that are refused.
+
+Where these rules come from
+---------------------------
+
+There is no reliable written source for them that this project relies on, so each
+one was established by putting a real document through the pinned validator and
+recording which rules it broke. The rule identifiers below are the validator's own,
+and the test suite asserts each of them.
+
+.. list-table:: What the validator demands
+   :header-rows: 1
+
+   * - Category
+     - Reason
+     - Also
+   * - Z
+     - forbidden (BR-Z-10)
+     - --
+   * - E
+     - required (BR-E-10)
+     - --
+   * - AE
+     - required (BR-AE-10)
+     - buyer VAT ID (BR-AE-02)
+   * - K
+     - required (BR-IC-10)
+     - buyer VAT ID (BR-IC-02), delivery address (BR-IC-12)
+   * - G
+     - required (BR-G-10)
+     - --
+
+All six can appear on one invoice; that combination is tested against the
+validator too.
+
+Outside the scope of VAT (O) is not supported
+---------------------------------------------
+
+Category O cannot be expressed in an XRechnung 3.0 document, so it is not offered.
+
+XRechnung's national rule **BR-DE-14** requires the element *VAT category rate*
+(BT-119) on every breakdown. EN 16931's **BR-O-10** forbids that element for
+category O. Supplying it and omitting it are both rejected, so there is no valid
+document to produce. This is a contradiction in the rules, not a gap in this app —
+offering O would only let you build invoices that cannot be issued.
+
+Intra-community supplies
+------------------------
+
+.. code-block:: python
+
+   line.tax_category = "K"
+   line.tax_rate = 0
+   line.save()
+   invoice.tax_exemption_reason = "Steuerfreie innergemeinschaftliche Lieferung"
+   invoice.buyer_vat_id = "DE987654321"
+   invoice.delivery_street = "Hafenstraße 9"
+   invoice.delivery_postcode = "20457"
+   invoice.delivery_city = "Hamburg"
+   invoice.save()
+
+The delivery address is what BR-IC-12 insists on: an intra-community supply has to
+say where the goods went. See :doc:`references` for the delivery fields.
+
+Note that only German buyers and sellers are supported so far, which limits how
+useful K and G currently are — see :doc:`../reference/supported-invoices`. The
+categories themselves are validated and ready for the countries slice.
 
 Exempt lines
 ------------

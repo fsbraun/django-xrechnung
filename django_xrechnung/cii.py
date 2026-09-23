@@ -1,5 +1,6 @@
 """CII output through the maintained drafthorse binding, without recalculation."""
 
+from base64 import b64encode
 from importlib.metadata import version
 
 from .inbound_profiles import XRECHNUNG_PROFILE
@@ -90,21 +91,77 @@ def render_cii(invoice, lines=None, totals=None):
     seller.contact.person_name = invoice.supplier_contact_name
     seller.contact.telephone.number = invoice.supplier_contact_phone
     seller.contact.email.address = invoice.supplier_contact_email
+    for value, target in [
+        (invoice.order_reference, agreement.buyer_order),
+        (invoice.sales_order_reference, agreement.seller_order),
+        (invoice.contract_reference, agreement.contract),
+    ]:
+        if value:
+            target.issuer_assigned_id = value
+    if invoice.project_reference:
+        agreement.procuring_project_type.id = invoice.project_reference
+        # CII requires a name beside the identifier; the reference is all this app
+        # models, so it stands in for both rather than inventing a second field.
+        agreement.procuring_project_type.name = invoice.project_reference
+    for row in invoice.attachments:
+        from drafthorse.models.references import AdditionalReferencedDocument
+
+        reference = AdditionalReferencedDocument()
+        reference.issuer_assigned_id = row.reference
+        reference.type_code = "916"  # "related document", what BG-24 maps to
+        if row.description:
+            reference.name = row.description
+        if row.content is not None:
+            # drafthorse wants (mimeCode, filename, base64 text), already encoded.
+            reference.attached_object = (
+                row.mime_type,
+                row.filename,
+                b64encode(row.content).decode("ascii"),
+            )
+        elif row.external_uri:
+            reference.uri_id = row.external_uri
+        agreement.additional_references.add(reference)
+    delivery = document.trade.delivery
+    if invoice.despatch_advice_reference:
+        delivery.despatch_advice.issuer_assigned_id = invoice.despatch_advice_reference
+    if invoice.receiving_advice_reference:
+        delivery.receiving_advice.issuer_assigned_id = invoice.receiving_advice_reference
+    if invoice.delivery_name or invoice.has_delivery_address:
+        ship_to = delivery.ship_to
+        if invoice.delivery_name:
+            ship_to.name = invoice.delivery_name
+        if invoice.delivery_location_id:
+            ship_to.id = invoice.delivery_location_id
+        if invoice.has_delivery_address:
+            ship_to.address.line_one = invoice.delivery_street
+            ship_to.address.postcode = invoice.delivery_postcode
+            ship_to.address.city_name = invoice.delivery_city
+            ship_to.address.country_id = invoice.delivery_country
     document.trade.delivery.event.occurrence = invoice.service_date
     settlement = document.trade.settlement
     settlement.currency_code = invoice.currency
     settlement.payment_reference = invoice.invoice_number
     payment = PaymentMeans()
     payment.type_code = invoice.payment_means_code
-    payment.payee_account.iban = invoice.payment_account
-    if invoice.payment_account_name:
-        payment.payee_account.account_name = invoice.payment_account_name
+    if invoice.payment_means_code == "48":
+        payment.financial_card.id = invoice.card_account_number
+        if invoice.card_holder_name:
+            payment.financial_card.cardholder_name = invoice.card_holder_name
+    elif invoice.payment_means_code == "59":
+        payment.payer_account.iban = invoice.debited_account
+        settlement.creditor_reference_id = invoice.creditor_identifier
+    else:
+        payment.payee_account.iban = invoice.payment_account
+        if invoice.payment_account_name:
+            payment.payee_account.account_name = invoice.payment_account_name
     settlement.payment_means.add(payment)
     terms = PaymentTerms()
     if invoice.payment_terms:
         terms.description = invoice.payment_terms
     if invoice.due_date:
         terms.due = invoice.due_date
+    if invoice.payment_means_code == "59":
+        terms.debit_mandate_id = invoice.mandate_reference
     settlement.terms.add(terms)
     if invoice.preceding_invoice_id:
         reference = settlement.invoice_referenced_document
@@ -126,7 +183,13 @@ def render_cii(invoice, lines=None, totals=None):
     amounts.allowance_total = 0
     amounts.tax_basis_total = invoice.totals.net
     amounts.tax_total = (invoice.totals.tax, invoice.currency)
-    amounts.grand_total = invoice.totals.payable
+    # BT-112 is the total including VAT; BT-115 is what is left to pay after
+    # anything already paid and the rounding adjustment.
+    amounts.grand_total = invoice.totals.tax_inclusive
+    if invoice.totals.prepaid:
+        amounts.prepaid_total = invoice.totals.prepaid
+    if invoice.totals.rounding:
+        amounts.rounding_amount = invoice.totals.rounding
     amounts.due_amount = invoice.totals.payable
     for source in invoice.lines:
         line = LineItem()

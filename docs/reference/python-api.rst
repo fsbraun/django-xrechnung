@@ -146,6 +146,32 @@ to another invoice. Finalized invoices and lines reject edits and deletion.
 Bulk create/update operations are disabled; direct SQL and private managers are
 outside these API safeguards.
 
+Seller models
+-------------
+
+``django_xrechnung.models.SellerProfile`` is a legal entity this installation
+issues invoices for: an internal ``name`` (unique, never exported), ``is_active``,
+and the seller and payment fields a draft inherits. ``draft_defaults()`` returns
+them as a plain dict. ``SellerProfile.objects.visible_to(user)`` scopes profiles to
+the user's memberships, or all of them with ``manage_all_invoices``.
+
+``django_xrechnung.models.SellerMembership`` links a user to a seller, unique per
+pair. Membership is additional to ownership: a user sees an invoice if they own
+it, belong to its seller, or hold ``manage_all_invoices``. It decides *which*
+invoices, not what the user may do with them — the usual permissions still apply.
+
+``XRechnungInvoice.seller`` and ``Inbox.seller`` are optional links, protected
+against deleting a seller that still has records. The invoice never reads seller
+values back through this link; they are copied onto the draft when it is created,
+so editing a profile cannot change an already-issued document.
+
+``django_xrechnung.sellers`` maps existing records, which ordinary saves cannot do
+because finalized invoices refuse edits. ``assign_seller(invoice, seller)`` sets
+the link on one invoice, finalized or not, without touching stored bytes, hashes,
+evidence or ``finalized_at``, and refuses an inactive seller.
+``assign_seller_to_unmapped(seller, queryset=None)`` claims every invoice that has
+no seller yet and returns how many. See :doc:`../how-to/multiple-sellers`.
+
 Line allowance and charge model
 -------------------------------
 

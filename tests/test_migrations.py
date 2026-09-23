@@ -185,3 +185,51 @@ def test_format_migration_marks_legacy_without_rewriting_artifacts():
         )
     finally:
         MigrationExecutor(connection).migrate(latest)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_seller_profile_is_created_from_settings_without_claiming_old_invoices(settings):
+    """0014 gives a single-seller install a profile, and maps nothing on its own.
+
+    Assigning existing invoices would assert that whoever the settings name today
+    issued everything already in the database. That is a guess about the past, so
+    the migration leaves them visibly unmapped instead.
+    """
+    settings.DJANGO_XRECHNUNG = {
+        **getattr(settings, "DJANGO_XRECHNUNG", {}),
+        "SELLER_DEFAULTS": {
+            "supplier_name": "Einstellungen GmbH",
+            "supplier_vat_id": "DE123456789",
+        },
+    }
+    before = [("django_xrechnung", "0013_sellerprofile_inbox_seller_xrechnunginvoice_seller_and_more")]
+    latest = MigrationExecutor(connection).loader.graph.leaf_nodes()
+    try:
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        apps = executor.loader.project_state(before).apps
+        Invoice = apps.get_model("django_xrechnung", "XRechnungInvoice")
+        invoice = Invoice.objects.create(
+            invoice_number="PRE-SELLER",
+            invoice_date=date(2025, 1, 1),
+            supplier_name="Wer auch immer",
+            buyer_name="Buyer",
+            total_amount=Decimal("119"),
+            tax_amount=Decimal("19"),
+            net_amount=Decimal("100"),
+        )
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(latest)
+        apps = executor.loader.project_state(latest).apps
+        Profile = apps.get_model("django_xrechnung", "SellerProfile")
+        profile = Profile.objects.get(name="Einstellungen GmbH")
+        assert profile.supplier_vat_id == "DE123456789"
+        # The pre-existing invoice keeps its own supplier name and stays unmapped.
+        migrated = apps.get_model("django_xrechnung", "XRechnungInvoice").objects.get(
+            pk=invoice.pk
+        )
+        assert migrated.seller_id is None
+        assert migrated.supplier_name == "Wer auch immer"
+    finally:
+        MigrationExecutor(connection).migrate(latest)

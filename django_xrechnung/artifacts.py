@@ -326,3 +326,12 @@ def read_artifact(field_file):
         return b""
     with field_file.open("rb") as handle:
         return handle.read()
+
+
+def attachment_path(instance, filename):
+    # The extension is kept from the uploaded name so the stored file stays
+    # recognisable; the MIME allowlist has already vetted it.
+    import os
+
+    extension = (os.path.splitext(filename)[1] or ".bin").lstrip(".").lower()
+    return _artifact_path(instance, "attachment", extension)

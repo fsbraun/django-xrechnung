@@ -12,6 +12,7 @@ from django.utils.translation import gettext_lazy as _
 
 from .artifacts import (
     artifact_storage,
+    attachment_path,
     hybrid_report_path,
     invoice_pdf_path,
     invoice_xml_path,
@@ -19,6 +20,7 @@ from .artifacts import (
     validation_report_path,
 )
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt  # noqa: F401
+from .seller_models import SellerMembership, SellerProfile  # noqa: F401
 
 # Characters that XML 1.0 forbids outright: the C0 controls except tab, newline
 # and carriage return. SQLite stores them and PostgreSQL rejects NUL at the
@@ -48,7 +50,12 @@ class InvoiceQuerySet(models.QuerySet):
             return self.none()
         if user.has_perm("django_xrechnung.manage_all_invoices"):
             return self
-        return self.filter(owner=user)
+        # Owning the invoice or belonging to its seller. Membership is an addition
+        # to ownership, not a replacement: invoices predating seller profiles have
+        # no seller and stay reachable by their owner alone.
+        return self.filter(
+            models.Q(owner=user) | models.Q(seller__memberships__user=user)
+        ).distinct()
 
     def update(self, **kwargs):
         raise ValidationError(
@@ -132,6 +139,20 @@ class XRechnungInvoice(models.Model):
             "Only the owner and users with manage-all permission can access this invoice."
         ),
     )
+    seller = models.ForeignKey(
+        SellerProfile,
+        verbose_name=_("Seller"),
+        null=True,
+        blank=True,
+        # A seller with issued invoices is part of their record and cannot be
+        # deleted out from under them.
+        on_delete=models.PROTECT,
+        related_name="invoices",
+        help_text=_(
+            "Which legal entity issues this invoice. Its values are copied onto the "
+            "draft; the issued document never reads them back."
+        ),
+    )
     invoice_number = models.CharField(_("Invoice number"), max_length=100, unique=True)
     invoice_date = models.DateField(_("Invoice date"))
     service_date = models.DateField(
@@ -177,6 +198,81 @@ class XRechnungInvoice(models.Model):
         max_length=100,
         blank=True,
         help_text=_("Buyer reference / Leitweg-ID supplied by the recipient"),
+    )
+
+    # Document references (BG-3 and the BT-11..BT-17 family). All optional: they
+    # identify the paperwork this invoice belongs to, which many buyers require for
+    # matching but the standard never demands.
+    order_reference = models.CharField(
+        _("Purchase order reference"),
+        max_length=100,
+        blank=True,
+        help_text=_("BT-13. The buyer's order number."),
+    )
+    sales_order_reference = models.CharField(
+        _("Sales order reference"),
+        max_length=100,
+        blank=True,
+        help_text=_("BT-14. The seller's own order number."),
+    )
+    contract_reference = models.CharField(
+        _("Contract reference"),
+        max_length=100,
+        blank=True,
+        help_text=_("BT-12. The contract this invoice is issued under."),
+    )
+    project_reference = models.CharField(
+        _("Project reference"),
+        max_length=100,
+        blank=True,
+        help_text=_("BT-11."),
+    )
+    despatch_advice_reference = models.CharField(
+        _("Despatch advice reference"),
+        max_length=100,
+        blank=True,
+        help_text=_("BT-16."),
+    )
+    receiving_advice_reference = models.CharField(
+        _("Receiving advice reference"),
+        max_length=100,
+        blank=True,
+        help_text=_("BT-15."),
+    )
+    tender_reference = models.CharField(
+        _("Tender or lot reference"),
+        max_length=100,
+        blank=True,
+        help_text=_("BT-17. Often required for public-sector invoices."),
+    )
+
+    # Where the goods or services went, when that is not the buyer's own address
+    # (BG-13 and BG-15). Left empty, the invoice says nothing about delivery beyond
+    # the service date.
+    delivery_name = models.CharField(
+        _("Deliver to name"), max_length=200, blank=True, help_text=_("BT-70.")
+    )
+    delivery_location_id = models.CharField(
+        _("Deliver to location identifier"),
+        max_length=100,
+        blank=True,
+        help_text=_("BT-71."),
+    )
+    delivery_street = models.CharField(
+        _("Deliver to street"), max_length=200, blank=True, help_text=_("BT-75.")
+    )
+    delivery_postcode = models.CharField(
+        _("Deliver to postcode"), max_length=20, blank=True, help_text=_("BT-78.")
+    )
+    delivery_city = models.CharField(
+        _("Deliver to city"), max_length=100, blank=True, help_text=_("BT-77.")
+    )
+    delivery_country = models.CharField(
+        _("Deliver to country"),
+        max_length=2,
+        default="DE",
+        choices=[("DE", _("Germany"))],
+        help_text=_("BT-80. Required whenever a delivery address is given (BR-57)."),
     )
 
     supplier_name = models.CharField(_("Supplier name"), max_length=200)
@@ -258,7 +354,42 @@ class XRechnungInvoice(models.Model):
         _("Payment means"),
         max_length=3,
         default="58",
-        choices=[("58", _("SEPA credit transfer"))],
+        choices=[
+            ("58", _("SEPA credit transfer")),
+            ("59", _("SEPA direct debit")),
+            ("48", _("Card payment")),
+        ],
+        help_text=_("Decides which payment details the invoice must carry."),
+    )
+    # Direct debit (BG-19). Required when the payment means is 59, ignored otherwise.
+    mandate_reference = models.CharField(
+        _("Mandate reference"),
+        max_length=35,
+        blank=True,
+        help_text=_("BT-89. The mandate the debtor signed."),
+    )
+    creditor_identifier = models.CharField(
+        _("Creditor identifier"),
+        max_length=35,
+        blank=True,
+        help_text=_("BT-90. The seller's SEPA creditor identifier."),
+    )
+    debited_account = models.CharField(
+        _("Debited account"),
+        max_length=34,
+        blank=True,
+        help_text=_("BT-91. The IBAN to be debited."),
+    )
+    # Card payment (BG-18). Only ever the masked tail of the number: this app must
+    # not become somewhere a full card number is stored.
+    card_account_number = models.CharField(
+        _("Card number"),
+        max_length=35,
+        blank=True,
+        help_text=_("BT-87. Masked; at most the last six digits may be given."),
+    )
+    card_holder_name = models.CharField(
+        _("Cardholder name"), max_length=200, blank=True, help_text=_("BT-88.")
     )
     payment_account = models.CharField(
         _("Payment account"),
@@ -292,6 +423,33 @@ class XRechnungInvoice(models.Model):
         decimal_places=2,
         default=0,
         editable=False,
+    )
+    prepaid_amount = models.DecimalField(
+        _("Prepaid amount"),
+        blank=True,
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_(
+            "BT-113. Already paid for this invoice, for example a deposit. Subtracted "
+            "from the amount due; it does not change the VAT."
+        ),
+    )
+    rounding_amount = models.DecimalField(
+        _("Rounding amount"),
+        blank=True,
+        max_digits=4,
+        decimal_places=2,
+        default=0,
+        validators=[
+            MinValueValidator(Decimal("-0.99")),
+            MaxValueValidator(Decimal("0.99")),
+        ],
+        help_text=_(
+            "BT-114. Signed adjustment that rounds the amount due to a whole unit; "
+            "under one currency unit either way."
+        ),
     )
 
     status = models.CharField(
@@ -407,9 +565,29 @@ class XRechnungInvoice(models.Model):
     def is_credit_note(self):
         return self.invoice_type == "381"
 
+    @property
+    def has_delivery_address(self):
+        """Whether BG-15 should be written at all.
+
+        The country has a default, so it cannot decide this on its own: an address
+        exists once someone has said where, not merely which country.
+        """
+        return bool(
+            self.delivery_street or self.delivery_postcode or self.delivery_city
+        )
+
     def clean(self):
         super().clean()
         errors = {}
+        # Checked here rather than only at finalization: a full card number must
+        # never reach the database, not even on a draft nobody issues.
+        if self.card_account_number:
+            digits = re.sub(r"\D", "", self.card_account_number)
+            if len(digits) > 6:
+                errors["card_account_number"] = _(
+                    "Give at most the last six digits; a full card number cannot be "
+                    "stored or sent."
+                )
         if self.xml_syntax == "ubl" and self.xml_profile != "xrechnung_3":
             errors["xml_profile"] = _("UBL output requires the XRechnung profile.")
         if self.pdf_mode == "facturx" and (self.xml_syntax, self.xml_profile) != (
@@ -507,7 +685,10 @@ class XRechnungInvoice(models.Model):
                     "Invoice artifacts and status are managed by finalize_invoice()."
                 )
             lines = list(self.line_items.using(using).all()) if previous else []
-            apply_totals(self, calculate_totals(lines))
+            apply_totals(
+                self,
+                calculate_totals(lines, self.prepaid_amount, self.rounding_amount),
+            )
             if kwargs.get("update_fields") is not None:
                 kwargs["update_fields"] = set(kwargs["update_fields"]) | {
                     "net_amount",
@@ -584,10 +765,19 @@ class XRechnungLineItem(models.Model):
         default="S",
         choices=[
             ("S", _("Standard rated")),
+            ("Z", _("Zero rated")),
             ("E", _("Exempt from VAT")),
             ("AE", _("Reverse charge")),
+            ("K", _("Intra-community supply")),
+            ("G", _("Export, VAT not charged")),
+            # "O" (outside the scope of VAT) is deliberately absent: XRechnung's
+            # BR-DE-14 requires BT-119 on every breakdown, while EN 16931's
+            # BR-O-10 forbids it for O. Both directions are rejected by the
+            # official validator, so no O invoice can be issued as XRechnung 3.0.
         ],
-        help_text=_("Use rate 0 for E and AE; standard-rated lines use 7 or 19."),
+        help_text=_(
+            "Standard-rated lines use 7 or 19; every other category uses rate 0."
+        ),
     )
     tax_rate = models.DecimalField(
         _("Tax rate"),
@@ -658,6 +848,220 @@ class XRechnungLineItem(models.Model):
             result = super().delete(using=using, keep_parents=keep_parents)
             recalculate_invoice(parent, using)
             return result
+
+
+# What XRechnung permits as an embedded attachment (BT-125). Anything else is
+# refused rather than sent and rejected at the far end.
+ATTACHMENT_MIME_TYPES = {
+    "application/pdf": "pdf",
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "text/csv": "csv",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.oasis.opendocument.spreadsheet": "ods",
+}
+
+# Embedding is base64 inside the XML, which the validator then has to parse, so
+# the ceiling is about what stays processable rather than what a disk can hold.
+MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+
+
+class AttachmentQuerySet(InvoiceQuerySet):
+    def visible_to(self, user):
+        return self.filter(invoice__in=XRechnungInvoice.objects.visible_to(user))
+
+
+class XRechnungAttachment(models.Model):
+    """A supporting document travelling with the invoice (BG-24).
+
+    Either embedded in the XML (BT-125) or pointed at by URL (BT-124), or neither
+    — a bare reference and description is a complete, valid entry.
+
+    An external location is recorded and written out, never fetched. Retrieving a
+    URL found in invoice data would make issuance depend on someone else's server
+    and turn this application into a request forwarder.
+    """
+
+    invoice = models.ForeignKey(
+        XRechnungInvoice,
+        verbose_name=_("Invoice"),
+        on_delete=models.CASCADE,
+        related_name="attachments",
+    )
+    reference = models.CharField(
+        _("Reference"),
+        max_length=100,
+        help_text=_("BT-122. How the document is identified, for example its number."),
+    )
+    description = models.CharField(
+        _("Description"), max_length=200, blank=True, help_text=_("BT-123.")
+    )
+    external_uri = models.URLField(
+        _("External location"),
+        max_length=500,
+        blank=True,
+        help_text=_("BT-124. Recorded and sent as given; never retrieved by this app."),
+    )
+    file = models.FileField(
+        _("Attached document"),
+        upload_to=attachment_path,
+        storage=artifact_storage,
+        blank=True,
+        help_text=_("BT-125. Embedded in the XML, so size and type are limited."),
+    )
+    mime_type = models.CharField(
+        _("Media type"),
+        max_length=100,
+        blank=True,
+        choices=[(value, value) for value in sorted(ATTACHMENT_MIME_TYPES)],
+    )
+    filename = models.CharField(_("File name"), max_length=200, blank=True)
+
+    objects = AttachmentQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("Attachment")
+        verbose_name_plural = _("Attachments")
+        ordering = ["pk"]
+
+    def __str__(self):
+        return self.filename or self.reference
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if not self.reference.strip():
+            errors["reference"] = _("A supporting document needs a reference (BT-122).")
+        if self.file:
+            if not self.mime_type:
+                errors["mime_type"] = _("State the media type of an embedded document.")
+            elif self.mime_type not in ATTACHMENT_MIME_TYPES:
+                errors["mime_type"] = _("This media type cannot be attached.")
+            if not self.filename.strip():
+                errors["filename"] = _("An embedded document needs a file name.")
+            if self.file.size > MAX_ATTACHMENT_BYTES:
+                errors["file"] = _(
+                    "Attachments are limited to %(limit)s MB; this one is %(size)s MB."
+                ) % {
+                    "limit": MAX_ATTACHMENT_BYTES // (1024 * 1024),
+                    "size": round(self.file.size / (1024 * 1024), 1),
+                }
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        reject_illegal_text(self)
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            parent = (
+                XRechnungInvoice.objects.using(using)
+                .select_for_update()
+                .get(pk=self.invoice_id)
+            )
+            if parent.status == XRechnungInvoice.Status.FINALIZED:
+                raise ValidationError(
+                    _("Attachments of finalized invoices cannot be edited.")
+                )
+            self.full_clean()
+            return super().save(*args, **kwargs)
+
+    def delete(self, using=None, keep_parents=False):
+        using = using or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            parent = (
+                XRechnungInvoice.objects.using(using)
+                .select_for_update()
+                .get(pk=self.invoice_id)
+            )
+            if parent.status == XRechnungInvoice.Status.FINALIZED:
+                raise ValidationError(
+                    _("Attachments of finalized invoices cannot be deleted.")
+                )
+            return super().delete(using=using, keep_parents=keep_parents)
+
+
+class InstalmentQuerySet(InvoiceQuerySet):
+    def visible_to(self, user):
+        return self.filter(invoice__in=XRechnungInvoice.objects.visible_to(user))
+
+
+class XRechnungInstalment(models.Model):
+    """One payment in an agreed schedule.
+
+    Kept deliberately out of the XML as structured data. EN 16931 has no instalment
+    schedule: the pinned validator answers ``[UBL-CR-459] A UBL invoice should not
+    include the PaymentTerms Amount`` and ``[UBL-CR-463] ... the PaymentTerms
+    PaymentDueDate`` when those elements are present, because they fall outside the
+    semantic model. Inventing elements the standard rejects would produce documents
+    that pass here and fail elsewhere.
+
+    So a schedule is recorded, checked against the payable amount, and expressed in
+    the one place the standard provides: the payment terms text (BT-20), which is
+    what a human reads anyway. The due date of the invoice as a whole (BT-9) is
+    unaffected.
+    """
+
+    invoice = models.ForeignKey(
+        XRechnungInvoice,
+        verbose_name=_("Invoice"),
+        on_delete=models.CASCADE,
+        related_name="instalments",
+    )
+    due_date = models.DateField(_("Due date"))
+    amount = models.DecimalField(
+        _("Amount"),
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    note = models.CharField(
+        _("Note"),
+        max_length=200,
+        blank=True,
+        help_text=_("Optional label, for example the milestone this payment covers."),
+    )
+
+    objects = InstalmentQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("Instalment")
+        verbose_name_plural = _("Instalments")
+        ordering = ["due_date", "pk"]
+
+    def __str__(self):
+        return f"{self.due_date}: {self.amount}"
+
+    def save(self, *args, **kwargs):
+        reject_illegal_text(self)
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            parent = (
+                XRechnungInvoice.objects.using(using)
+                .select_for_update()
+                .get(pk=self.invoice_id)
+            )
+            if parent.status == XRechnungInvoice.Status.FINALIZED:
+                raise ValidationError(
+                    _("Instalments of finalized invoices cannot be edited.")
+                )
+            self.full_clean()
+            # No recalculation: a schedule divides the payable amount, it does not
+            # change it. validate_invoice() checks that the division adds up.
+            return super().save(*args, **kwargs)
+
+    def delete(self, using=None, keep_parents=False):
+        using = using or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            parent = (
+                XRechnungInvoice.objects.using(using)
+                .select_for_update()
+                .get(pk=self.invoice_id)
+            )
+            if parent.status == XRechnungInvoice.Status.FINALIZED:
+                raise ValidationError(
+                    _("Instalments of finalized invoices cannot be deleted.")
+                )
+            return super().delete(using=using, keep_parents=keep_parents)
 
 
 class LineAllowanceChargeQuerySet(InvoiceQuerySet):

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -11,6 +13,10 @@ from django.utils.translation import gettext_lazy as _
 from .defaults import get_seller_defaults
 from .models import (
     OUTPUT_FORMAT_CHOICES,
+    SellerMembership,
+    SellerProfile,
+    XRechnungAttachment,
+    XRechnungInstalment,
     XRechnungInvoice,
     XRechnungLineAllowanceCharge,
     XRechnungLineItem,
@@ -72,6 +78,48 @@ class XRechnungLineItemInline(admin.TabularInline):
         return editable(obj) and super().has_delete_permission(request, obj)
 
 
+class XRechnungInstalmentInline(admin.TabularInline):
+    model = XRechnungInstalment
+    extra = 0
+    fields = ["due_date", "amount", "note"]
+
+    def has_add_permission(self, request, obj=None):
+        return (obj is None or editable(obj)) and super().has_add_permission(
+            request, obj
+        )
+
+    def has_change_permission(self, request, obj=None):
+        return (obj is None or editable(obj)) and super().has_change_permission(
+            request, obj
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return (obj is None or editable(obj)) and super().has_delete_permission(
+            request, obj
+        )
+
+
+class XRechnungAttachmentInline(admin.TabularInline):
+    model = XRechnungAttachment
+    extra = 0
+    fields = ["reference", "description", "file", "mime_type", "filename", "external_uri"]
+
+    def has_add_permission(self, request, obj=None):
+        return (obj is None or editable(obj)) and super().has_add_permission(
+            request, obj
+        )
+
+    def has_change_permission(self, request, obj=None):
+        return (obj is None or editable(obj)) and super().has_change_permission(
+            request, obj
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return (obj is None or editable(obj)) and super().has_delete_permission(
+            request, obj
+        )
+
+
 class XRechnungInvoiceForm(forms.ModelForm):
     """One output choice instead of three fields that must agree with each other."""
 
@@ -106,6 +154,13 @@ class XRechnungInvoiceForm(forms.ModelForm):
             # Applied before _post_clean() validates the instance, so clean() sees a
             # combination it accepts rather than one the user had to guess.
             self.instance.output_format = selected
+        # Omitting these fields entirely leaves the model default in place, but a
+        # user who clears the box submits an empty string, which arrives as None
+        # against a column that does not accept it. An empty box means zero.
+        for name in ("prepaid_amount", "rounding_amount"):
+            if name in cleaned and cleaned[name] is None:
+                cleaned[name] = Decimal("0")
+                setattr(self.instance, name, Decimal("0"))
         return cleaned
 
 
@@ -145,6 +200,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "owner",
+                    "seller",
                     "invoice_number",
                     "invoice_type",
                     "status",
@@ -214,6 +270,39 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             },
         ),
         (
+            _("References"),
+            {
+                "fields": (
+                    "order_reference",
+                    "sales_order_reference",
+                    "contract_reference",
+                    "project_reference",
+                    "despatch_advice_reference",
+                    "receiving_advice_reference",
+                    "tender_reference",
+                ),
+                "classes": ("collapse",),
+                "description": _("Optional paperwork this invoice belongs to."),
+            },
+        ),
+        (
+            _("Delivery"),
+            {
+                "fields": (
+                    "delivery_name",
+                    "delivery_location_id",
+                    "delivery_street",
+                    "delivery_postcode",
+                    "delivery_city",
+                    "delivery_country",
+                ),
+                "classes": ("collapse",),
+                "description": _(
+                    "Where the goods or services went, if not the buyer's address."
+                ),
+            },
+        ),
+        (
             _("Payment"),
             {
                 "fields": (
@@ -223,6 +312,11 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                     "payment_means_code",
                     "payment_account",
                     "payment_account_name",
+                    "mandate_reference",
+                    "creditor_identifier",
+                    "debited_account",
+                    "card_account_number",
+                    "card_holder_name",
                 )
             },
         ),
@@ -233,6 +327,8 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                     "tax_exemption_reason",
                     "net_amount",
                     "tax_amount",
+                    "prepaid_amount",
+                    "rounding_amount",
                     "total_amount",
                 )
             },
@@ -254,7 +350,11 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             },
         ),
     )
-    inlines = [XRechnungLineItemInline]
+    inlines = [
+        XRechnungLineItemInline,
+        XRechnungInstalmentInline,
+        XRechnungAttachmentInline,
+    ]
     actions = ["finalize_selected", "adjust_selected"]
 
     def get_urls(self):
@@ -322,6 +422,11 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             kwargs["queryset"] = XRechnungInvoice.objects.visible_to(
                 request.user
             ).filter(status="finalized", invoice_type__in=["380", "384"])
+        if db_field.name == "seller":
+            # Only sellers this user may act for, and only ones still issuing.
+            kwargs["queryset"] = SellerProfile.objects.visible_to(
+                request.user
+            ).filter(is_active=True)
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     @admin.action(
@@ -348,7 +453,17 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
 
     def get_changeform_initial_data(self, request):
         # Django uses this only for the initial add form, not bound POSTs or edits.
-        return get_seller_defaults() | super().get_changeform_initial_data(request)
+        # With exactly one seller available there is no choice to make, so prefill
+        # from it; with several, the setting still supplies whatever it always did
+        # and the user picks a seller, which is what they would have to do anyway.
+        available = list(
+            SellerProfile.objects.visible_to(request.user).filter(is_active=True)[:2]
+        )
+        seller = available[0] if len(available) == 1 else None
+        initial = get_seller_defaults(seller)
+        if seller is not None:
+            initial["seller"] = seller.pk
+        return initial | super().get_changeform_initial_data(request)
 
     def get_queryset(self, request):
         return super().get_queryset(request).visible_to(request.user)
@@ -467,6 +582,67 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
                     % {"number": invoice.invoice_number},
                     messages.SUCCESS,
                 )
+
+
+class SellerMembershipInline(admin.TabularInline):
+    model = SellerMembership
+    extra = 1
+    fields = ["user"]
+    # Not autocomplete_fields: that would require the host project's user admin to
+    # be registered and to declare search_fields, and break its checks if not.
+    raw_id_fields = ["user"]
+
+
+@admin.register(SellerProfile)
+class SellerProfileAdmin(admin.ModelAdmin):
+    list_display = ["name", "supplier_name", "supplier_vat_id", "is_active"]
+    list_filter = ["is_active"]
+    search_fields = ["name", "supplier_name", "supplier_vat_id"]
+    inlines = [SellerMembershipInline]
+    fieldsets = (
+        (None, {"fields": ("name", "is_active")}),
+        (
+            _("Supplier details"),
+            {
+                "fields": (
+                    "supplier_name",
+                    "supplier_vat_id",
+                    "supplier_identifier",
+                    "supplier_tax_id",
+                )
+            },
+        ),
+        (
+            _("Address and contact"),
+            {
+                "fields": (
+                    "supplier_street",
+                    "supplier_postcode",
+                    "supplier_city",
+                    "supplier_country",
+                    "supplier_contact_name",
+                    "supplier_contact_phone",
+                    "supplier_contact_email",
+                    "supplier_endpoint",
+                    "supplier_endpoint_scheme",
+                )
+            },
+        ),
+        (
+            _("Payment"),
+            {
+                "fields": (
+                    "payment_means_code",
+                    "payment_account",
+                    "payment_account_name",
+                    "payment_terms",
+                )
+            },
+        ),
+    )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).visible_to(request.user)
 
 
 class XRechnungLineAllowanceChargeInline(admin.TabularInline):

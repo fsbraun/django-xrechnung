@@ -54,6 +54,14 @@
         <p>Grund: {{ invoice.adjustment_reason }}</p>
         {% endif %}
         <p>Liefer-/Leistungsdatum: {{ invoice.service_date|date:"d.m.Y" }}</p>
+        {% if invoice.delivery_name or invoice.has_delivery_address %}
+        <p>Lieferadresse: {% if invoice.delivery_name %}{{ invoice.delivery_name }}{% if invoice.has_delivery_address %}, {% endif %}{% endif %}{% if invoice.has_delivery_address %}{{ invoice.delivery_street }}, {{ invoice.delivery_postcode }} {{ invoice.delivery_city }}{% endif %}</p>
+        {% endif %}
+        {% if invoice.order_reference %}<p>Bestellnummer: {{ invoice.order_reference }}</p>{% endif %}
+        {% if invoice.contract_reference %}<p>Vertrag: {{ invoice.contract_reference }}</p>{% endif %}
+        {% if invoice.project_reference %}<p>Projekt: {{ invoice.project_reference }}</p>{% endif %}
+        {% if invoice.despatch_advice_reference %}<p>Lieferschein: {{ invoice.despatch_advice_reference }}</p>{% endif %}
+        {% if invoice.tender_reference %}<p>Vergabe-/Losnummer: {{ invoice.tender_reference }}</p>{% endif %}
         <p>Rechnungsdatum: {{ invoice.invoice_date|date:"d.m.Y" }}</p>
         <p>Käuferreferenz / Leitweg-ID: {{ invoice.buyer_reference }}</p>
         <p>Kontakt: {{ invoice.supplier_contact_name }} · {{ invoice.supplier_contact_phone }} · {{ invoice.supplier_contact_email }}</p>
@@ -95,6 +103,15 @@
         <tr><td>{{ tax.label }} {{ tax.rate }}% auf {{ tax.taxable }} EUR</td><td class="numeric">{{ tax.amount }} EUR</td></tr>
         {% if tax.exemption_reason %}<tr><td colspan="2">{{ tax.exemption_reason }}</td></tr>{% endif %}
         {% endfor %}
+        {% if prepaid or rounding %}
+        <tr><td>Bruttobetrag</td><td class="numeric">{{ tax_inclusive }} EUR</td></tr>
+        {% endif %}
+        {% if prepaid %}
+        <tr><td>Bereits gezahlt</td><td class="numeric">-{{ prepaid }} EUR</td></tr>
+        {% endif %}
+        {% if rounding %}
+        <tr><td>Rundung</td><td class="numeric">{{ rounding }} EUR</td></tr>
+        {% endif %}
         <tr class="payable"><td>{% if invoice.is_credit_note %}Gutschriftbetrag{% else %}Zahlbetrag{% endif %}</td><td class="numeric">{{ payable }} EUR</td></tr>
     </table>
     <section class="payment">

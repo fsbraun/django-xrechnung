@@ -77,6 +77,15 @@ class Inbox(ImmutableEvidence):
         on_delete=models.PROTECT,
         related_name="xrechnung_inboxes",
     )
+    seller = models.ForeignKey(
+        "django_xrechnung.SellerProfile",
+        verbose_name=_("Seller"),
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="inboxes",
+        help_text=_("Which legal entity receives documents here, if any."),
+    )
     created_at = models.DateTimeField(_("Created at"), auto_now_add=True)
 
     class Meta:

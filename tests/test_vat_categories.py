@@ -146,16 +146,24 @@ def test_national_seller_tax_id_supported(invoice, category):
         finalize_invoice(invoice)
 
 
-def test_standard_zero_and_other_categories_still_rejected(invoice):
+def test_a_standard_rated_line_cannot_have_a_zero_rate(invoice):
+    """S means "standard rated", so zero is not one of its rates."""
     line = invoice.line_items.get()
     line.tax_rate = 0
     line.save()
     invoice.refresh_from_db()
     with pytest.raises(ValidationError, match="Only standard-rated"):
         finalize_invoice(invoice)
+
+
+def test_zero_rated_is_now_a_supported_category(invoice):
+    """Z used to be rejected outright; it is supported as of plan 8C.2."""
+    line = invoice.line_items.get()
     line.tax_category = "Z"
-    with pytest.raises(ValidationError):
-        line.save()
+    line.tax_rate = 0
+    line.save()
+    invoice.refresh_from_db()
+    assert validate_invoice(invoice, list(invoice.line_items.all())) is not None
 
 
 def test_admin_html_json_show_categories_and_reasons(

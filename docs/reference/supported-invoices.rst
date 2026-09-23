@@ -22,7 +22,7 @@ unsupported XML paths; unsupported calculations are reported explicitly.
    * - Parties / currency
      - German seller and buyer (DE); EUR
    * - VAT
-     - S at 7% and 19%; E (exempt) and AE (reverse charge) at 0%; mixed categories supported
+     - S at 7% and 19%; Z (zero rated), E (exempt), AE (reverse charge), K (intra-community) and G (export) at 0%; mixed categories supported. O (outside scope) cannot be expressed in XRechnung 3.0
    * - Quantities / prices
      - Positive quantities (minimum 0.001), nonnegative unit prices
    * - Line allowances / charges
@@ -57,11 +57,17 @@ folded into the line net amount and take the line's VAT category and rate.
 Document-level allowances and charges, which carry a VAT category of their own,
 are not yet supported.
 
-Zero-rated (Z), outside-scope (O), exports, intra-community supplies,
-attachments, other countries, and transmission integrations are not supported.
+Outside-scope (O) and other countries are not supported, and neither are
+transmission integrations. O is not a gap but a contradiction in the rules: see
+:doc:`../how-to/vat-categories`.
+
+Supporting documents can be embedded or referenced by URL; see
+:doc:`../how-to/attachments`. Payment by SEPA credit transfer, SEPA direct debit
+and card is supported; see :doc:`../how-to/payment-means`.
+
 PDFs default to separate printable documents. Optional Factur-X output embeds
 CII in a PDF/A-3b invoice and requires runtime veraPDF checks. Other hybrid
-profiles and extra attachments are not supported. See :doc:`../how-to/output-formats`.
+profiles are not supported. See :doc:`../how-to/output-formats`.
 
 Pinned validation artifacts
 ---------------------------

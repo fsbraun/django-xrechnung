@@ -8,6 +8,124 @@ version numbers promise.
 
 ### Added
 
+- Three more VAT categories: **Z** (zero rated), **K** (intra-community supply) and
+  **G** (export, VAT not charged), beside the existing S, E and AE. All six can
+  appear on one invoice. Migration 0021.
+
+  **Z is not the same as exempt**, and getting that wrong produces rejected
+  invoices: Z must *not* carry an exemption reason (BR-Z-10), where E, K and G each
+  require one. K additionally needs the buyer VAT ID (BR-IC-02) and a delivery
+  address (BR-IC-12) — an intra-community supply has to say where the goods went.
+  K and G carry the `VATEX-EU-IC` and `VATEX-EU-G` codes.
+
+  No reliable written source for these rules was available, so each was established
+  by putting real documents through the pinned validator and recording which rules
+  they broke. The rule identifiers above are the validator's own and the test suite
+  asserts every one of them. See the
+  [how-to](docs/how-to/vat-categories.rst) for the table.
+
+- **Category O (outside the scope of VAT) is deliberately not offered.** It cannot
+  be expressed in an XRechnung 3.0 document: the national rule `BR-DE-14` requires
+  the element *VAT category rate* (BT-119) on every breakdown, while EN 16931's
+  `BR-O-10` forbids it for O. Supplying it and omitting it are both rejected, so
+  there is no valid document to produce. Offering O would only let you build
+  invoices that cannot be issued.
+
+- SEPA direct debit (BG-19) and card payment (BG-18) beside the existing credit
+  transfer. `payment_means_code` now accepts `59` and `48`, and which details
+  finalization requires follows from it: a direct debit needs the mandate
+  reference (BT-89), creditor identifier (BT-90) and debited IBAN (BT-91), a card
+  payment needs the masked number (BT-87). `payment_account` is required only for
+  a credit transfer, since an invoice collected by debit names no account to pay
+  into. Migration 0020. See the new [how-to](docs/how-to/payment-means.rst).
+
+  **Only the masked tail of a card number can be stored:** at most six digits
+  anywhere in the value, checked in `clean()` rather than at finalization, so a
+  full card number cannot reach the database even on a draft that is never issued.
+  This application should not become a place where card credentials are kept.
+
+  BT-90 has no element of its own in EN 16931 and travels as a seller
+  identification with `schemeID="SEPA"`.
+
+- Supporting documents (BG-24): `XRechnungAttachment`, with a reference (BT-122),
+  description (BT-123), an external location (BT-124) or an embedded file
+  (BT-125). Migration 0019. See the new [how-to](docs/how-to/attachments.rst).
+
+  Embedded files are limited to the types XRechnung permits — PDF, PNG, JPEG, CSV,
+  XLSX, ODS — and to 10 MB, because the bytes are base64-encoded into the XML that
+  the validator then has to parse. An unsupported type is refused here rather than
+  sent and rejected at the far end.
+
+  **An external location is written out but never retrieved.** Fetching a URL found
+  in invoice data would make issuance depend on a third party's server and turn
+  this application into a request forwarder; a test asserts that issuing an invoice
+  opens no external URLs.
+
+- Document references and a delivery party. Purchase order (BT-13), sales order
+  (BT-14), contract (BT-12), project (BT-11), despatch advice (BT-16), receiving
+  advice (BT-15) and tender or lot (BT-17), plus a deliver-to name, location
+  identifier and address (BG-13/BG-15) for when the goods went somewhere other than
+  the buyer. All optional; an invoice that sets none of them is unchanged.
+  Migration 0018. See the new [how-to](docs/how-to/references.rst).
+
+  UBL writes these in the order its schema fixes, and CII fills the matching
+  agreement and delivery fields including `ShipToTradeParty`. The delivery address
+  is emitted only once a street, postcode or city exists: `delivery_country`
+  defaults to `DE`, and a country code on its own is not an address — writing one
+  would tell the recipient something the sender never said.
+
+- Prepaid amounts (BT-113) and a signed rounding amount (BT-114) on an invoice,
+  with `payable = net + VAT - prepaid + rounding`. Neither touches the VAT
+  breakdown: paying early changes what is left to transfer, not what is owed in
+  tax. `Totals` gains `tax_inclusive` (BT-112), which is only the same as the
+  payable amount when nothing was prepaid — UBL now writes both, plus
+  `PrepaidAmount` and `PayableRoundingAmount` in schema order, and CII fills
+  `TotalPrepaidAmount`, `RoundingAmount` and a `DuePayableAmount` distinct from
+  `GrandTotalAmount`. The prepaid amount cannot exceed the tax-inclusive total,
+  rounding is capped below one currency unit, and what remains must be positive.
+  Migration 0015.
+
+- `XRechnungInstalment`, a payment schedule that must add up to exactly the amount
+  payable; finalization refuses the invoice otherwise, naming both figures.
+  Migration 0016. See the new [how-to](docs/how-to/prepaid-and-instalments.rst).
+
+  **The schedule travels as payment-terms text (BT-20), not structured XML.** EN
+  16931 has no instalment elements: asked directly, the pinned validator answers
+  `[UBL-CR-459] A UBL invoice should not include the PaymentTerms Amount` and
+  `[UBL-CR-463] ... the PaymentTerms PaymentDueDate`. Emitting them would produce
+  documents that pass here and are rejected elsewhere, so the schedule is appended
+  to your own payment terms instead, which are kept. A test asserts those elements
+  stay absent, so this cannot be quietly "improved" later.
+
+- Seller profiles, so one installation can bill for several legal entities.
+  `SellerProfile` holds an entity's seller and payment details; creating a draft
+  copies them onto the invoice exactly as `SELLER_DEFAULTS` always did, and the
+  issued document never reads them back through the link. Correcting a typo in a
+  profile therefore cannot change what an already-issued invoice says.
+  `SellerMembership` says who may act for a seller. Migrations 0013 and 0014 add
+  the tables and an optional `seller` on invoices and inboxes. See the new
+  [how-to](docs/how-to/multiple-sellers.rst).
+
+  Membership is **additional** to the access rules you already had: a user sees an
+  invoice if they own it, or belong to its seller, or hold `manage_all_invoices`.
+  Nothing changes for a single-owner installation, and `SELLER_DEFAULTS` keeps
+  filling drafts for anyone who never creates a profile.
+
+  0014 creates one profile from `SELLER_DEFAULTS` but attaches no existing
+  invoices to it. Doing so would assert that whoever your settings name today
+  issued everything already in the database — a guess about the past, and a wrong
+  one on any installation whose settings changed or that billed for more than one
+  entity. Existing invoices stay visibly unmapped instead.
+
+- `django_xrechnung.sellers`, the supported way to map existing records to a
+  seller. `assign_seller()` sets the link on one invoice, finalized or not;
+  `assign_seller_to_unmapped()` claims every invoice that has no seller yet. This
+  exists because finalized invoices refuse ordinary edits, which would have left
+  the upgrade path above as a procedure the application could not carry out.
+  Assigning a seller is allowed on a finalized invoice because the link is not
+  part of the document; stored bytes, hashes, evidence and `finalized_at` are
+  untouched, and nothing is re-rendered or re-validated.
+
 - Discounts and surcharges on an invoice line: `XRechnungLineAllowanceCharge`,
   the EN 16931 line allowance (BG-27) and line charge (BG-28). Each carries a
   positive amount, an optional base amount and percentage, and a reason or reason

@@ -12,6 +12,8 @@ from django.db import models, router, transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from .vat import REASON_CATEGORIES
+
 CENT = Decimal("0.01")
 MAX_AMOUNT = Decimal("9999999999.99")
 
@@ -26,6 +28,14 @@ def money(value):
         return amount
     except (InvalidOperation, ValueError, TypeError) as exc:
         raise ValidationError(_("Amount exceeds the supported invoice range.")) from exc
+
+
+def german_iban(value):
+    """Whether this is a well-formed German IBAN, checksum included."""
+    value = (value or "").strip()
+    if not re.fullmatch(r"DE[0-9]{20}", value):
+        return False
+    return int(value[4:] + "1314" + value[2:4]) % 97 == 1
 
 
 def line_adjustments(line):
@@ -70,9 +80,22 @@ class Totals:
     payable: Decimal
     # (category, rate, taxable amount, VAT amount)
     breakdown: tuple
+    # BT-112, net plus VAT, before anything already paid. Equal to ``payable`` on an
+    # invoice with no prepaid or rounding amount, which is why it did not exist
+    # before those were supported.
+    tax_inclusive: Decimal = Decimal("0")
+    prepaid: Decimal = Decimal("0")
+    rounding: Decimal = Decimal("0")
 
 
-def calculate_totals(lines):
+def calculate_totals(lines, prepaid=Decimal("0"), rounding=Decimal("0")):
+    """Totals for these lines, less anything prepaid, plus a rounding adjustment.
+
+    ``prepaid`` and ``rounding`` are invoice-level (BT-113/BT-114) and default to
+    zero, so a caller that only has lines still gets the same answer as before.
+    Neither touches the VAT breakdown: paying early does not change what is owed in
+    tax, it changes what is left to transfer.
+    """
     with localcontext() as context:
         context.prec = 40
         groups = {}
@@ -85,7 +108,19 @@ def calculate_totals(lines):
         )
         net = money(sum((row[2] for row in breakdown), Decimal("0")))
         tax = money(sum((row[3] for row in breakdown), Decimal("0")))
-        return Totals(net, tax, money(net + tax), breakdown)
+        tax_inclusive = money(net + tax)
+        prepaid = money(prepaid or Decimal("0"))
+        rounding = money(rounding or Decimal("0"))
+        payable = money(tax_inclusive - prepaid + rounding)
+        return Totals(
+            net,
+            tax,
+            payable,
+            breakdown,
+            tax_inclusive=tax_inclusive,
+            prepaid=prepaid,
+            rounding=rounding,
+        )
 
 
 def apply_totals(invoice, totals):
@@ -115,7 +150,10 @@ def recalculate_line(line, using):
 def recalculate_invoice(invoice, using):
     """Caller must hold the parent invoice lock."""
     lines = invoice.line_items.using(using).prefetch_related("allowance_charges").all()
-    apply_totals(invoice, calculate_totals(lines))
+    apply_totals(
+        invoice,
+        calculate_totals(lines, invoice.prepaid_amount, invoice.rounding_amount),
+    )
     updated = models.QuerySet.update(
         type(invoice).objects.using(using).filter(pk=invoice.pk, status="draft"),
         net_amount=invoice.net_amount,
@@ -166,8 +204,11 @@ def validate_invoice(invoice, lines):
         "buyer_city",
         "buyer_postcode",
         "buyer_endpoint",
-        "payment_account",
     ]
+    # The transfer account is required only when the invoice asks to be paid by
+    # transfer; a direct debit or card payment names different details below.
+    if invoice.payment_means_code == "58":
+        required.append("payment_account")
     for field in required:
         if not getattr(invoice, field).strip():
             errors[field] = _("Required to finalize an XRechnung invoice.")
@@ -186,29 +227,61 @@ def validate_invoice(invoice, lines):
         errors["due_date"] = _("Supply a due date or payment terms.")
     if invoice.due_date and invoice.due_date < invoice.invoice_date:
         errors["due_date"] = _("Due date must not precede the invoice date.")
-    # First release supports domestic SEPA payments with German IBANs.
-    iban = invoice.payment_account
-    if (
-        not re.fullmatch(r"DE[0-9]{20}", iban)
-        or int(iban[4:] + "1314" + iban[2:4]) % 97 != 1
-    ):
-        errors["payment_account"] = _("Enter a valid German IBAN without spaces.")
+    # Which payment details are required follows from the payment means, so an
+    # invoice cannot promise a direct debit and then supply a transfer account.
+    means = invoice.payment_means_code
+    if means == "58":
+        # First release supports domestic SEPA payments with German IBANs.
+        if not german_iban(invoice.payment_account):
+            errors["payment_account"] = _("Enter a valid German IBAN without spaces.")
+    elif means == "59":
+        if not invoice.mandate_reference.strip():
+            errors["mandate_reference"] = _(
+                "A direct debit needs the mandate reference (BT-89)."
+            )
+        if not invoice.creditor_identifier.strip():
+            errors["creditor_identifier"] = _(
+                "A direct debit needs the creditor identifier (BT-90)."
+            )
+        if not german_iban(invoice.debited_account):
+            errors["debited_account"] = _(
+                "Enter the German IBAN to be debited, without spaces (BT-91)."
+            )
+    elif means == "48":
+        if not invoice.card_account_number.strip():
+            errors["card_account_number"] = _(
+                "A card payment needs the masked card number (BT-87)."
+            )
     if not lines:
         errors["line_items"] = _("At least one invoice line is required.")
     categories = {line.tax_category for line in lines}
-    if "E" in categories:
+    # Which categories need the seller to state a reason, established against the
+    # official validator; see django_xrechnung.vat for the table and rule IDs.
+    if categories & set(REASON_CATEGORIES):
         if not invoice.tax_exemption_reason.strip():
-            errors["tax_exemption_reason"] = (
-                _("Supply a reason for VAT exemption (BR-E-10).")
+            errors["tax_exemption_reason"] = _(
+                "Supply a reason for the exempt, intra-community or export lines "
+                "(BR-E-10, BR-IC-10, BR-G-10)."
             )
     elif invoice.tax_exemption_reason.strip():
-        errors["tax_exemption_reason"] = (
-            _("Remove the exemption reason when there are no exempt (E) lines.")
+        errors["tax_exemption_reason"] = _(
+            "Remove the exemption reason: there are no exempt, intra-community or "
+            "export lines. Zero-rated (Z) lines must not carry one (BR-Z-10)."
         )
     if "AE" in categories and not invoice.buyer_vat_id.strip():
         errors["buyer_vat_id"] = (
             _("A buyer VAT ID is required for reverse charge (BR-AE-02).")
         )
+    if "K" in categories:
+        if not invoice.buyer_vat_id.strip():
+            errors["buyer_vat_id"] = _(
+                "A buyer VAT ID is required for an intra-community supply (BR-IC-02)."
+            )
+        if not invoice.has_delivery_address:
+            # BR-IC-12: an intra-community supply has to say where the goods went.
+            errors["delivery_city"] = _(
+                "An intra-community supply needs a delivery address (BR-IC-12)."
+            )
     for line in lines:
         try:
             line.full_clean()
@@ -221,9 +294,10 @@ def validate_invoice(invoice, lines):
             errors[f"line_{line.position}_tax"] = (
                 _("Only standard-rated German VAT at 7 or 19 percent is supported.")
             )
-        elif line.tax_category in {"E", "AE"} and line.tax_rate != Decimal("0"):
-            errors[f"line_{line.position}_tax"] = (
-                _("Exempt and reverse-charge lines must have a zero VAT rate.")
+        elif line.tax_category != "S" and line.tax_rate != Decimal("0"):
+            errors[f"line_{line.position}_tax"] = _(
+                "Only standard-rated lines carry a rate; every other category "
+                "must have a zero VAT rate."
             )
         if not line.description.strip():
             errors[f"line_{line.position}_description"] = (
@@ -245,7 +319,7 @@ def validate_invoice(invoice, lines):
             errors[f"line_{line.position}_allowances"] = _(
                 "Allowances cannot exceed the line amount; the line net would be negative."
             )
-    totals = calculate_totals(lines)
+    totals = calculate_totals(lines, invoice.prepaid_amount, invoice.rounding_amount)
     if (invoice.net_amount, invoice.tax_amount, invoice.total_amount) != (
         totals.net,
         totals.tax,
@@ -259,6 +333,23 @@ def validate_invoice(invoice, lines):
         # positive are different problems, and the second must not hide the first.
         errors["total_amount_positive"] = (
             _("The invoice payable amount must be positive.")
+        )
+    instalments = (
+        list(invoice.instalments.all()) if getattr(invoice, "pk", None) else []
+    )
+    if instalments:
+        scheduled = money(sum((row.amount for row in instalments), Decimal("0")))
+        if scheduled != totals.payable:
+            # A schedule that does not add up to the amount due is worse than none:
+            # the recipient reads it as instructions and pays the wrong total.
+            errors["instalments"] = _(
+                "The instalments add up to %(scheduled)s, but %(payable)s is payable."
+            ) % {"scheduled": scheduled, "payable": totals.payable}
+    if totals.prepaid > totals.tax_inclusive:
+        # Said plainly, because "payable must be positive" above does not explain
+        # which of the two amounts the sender should look at.
+        errors["prepaid_amount"] = _(
+            "The prepaid amount cannot exceed the invoice total including VAT."
         )
     if errors:
         raise ValidationError(errors)

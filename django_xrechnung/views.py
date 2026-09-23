@@ -144,6 +144,9 @@ def detail_context(invoice, user, errors=None):
         "invoice": invoice,
         "line_items": lines,
         "blocking_issues": blocking_issues(invoice, lines),
+        "totals": calculate_totals(
+            lines, invoice.prepaid_amount, invoice.rounding_amount
+        ),
         "vat_breakdown": calculate_totals(lines).breakdown,
         "tax_notes": [
             exemption_details(invoice, category)
@@ -173,6 +176,11 @@ def serialize_invoice(invoice):
         "invoice_date": invoice.invoice_date.isoformat(),
         "status": invoice.status,
         "supplier_name": invoice.supplier_name,
+        "seller": (
+            {"id": invoice.seller_id, "name": invoice.seller.name}
+            if invoice.seller_id
+            else None
+        ),
         "invoice_type": invoice.invoice_type,
         "xml_syntax": invoice.xml_syntax,
         "xml_profile": invoice.xml_profile,
@@ -190,6 +198,9 @@ def serialize_invoice(invoice):
         "buyer_name": invoice.buyer_name,
         "net_amount": str(invoice.net_amount),
         "tax_amount": str(invoice.tax_amount),
+        "prepaid_amount": str(invoice.prepaid_amount),
+        "rounding_amount": str(invoice.rounding_amount),
+        # What is left to pay: net + tax - prepaid + rounding.
         "total_amount": str(invoice.total_amount),
         "currency": invoice.currency,
     }
@@ -202,7 +213,7 @@ class XRechnungInvoiceApiView:
     def invoice_list_api(request):
         # Paginated like the HTML list, and for the same reason: the number of
         # invoices grows without limit, and one response should not.
-        invoices = invoices_for(request.user).select_related("preceding_invoice")
+        invoices = invoices_for(request.user).select_related("preceding_invoice", "seller")
         if request.GET.get("supplier"):
             invoices = invoices.filter(supplier_name__icontains=request.GET["supplier"])
         paginator = Paginator(invoices, page_size(request))
@@ -230,6 +241,32 @@ class XRechnungInvoiceApiView:
         data.update(
             {
                 "due_date": invoice.due_date.isoformat() if invoice.due_date else None,
+                "references": {
+                    name: getattr(invoice, name)
+                    for name in (
+                        "order_reference",
+                        "sales_order_reference",
+                        "contract_reference",
+                        "project_reference",
+                        "despatch_advice_reference",
+                        "receiving_advice_reference",
+                        "tender_reference",
+                    )
+                    if getattr(invoice, name)
+                },
+                "delivery": {
+                    name: getattr(invoice, name)
+                    for name in (
+                        "delivery_name",
+                        "delivery_location_id",
+                        "delivery_street",
+                        "delivery_postcode",
+                        "delivery_city",
+                        "delivery_country",
+                    )
+                }
+                if (invoice.delivery_name or invoice.has_delivery_address)
+                else None,
                 "supplier_tax_id": invoice.supplier_tax_id,
                 "buyer_tax_id": invoice.buyer_tax_id,
                 "buyer_reference": invoice.buyer_reference,

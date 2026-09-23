@@ -57,6 +57,10 @@ def render_pdf(invoice, lines=None, totals=None, *, xml=None):
             "lines": rows,
             "net": f"{totals.net:.2f}",
             "payable": f"{totals.payable:.2f}",
+            "tax_inclusive": f"{totals.tax_inclusive:.2f}",
+            # Shown only when they exist, so an ordinary invoice reads as before.
+            "prepaid": f"{totals.prepaid:.2f}" if totals.prepaid else None,
+            "rounding": f"{totals.rounding:.2f}" if totals.rounding else None,
             "taxes": [
                 {
                     "category": category,
