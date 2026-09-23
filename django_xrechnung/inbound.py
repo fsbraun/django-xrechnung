@@ -15,6 +15,7 @@ from django.utils.translation import gettext_lazy as _
 
 from .artifacts import file_in_library, read_artifact
 from .config import config
+from .hooks import document_received, send_after_commit
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt
 from .inbound_processing import ReceiptResult, process_receipt
 
@@ -132,6 +133,11 @@ def ingest_document(inbox_id, source, *, user, filename="", media_type=""):
     if created:
         file_in_library(document.original, kind="receipt", instance=document)
         _attempt(document.pk, using, settings, limits)
+        # Only for genuinely new bytes: ingestion is idempotent, so a resubmission
+        # must not look to the host like a second arrival.
+        send_after_commit(
+            document_received, ReceivedDocument, using=using, receipt=document
+        )
     return document, created
 
 

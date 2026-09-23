@@ -171,6 +171,16 @@ def validate_invoice(invoice, lines):
     errors = {}
     if invoice.service_date is None:
         errors["service_date"] = _("Supply the actual delivery or service date.")
+    if not invoice.invoice_number:
+        # Reported while the draft is edited, not only when issuing fails: a draft
+        # that can neither be numbered by hand nor by a series is stuck.
+        from .numbering import series_for
+
+        if series_for(invoice) is None:
+            errors["invoice_number"] = _(
+                "Supply an invoice number, or give the invoice a seller with a "
+                "default number series."
+            )
     if not invoice.supplier_vat_id.strip() and not invoice.supplier_identifier.strip():
         errors["supplier_identifier"] = (
             _("A seller identifier is required when no VAT ID is supplied (BR-CO-26).")
@@ -455,8 +465,15 @@ def finalize_invoice(invoice):
     from .artifacts import store_artifacts
     from .cii import PROFILES, render_cii, require_cii
     from .config import config
+    from .hooks import (
+        invoice_finalized,
+        invoice_finalizing,
+        send_after_commit,
+        send_blocking,
+    )
     from .hybrid import checker, validate_hybrid
     from .models import XRechnungInvoice
+    from .numbering import assign_number
     from .pdf import render_pdf
     from .snapshot import freeze_invoice
     from .ubl import render_ubl
@@ -478,6 +495,21 @@ def finalize_invoice(invoice):
             .order_by("position")
         )
         totals = validate_invoice(current, lines)
+        # The host's chance to refuse, before a number is spent or anything is
+        # rendered. A receiver that raises aborts the whole transaction, and may
+        # instead set invoice_number to impose its own numbering.
+        send_blocking(
+            invoice_finalizing,
+            XRechnungInvoice,
+            invoice=current,
+            lines=lines,
+            totals=totals,
+        )
+        # The number goes into the XML and the PDF, so it has to exist before
+        # anything is rendered. Allocating here holds the counter lock for the
+        # rest of the transaction, which is what makes the sequence gap-free:
+        # a failure below rolls the number back with everything else.
+        assign_number(current, using)
         settings = copy.deepcopy(config.snapshot())
         if current.xml_syntax == "cii":
             require_cii()
@@ -560,4 +592,10 @@ def finalize_invoice(invoice):
             updated_at=now,
         )
         current.refresh_from_db()
+        # Announced only once the transaction commits, and only for an invoice
+        # this call actually issued: the early return above means a repeated
+        # finalization does not look like a second issuance.
+        send_after_commit(
+            invoice_finalized, XRechnungInvoice, using=using, invoice=current
+        )
         return current
