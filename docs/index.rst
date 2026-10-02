@@ -86,7 +86,7 @@ probably come to like it.
 Where the project stands
 ------------------------
 
-Alpha, and honest about it. This documentation describes version |release|.
+The project is beta. This documentation describes version |release|.
 Have a look at :doc:`reference/supported-invoices` before you build on a scenario
 it does not cover yet, and :doc:`reference/releases` for what the version number
 promises. Questions, bug reports and patches are all welcome on

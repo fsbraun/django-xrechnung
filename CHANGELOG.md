@@ -4,23 +4,31 @@ Releases are recorded here. See the
 [compatibility and release policy](docs/reference/releases.rst) for what the
 version numbers promise.
 
-## Unreleased
+## 0.3.0 (2026-10-02)
 
-Development version `0.3.dev0`. The documentation built from `main` is labelled
-with it and carries a banner, so a page describing unreleased work can no longer
-be mistaken for the released manual.
+This minor release adds invoice and integration features and changes
+invoice-number uniqueness to be per series. Upgrading from 0.2.0 requires
+migrations **0012–0029**; see the [upgrade guide](docs/how-to/upgrade.rst) for
+seller mapping, number lookups, document languages and rollback considerations.
 
 ### Documentation
 
+- Release status is beta, matching the package metadata. The release policy and
+  capability table describe 0.3.0 and compare it with 0.2.0.
+- The HTTP reference documents draft creation, editing, line replacement and
+  finalization, including permissions, CSRF, creation retries, optional timestamp
+  checks and response codes. The upgrade guide covers migrations 0012–0029.
 - The VAT guide and Python API reference no longer contradict the supported-invoice
   table about which VAT categories exist. Both now describe S, Z, E, AE, K and G,
-  and say which of those are unreleased.
+  and identify Z, K and G as new in 0.3.0.
 - Installation, the tutorial and the extras how-tos install from PyPI instead of
   `git+https://…`, so following a page installs the version that page documents.
   The Codeberg command remains, clearly labelled as the development path.
-- `docs/reference/supported-invoices` gained a capability matrix covering released
-  0.2.0, development, and inbound review. Its released column was checked against
+- `docs/reference/supported-invoices` gained a capability matrix covering
+  0.2.0, 0.3.0, and inbound review. Its 0.2.0 column was checked against
   the `0.2.0` tag rather than the working tree.
+- Documentation titles read the package version. Development builds carry an
+  unreleased-work banner; the 0.3.0 release documentation does not.
 - The README describes the current scope — direct debit, card, attachments,
   references, prepaid and instalments — and links to `/en/stable/` rather than
   `/en/latest/`, since it ships with the release.
@@ -37,18 +45,12 @@ be mistaken for the released manual.
   They use a message context, because "Reverse charge" already exists as a
   category name with longer wording than a narrow table column wants.
 
-### Fixed
-
-- **A reader's locale could not previously be proven harmless.** Issued artifacts
-  were locale-independent only because nothing was translated; that is now an
-  invariant with tests behind it, covering stored XML, PDF bytes and both hashes.
-  Exemption reasons stay untranslated on purpose: they reach BT-120 in the issued
-  document, and the legal text of an invoice must not depend on the language of
-  whoever triggered issuance.
-
-- `tests/test_translations.py` understands message contexts. Its compiled-catalogue
-  check looked entries up by bare msgid, so a contextual entry could differ between
-  the `.po` and the `.mo` without the check noticing.
+- Writable JSON endpoints to create drafts, update invoice fields, replace lines
+  and finalize invoices. They use session authentication, CSRF and invoice
+  permissions, with explicit writable fields. Creation supports per-user
+  `Idempotency-Key` retries (migration 0028); field and line updates accept
+  `expected_updated_at` and return 409 when that timestamp differs. See the
+  [HTTP reference](docs/reference/http-api.rst) for payloads and limitations.
 
 - `django_xrechnung.line_sources`: fill an invoice from a host project's own
   models. A host yields `SourceLine` values — from a plain iterable or anything
@@ -107,6 +109,19 @@ be mistaken for the released manual.
   gaps and no repeats, two sellers issue independently, and a failure among
   concurrent issuers leaves no gap. SQLite has no row-level locking, so those
   tests skip there rather than passing without testing anything.
+
+### Fixed
+
+- **A reader's locale could not previously be proven harmless.** Issued artifacts
+  were locale-independent only because nothing was translated; that is now an
+  invariant with tests behind it, covering stored XML, PDF bytes and both hashes.
+  Exemption reasons stay untranslated on purpose: they reach BT-120 in the issued
+  document, and the legal text of an invoice must not depend on the language of
+  whoever triggered issuance.
+
+- `tests/test_translations.py` understands message contexts. Its compiled-catalogue
+  check looked entries up by bare msgid, so a contextual entry could differ between
+  the `.po` and the `.mo` without the check noticing.
 
 ### Changed
 

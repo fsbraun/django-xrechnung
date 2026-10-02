@@ -8,7 +8,9 @@ Finalization requires invoice change permission as well.
 
 New admin invoices belong to their creator. Every supplied HTML, JSON, XML, and
 PDF view requires ``django_xrechnung.view_xrechnunginvoice`` and limits ordinary
-users to invoices they own. Grant ``django_xrechnung.manage_all_invoices`` to
+users to invoices they own or whose seller they belong to. See
+:doc:`multiple-sellers` for seller membership. Grant
+``django_xrechnung.manage_all_invoices`` to
 administrators who need access across owners, including unassigned invoices;
 normal model permissions still apply. Superusers have all these permissions.
 
@@ -20,8 +22,9 @@ The list action **Validate and finalize selected invoices** also supports issuan
 for up to twenty invoices at a time: each one is validated and rendered while the
 request is open. Errors leave the affected invoice as a draft.
 
-Receipts follow the same shape. Users see their own inboxes and the documents and
-attempts inside them; grant ``django_xrechnung.manage_all_inboxes`` to someone who
+For receipts, users see their own inboxes and the documents and attempts inside
+them. Seller membership does not grant inbox access. Grant
+``django_xrechnung.manage_all_inboxes`` to someone who
 works a shared mailbox across owners, alongside the ordinary view permissions,
 which still apply. Superusers have it.
 

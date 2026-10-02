@@ -43,8 +43,8 @@ applies to a transaction.
 
 .. note::
 
-   Z, K and G are **development** features: they are not in the released 0.2.0
-   wheel. :doc:`../reference/supported-invoices` has the version matrix.
+   Z, K and G were added in **0.3.0**. They are not available in 0.2.0;
+   :doc:`../reference/supported-invoices` has the version matrix.
 
 Where these rules come from
 ---------------------------

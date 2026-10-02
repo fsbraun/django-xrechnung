@@ -4,6 +4,9 @@ HTTP endpoints
 The table assumes ``path("xrechnung/", include("django_xrechnung.urls"))``.
 URL names use the ``django_xrechnung`` namespace.
 
+The write endpoints below were added in **0.3.0**. Version 0.2.0 supports JSON
+reads and the HTML finalization action.
+
 .. list-table:: Routes under /xrechnung/
    :header-rows: 1
 
@@ -31,6 +34,21 @@ URL names use the ``django_xrechnung`` namespace.
    * - GET
      - ``api/invoices/<pk>/pdf/``
      - ``api_invoice_pdf`` — stored PDF
+   * - POST
+     - ``api/invoices/create/``
+     - ``api_invoice_create`` — create a draft
+   * - PATCH
+     - ``api/invoices/<pk>/update/``
+     - ``api_invoice_update`` — update draft fields
+   * - PUT
+     - ``api/invoices/<pk>/lines/``
+     - ``api_invoice_lines`` — replace all draft lines
+   * - POST
+     - ``api/invoices/<pk>/finalize/``
+     - ``api_invoice_finalize`` — finalize and return JSON
+
+Reading invoices
+------------------
 
 HTML lists accept ``supplier``, ``start_date``, ``end_date`` (ISO dates), and
 ``page`` query parameters. Invalid dates produce an empty result. The JSON list
@@ -49,34 +67,157 @@ JSON list and detail include ``xml_syntax``, ``xml_profile``, ``pdf_mode``,
 ``xml_sha256`` and ``pdf_sha256``. Downloads return the selected stored format;
 a hybrid PDF contains the same CII bytes as its XML download.
 
-E groups additionally include ``exemption_reason``. AE groups include
-``exemption_reason`` and ``exemption_reason_code`` (``VATEX-EU-AE``). S groups
-have no exemption fields. E and AE rates and tax amounts are zero.
+E groups additionally include ``exemption_reason``. AE, K and G groups include
+``exemption_reason`` and ``exemption_reason_code``. S and Z groups have no
+exemption fields. Rates and tax amounts are zero for every category except S;
+see :doc:`../how-to/vat-categories` for the rules and codes.
 
-All routes require invoice view permission and ownership, or permission to manage
-all invoices. Finalization additionally requires change and finalize permissions
-and a valid CSRF-protected POST. There is no JSON creation/editing endpoint.
+Authentication and permissions
+--------------------------------
+
+All routes require an authenticated user with
+``django_xrechnung.view_xrechnunginvoice``. Access to existing invoices is limited
+to their owner, members of their seller, or users with
+``django_xrechnung.manage_all_invoices``. Ordinary model permissions still apply.
+
+Creation additionally requires ``add_xrechnunginvoice``; editing fields or
+replacing lines requires ``change_xrechnunginvoice``. Both finalization routes
+require ``change_xrechnunginvoice`` and ``finalize_xrechnunginvoice``. These
+permission codenames also use the ``django_xrechnung`` app label.
+
+Writes use Django session authentication and CSRF protection. Send the session
+cookie and a valid CSRF token (for example, the ``X-CSRFToken`` header), with
+``Content-Type: application/json`` for JSON bodies. The package does not supply
+token authentication. CSRF and method rejection responses may be HTML rather
+than JSON.
+
+Creating and updating drafts
+------------------------------
+
+POST a JSON object of invoice fields to ``api/invoices/create/``. The new draft
+belongs to the authenticated user. A successful creation returns ``201`` and an
+invoice object containing its ``id`` and ``updated_at`` timestamp.
+
+PATCH ``api/invoices/<pk>/update/`` with only the fields to change. A successful
+update returns ``200`` and the invoice object. Relations ``seller``, ``series``
+and ``preceding_invoice`` accept primary-key values, not nested objects. Dates
+use ISO ``YYYY-MM-DD`` strings; send decimal values as strings.
+
+Accepted invoice fields are:
+
+* Identity: ``seller``, ``series``, ``invoice_number``, ``invoice_date``,
+  ``service_date``, ``due_date``, ``invoice_type``, ``preceding_invoice``,
+  ``adjustment_reason``, ``tax_exemption_reason`` and ``output_format``.
+* References: ``buyer_reference``, ``order_reference``, ``sales_order_reference``,
+  ``contract_reference``, ``project_reference``, ``despatch_advice_reference``,
+  ``receiving_advice_reference`` and ``tender_reference``.
+* Delivery: ``delivery_name``, ``delivery_location_id``, ``delivery_street``,
+  ``delivery_postcode``, ``delivery_city`` and ``delivery_country``.
+* Supplier: ``supplier_name``, ``supplier_tax_id``, ``supplier_vat_id``,
+  ``supplier_identifier``, ``supplier_street``, ``supplier_city``,
+  ``supplier_postcode``, ``supplier_country``, ``supplier_contact_name``,
+  ``supplier_contact_phone``, ``supplier_contact_email``, ``supplier_endpoint``
+  and ``supplier_endpoint_scheme``.
+* Buyer: ``buyer_name``, ``buyer_tax_id``, ``buyer_vat_id``, ``buyer_street``,
+  ``buyer_city``, ``buyer_postcode``, ``buyer_country``, ``buyer_endpoint`` and
+  ``buyer_endpoint_scheme``.
+* Payment: ``payment_terms``, ``payment_means_code``, ``payment_account``,
+  ``payment_account_name``, ``mandate_reference``, ``creditor_identifier``,
+  ``debited_account``, ``card_account_number``, ``card_holder_name``, ``currency``,
+  ``prepaid_amount`` and ``rounding_amount``.
+
+Unknown invoice fields and calculated or issuance fields, including totals,
+status, artifacts, hashes and evidence, are rejected with ``400``. The current
+write API does not accept ``document_locale``, nested attachments, instalments
+or allowances. Use the admin or Python services for those. Finalized invoices
+cannot be edited.
+
+For creation retries, send an ``Idempotency-Key`` header of at most 200
+characters. Once a creation has succeeded, reusing its key as the same user
+returns the associated invoice with ``200``. This returns the invoice's current
+representation; it does not compare the new body with the original request.
+Use a new key for each intended new invoice. Other write endpoints do not use
+this header.
+
+On PATCH and line replacement, optionally include ``expected_updated_at`` with
+the exact timestamp from a previous write response. A different timestamp
+returns ``409`` and the current ``updated_at`` instead of applying the edit.
+Omitting it skips this check. The GET list and detail responses do not currently
+include this timestamp. For example, a PATCH body can be:
+
+.. code-block:: json
+
+   {
+     "buyer_reference": "04011000-12345-03",
+     "expected_updated_at": "2026-10-02T10:15:30.123456+00:00"
+   }
+
+Replacing lines and finalizing
+--------------------------------
+
+PUT a nonempty ``lines`` array to ``api/invoices/<pk>/lines/``. All existing
+lines and their allowances are replaced in one transaction; a failed replacement
+leaves the existing lines intact. Each line requires ``description`` and
+``unit_price``. Optional fields are ``quantity`` (default ``1``), ``unit_code``
+(``C62``), ``tax_category`` (``S``), ``tax_rate`` (``19``), ``source_id`` and
+``source_version``. Array order sets positions starting at 1; any supplied
+``position`` is ignored. Provenance is stored with ``source_type="api"``.
+
+.. code-block:: json
+
+   {
+     "lines": [
+       {
+         "description": "Consulting",
+         "quantity": "2",
+         "unit_code": "HUR",
+         "unit_price": "50.00",
+         "tax_category": "S",
+         "tax_rate": "19"
+       }
+     ]
+   }
+
+POST to ``api/invoices/<pk>/finalize/`` to issue the invoice; no request body is
+required. This runs the same finalization service as the admin and returns
+``200`` with the invoice object. Repeating a successful finalization returns the
+already-issued invoice without regenerating its documents. Download the stored
+artifacts through the XML and PDF endpoints.
+
+Responses
+-----------
 
 .. list-table:: Notable responses
    :header-rows: 1
 
    * - Status
      - Meaning
+   * - 200
+     - Successful JSON read, update, line replacement, finalization or creation replay.
+   * - 201
+     - Draft created.
    * - 302
      - HTML login redirect, or successful finalization redirect.
+   * - 400
+     - JSON write rejected: invalid input, unknown fields, an edit to a finalized
+       invoice, or invoice validation failure. The JSON body contains ``error``
+       and validation ``detail``.
    * - 401
      - Anonymous API request.
    * - 403
      - Missing model permission, or failed CSRF check.
    * - 404
      - Unknown or inaccessible invoice.
+   * - 405
+     - Unsupported HTTP method.
    * - 409
-     - Document requested for a draft.
+     - Document requested for a draft, or ``expected_updated_at`` is stale.
    * - 410
      - The document was retired, or is no longer in storage. See
        :doc:`../how-to/retention`.
    * - 422
-     - Finalization rejected invoice data or business rules.
+     - HTML finalization rejected invoice data or business rules. The JSON write
+       endpoint reports validation errors as ``400``.
    * - 503
      - Validator or PDF rendering unavailable during finalization.
 

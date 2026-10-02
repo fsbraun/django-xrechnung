@@ -34,7 +34,7 @@ unsupported XML paths; unsupported calculations are reported explicitly.
    * - Electronic addresses
      - Seller and buyer email addresses, scheme EM
    * - Payment
-     - SEPA credit transfer (58), checksum-valid German IBAN without spaces
+     - SEPA credit transfer (58), SEPA direct debit (59), or card (48); see :doc:`../how-to/payment-means` for required fields
 
 Finalization requires party names and street/postcode/city addresses, seller
 contact name/phone/email, buyer reference, actual service/delivery date, and due
@@ -72,16 +72,15 @@ profiles are not supported. See :doc:`../how-to/output-formats`.
 What is in which version
 ------------------------
 
-This table is the single answer to "can my installed version do this". The
-released column was checked against the ``0.2.0`` tag rather than the current
-checkout, because the point of the table is to describe the wheel you installed.
+This table compares capabilities in 0.2.0 and 0.3.0. The 0.2.0 column was checked
+against the ``0.2.0`` tag. The inbound review column describes 0.3.0.
 
 .. list-table::
    :header-rows: 1
 
    * - Capability
-     - Released 0.2.0
-     - Development (these docs)
+     - 0.2.0
+     - 0.3.0 (these docs)
      - Inbound review
    * - VAT S, E, AE
      - Yes
@@ -118,6 +117,14 @@ checkout, because the point of the table is to describe the wheel you installed.
    * - Writable JSON API
      - No
      - Yes
+     - Not applicable
+   * - Host line sources with provenance
+     - No
+     - Yes
+     - Not applicable
+   * - Per-invoice PDF language
+     - No
+     - German or English labels; see :doc:`../how-to/customize-pdf`
      - Not applicable
 
 .. note::

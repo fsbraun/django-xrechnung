@@ -1,5 +1,51 @@
-Upgrade prototype data
-======================
+Upgrade an existing installation
+================================
+
+From 0.2.0 to 0.3.0 (2026-10-02)
+--------------------------------
+
+Back up both the database and artifact storage, and test the upgrade on a copy of
+your deployment before applying migrations ``0012``–``0029``. These migrations add
+invoice data and integration features without regenerating issued XML, PDFs or
+validation evidence.
+
+1. Run ``python manage.py migrate`` with your deployment's settings. The new
+   tables cover line allowances, seller profiles, instalments, attachments,
+   numbering and API request keys. Other migrations add payment, reference,
+   provenance, VAT-category and document-language fields.
+2. Review seller assignments. Migration ``0014`` creates a profile when
+   ``DJANGO_XRECHNUNG['SELLER_DEFAULTS']`` supplies a seller name, but leaves
+   existing invoices and inboxes unassigned. Map records explicitly after
+   verifying which legal entity they belong to; see :doc:`multiple-sellers`.
+   Seller membership also grants outbound invoice visibility, alongside ownership
+   and the existing manage-all permissions.
+3. Review any code that looks up an invoice by ``invoice_number`` alone.
+   Nonblank numbers are now unique within a series; separate series can reuse
+   the same number. Use the invoice primary key or the series and number
+   together. Migration ``0024`` places existing numbered invoices in a
+   ``LEGACY`` series without changing their numbers or assigning a seller.
+   Unnumbered drafts are allowed; nonblank numbers without a series remain
+   unique among invoices without a series.
+4. If you want automatic numbering, configure a seller's default series before
+   creating drafts with blank numbers. Manually supplied numbers remain
+   supported. Use PostgreSQL for concurrent issuance; see :doc:`numbering`.
+5. Review PDF overrides and document languages. Migration ``0029`` sets
+   ``document_locale`` to ``de`` on existing invoices. New drafts can use ``de``
+   or ``en``; see :doc:`customize-pdf` for translated labels and the parts of the
+   template that remain German. Stored PDFs keep their original bytes.
+6. If using the new :doc:`JSON write endpoints <../reference/http-api>`, grant
+   the required invoice permissions and retain session authentication and CSRF
+   protection. Apply migration ``0028`` before using creation idempotency keys.
+
+Reversing these migrations drops the new fields and tables, including line
+provenance, API request keys and numbering counters. After numbers have been
+reused across series, restoring the earlier global uniqueness constraint can
+also fail. For rollback after using the new features, restore a tested,
+consistent database and storage backup with the matching application version;
+do not treat unapplying migrations as a lossless downgrade.
+
+From 0.1.0 and prototype installations
+--------------------------------------
 
 Back up your database before deploying and running ``python manage.py migrate``.
 Migration ``0002`` preserves existing records and XML, marks invoices as drafts,

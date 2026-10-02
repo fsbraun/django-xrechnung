@@ -43,7 +43,7 @@ is not uploaded to an external validation service.
 
 ## Project status
 
-**Alpha, under active development.** The draft-to-document workflow is implemented,
+**Beta, version 0.3.0.** The draft-to-document workflow is implemented,
 including credit notes and corrections. Automated tests exercise real KoSIT
 acceptance and rejection, PDF output, permissions, calculations, migrations, and
 installation from a built wheel.

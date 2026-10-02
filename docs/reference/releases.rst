@@ -4,12 +4,18 @@ Compatibility and release policy
 Release status
 ----------------
 
-The project is alpha. Released versions are published to PyPI as
-`django-xrechnung <https://pypi.org/project/django-xrechnung/>`_; the current
-release is 0.2.0. ``django_xrechnung.__version__`` is the version, and
-``pyproject.toml`` reads it from there; it matches the tag it was built from. Changes
-awaiting the next release are listed under **Unreleased** in the repository's
-:download:`changelog <../../CHANGELOG.md>`.
+The project is beta. This documentation describes **0.3.0**. Releases are
+distributed as `django-xrechnung <https://pypi.org/project/django-xrechnung/>`_.
+``django_xrechnung.__version__`` is the version, and ``pyproject.toml`` reads it
+from there; release tags must match it. Release notes are recorded in the
+:download:`changelog <../../CHANGELOG.md>`. See :doc:`supported-invoices` for the
+capability comparison with 0.2.0.
+
+This is a minor release because it adds seller profiles, number series, host
+hooks, line sources, a writable JSON API, and additional invoice data. It also
+changes invoice-number uniqueness from global to per series. These additions
+and integration changes follow the 0.x policy below. Migration and integration
+steps are in :doc:`../how-to/upgrade`.
 
 Release notes describe migrations, changed defaults, runtime requirements,
 validator/rule pins, and actions required of integrators. A release is not
