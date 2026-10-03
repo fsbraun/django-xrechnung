@@ -21,7 +21,14 @@ no stored values and leave issued XML, PDFs and validation evidence untouched.
 4. If you override the PDF template, consider printing ``line.unit_label``
    instead of ``line.unit_code`` and the new ``discounts``; see
    :doc:`customize-pdf`. Your template keeps working unchanged.
-5. XRechnung drafts whose payment terms contain a line starting with ``#``, or text
+5. Check the user your integration calls the JSON write API as. It may now only
+   set a ``seller`` it belongs to (or any, with ``manage_all_invoices``), a
+   ``series`` of such a seller, and a ``preceding_invoice`` it can see; anything
+   else returns ``400``. Grant the missing seller memberships before upgrading.
+   In the admin, the number series choice is limited the same way. Drafts whose
+   series belongs to a different seller than the draft itself can no longer be
+   finalized; assign the matching series. See :doc:`permissions`.
+6. XRechnung drafts whose payment terms contain a line starting with ``#``, or text
    between two ``#``, are now refused with an explanation at finalization. The
    validator rejected them before as well (BR-DE-18), with a less clear message.
 

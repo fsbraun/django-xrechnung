@@ -12,6 +12,19 @@ makes the app run on macOS. Upgrading from 0.3.0 requires migrations
 **0030–0031**, which change no stored values; see the
 [upgrade guide](docs/how-to/upgrade.rst).
 
+### Security
+
+- The JSON write API accepted any `seller`, `series` or `preceding_invoice` by
+  id. A user with ordinary invoice permissions could assign drafts to sellers
+  they do not belong to, draw numbers from another seller's series (spending one
+  of that seller's gap-free numbers), and reference another user's invoice as
+  the one being adjusted, which returned its number and date. The admin also
+  offered every number series. Both now offer and accept only what the new
+  `usable_by` and `adjustable_by` querysets allow, and the API answers a foreign
+  id and a missing id alike. Independently of the user, an invoice's number
+  series must now belong to its seller (`clean()`, and so finalization). Affects
+  0.3.0; earlier versions have no write API or series.
+
 ### Added
 
 - Any UN/ECE Recommendation 20 or 21 unit code, instead of only C62, HUR, DAY and

@@ -14,6 +14,7 @@ from django.urls import reverse
 
 from django_xrechnung.models import (
     InvoiceNumberSeries,
+    SellerMembership,
     SellerProfile,
     XRechnungInvoice,
 )
@@ -375,10 +376,12 @@ def test_csrf_is_enforced(db, django_user_model):
 # --- the plan's "done when" ------------------------------------------------
 
 
-def test_a_host_issues_for_two_sellers_through_the_api(client_for, accepted):
+def test_a_host_issues_for_two_sellers_through_the_api(client_for, writer, accepted):
     issued = []
     for name in ("Erste GmbH", "Zweite GmbH"):
         seller = SellerProfile.objects.create(name=name, supplier_name=name)
+        # The host's API user acts for both sellers, so it belongs to both.
+        SellerMembership.objects.create(seller=seller, user=writer)
         InvoiceNumberSeries.objects.create(seller=seller, code="RE", is_default=True)
         created = create(
             client_for, invoice_number="", seller=seller.pk

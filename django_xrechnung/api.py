@@ -190,6 +190,44 @@ def _relations(values):
     return values
 
 
+def _check_references(user, values):
+    """Refuse a seller, series or preceding invoice the user may not use.
+
+    The admin offers only these same querysets as choices. A reference that does
+    not exist and one that belongs to someone else get the same answer, so the
+    response cannot be used to find out which ids exist.
+    """
+    from .models import InvoiceNumberSeries, SellerProfile, XRechnungInvoice
+
+    usable = {
+        "seller_id": (
+            SellerProfile.objects.usable_by(user),
+            _("Select a seller you may issue invoices for."),
+        ),
+        "series_id": (
+            InvoiceNumberSeries.objects.usable_by(user),
+            _("Select a number series you may use."),
+        ),
+        "preceding_invoice_id": (
+            XRechnungInvoice.objects.adjustable_by(user),
+            _("Select a finalized invoice you may adjust."),
+        ),
+    }
+    errors = {}
+    for attname, (queryset, message) in usable.items():
+        value = values.get(attname)
+        if value is None:
+            continue
+        try:
+            allowed = queryset.filter(pk=value).exists()
+        except (TypeError, ValueError, ValidationError):
+            allowed = False
+        if not allowed:
+            errors[attname.removesuffix("_id")] = message
+    if errors:
+        raise ValidationError(errors)
+
+
 def _require_fresh(invoice, data):
     """Refuse a write based on a version of the invoice that has since changed."""
     expected = data.pop("expected_updated_at", None)
@@ -262,6 +300,7 @@ def create_draft(request):
         return JsonResponse(_serialize(previous), status=200)
 
     values = _relations(_checked(data, WRITABLE_FIELDS, what="invoice"))
+    _check_references(request.user, values)
     using = router.db_for_write(XRechnungInvoice)
     with transaction.atomic(using=using):
         invoice = XRechnungInvoice(owner=request.user, **values)
@@ -295,6 +334,7 @@ def update_draft(request, pk):
                 raise PermissionDenied
             _require_fresh(invoice, data)
             values = _relations(_checked(data, WRITABLE_FIELDS, what="invoice"))
+            _check_references(request.user, values)
             for name, value in values.items():
                 setattr(invoice, name, value)
             invoice.full_clean()

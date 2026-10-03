@@ -474,15 +474,14 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         )
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        # The same querysets the JSON API checks against, so neither adapter can
+        # offer a reference the other refuses.
         if db_field.name == "preceding_invoice":
-            kwargs["queryset"] = XRechnungInvoice.objects.visible_to(
-                request.user
-            ).filter(status="finalized", invoice_type__in=["380", "384"])
+            kwargs["queryset"] = XRechnungInvoice.objects.adjustable_by(request.user)
         if db_field.name == "seller":
-            # Only sellers this user may act for, and only ones still issuing.
-            kwargs["queryset"] = SellerProfile.objects.visible_to(
-                request.user
-            ).filter(is_active=True)
+            kwargs["queryset"] = SellerProfile.objects.usable_by(request.user)
+        if db_field.name == "series":
+            kwargs["queryset"] = InvoiceNumberSeries.objects.usable_by(request.user)
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     @admin.action(

@@ -14,6 +14,16 @@ users to invoices they own or whose seller they belong to. See
 administrators who need access across owners, including unassigned invoices;
 normal model permissions still apply. Superusers have all these permissions.
 
+The same rule decides what a user may *reference* on a draft. The admin and the
+JSON API offer only active sellers the user belongs to, number series of those
+sellers plus the legacy series, and finalized invoices the user can see as the
+invoice a correction adjusts. Both use the querysets
+``SellerProfile.objects.usable_by(user)``,
+``InvoiceNumberSeries.objects.usable_by(user)`` and
+``XRechnungInvoice.objects.adjustable_by(user)``; use them too when you let users
+choose these in your own views. Independently of the user, a number series always
+has to belong to the invoice's seller.
+
 To issue an invoice in admin, add its parties and payment details, add lines
 inline, then follow **Review and finalize invoice** and submit **Validate and
 finalize**. The review page lists what is still missing before that will succeed,

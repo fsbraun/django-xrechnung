@@ -64,6 +64,13 @@ class InvoiceQuerySet(models.QuerySet):
             models.Q(owner=user) | models.Q(seller__memberships__user=user)
         ).distinct()
 
+    def adjustable_by(self, user):
+        """Invoices ``user`` may reference as the one a credit note or correction
+        adjusts: visible to them, finalized, and not themselves a credit note."""
+        return self.visible_to(user).filter(
+            status="finalized", invoice_type__in=["380", "384"]
+        )
+
     def update(self, **kwargs):
         raise ValidationError(
             "Use instance.save(); bulk updates bypass invoice safeguards."
@@ -660,6 +667,11 @@ class XRechnungInvoice(models.Model):
                     "stored or sent."
                 )
         errors.update(endpoint_errors(self, ("supplier", "buyer")))
+        # A seller's series is that seller's gap-free sequence. Numbering another
+        # seller's invoice from it would spend one of their numbers.
+        if self.series_id and self.series.seller_id is not None:
+            if self.series.seller_id != self.seller_id:
+                errors["series"] = _("This number series belongs to another seller.")
         if self.xml_syntax == "ubl" and self.xml_profile != "xrechnung_3":
             errors["xml_profile"] = _("UBL output requires the XRechnung profile.")
         if self.pdf_mode == "facturx" and (self.xml_syntax, self.xml_profile) != (

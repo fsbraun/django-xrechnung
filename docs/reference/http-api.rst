@@ -100,8 +100,13 @@ invoice object containing its ``id`` and ``updated_at`` timestamp.
 
 PATCH ``api/invoices/<pk>/update/`` with only the fields to change. A successful
 update returns ``200`` and the invoice object. Relations ``seller``, ``series``
-and ``preceding_invoice`` accept primary-key values, not nested objects. Dates
-use ISO ``YYYY-MM-DD`` strings; send decimal values as strings.
+and ``preceding_invoice`` accept primary-key values, not nested objects. They
+must be ones the user may use, the same ones the admin offers: a seller the user
+belongs to that is still active, a number series of such a seller or the legacy
+series, and a finalized invoice or corrected invoice the user can see. Anything
+else, including an id that does not exist, returns ``400`` with the same message
+for that field. Dates use ISO ``YYYY-MM-DD`` strings; send decimal values as
+strings.
 
 Accepted invoice fields are:
 

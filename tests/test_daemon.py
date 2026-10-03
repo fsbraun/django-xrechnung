@@ -3,6 +3,7 @@
 import io
 import os
 import signal
+import socket
 import subprocess
 import time
 import urllib.request
@@ -51,7 +52,7 @@ def daemon():
         pytest.skip("Set KOSIT_HOME to exercise the validator daemon")
     home = validator_home(configured=configured)
     scenarios = merged_scenarios(home)
-    port = int(os.environ.get("XRECHNUNG_TEST_DAEMON_PORT", "18081"))
+    port = int(os.environ.get("XRECHNUNG_TEST_DAEMON_PORT") or free_port())
     url = f"http://127.0.0.1:{port}"
     process = subprocess.Popen(
         [
@@ -86,10 +87,27 @@ def daemon():
                 time.sleep(0.5)
         else:
             pytest.fail("validator daemon did not become healthy")
+        # A healthy answer proves only that something serves the port. If our JVM
+        # could not bind it, these tests would quietly use someone else's daemon.
+        time.sleep(1)
+        if process.poll() is not None:
+            pytest.fail(f"port {port} is served by another process, not this daemon")
         yield url
     finally:
-        os.killpg(process.pid, signal.SIGKILL)
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            # Already gone. macOS answers EPERM rather than success when the
+            # group holds only the exited, unreaped JVM.
+            pass
         process.wait()
+
+
+def free_port():
+    """A port nothing listens on now, so each xdist worker gets its own daemon."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
 
 
 @pytest.mark.kosit

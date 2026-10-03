@@ -49,6 +49,28 @@ class SellerProfileQuerySet(models.QuerySet):
             return self
         return self.filter(memberships__user=user).distinct()
 
+    def usable_by(self, user):
+        """Sellers ``user`` may put on a draft: visible to them and still issuing.
+
+        The write-side counterpart of ``visible_to``. Every adapter that lets a user
+        choose a seller filters with this, so none can offer more than another.
+        """
+        return self.visible_to(user).filter(is_active=True)
+
+
+class InvoiceNumberSeriesQuerySet(models.QuerySet):
+    def usable_by(self, user):
+        """Series ``user`` may number a draft from.
+
+        A seller's series belongs to that seller's sequence, so only someone who may
+        issue for the seller may draw from it. The legacy series has no seller and
+        is shared, as it always was.
+        """
+        return self.filter(
+            models.Q(seller__in=SellerProfile.objects.usable_by(user))
+            | models.Q(seller__isnull=True)
+        )
+
 
 class SellerProfile(models.Model):
     """A legal entity this installation issues invoices for."""
@@ -233,6 +255,8 @@ class InvoiceNumberSeries(models.Model):
         help_text=_("Used when an invoice names no series of its own."),
     )
     created_at = models.DateTimeField(_("Created at"), auto_now_add=True)
+
+    objects = InvoiceNumberSeriesQuerySet.as_manager()
 
     class Meta:
         verbose_name = _("Invoice Number Series")
