@@ -232,3 +232,6 @@ htmlcov/
 .kosit/
 .verapdf/
 .scenarios/
+
+# Client-specific assessment, kept locally only.
+docs/how-to/startupdorf-billing.rst

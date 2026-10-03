@@ -1,5 +1,6 @@
 # Optional mirror of the canonical Codeberg workflow in .forgejo/workflows/tests.yml.
-# Keep the jobs and matrices identical across mirrors.
+# Keep the jobs and matrices identical across mirrors, except `macos`: the Codeberg
+# runner only provides Linux containers, so that job exists here alone.
 #
 # Three parallel jobs. The database matrix covers the supported Python/Django/backend
 # combinations and does not install the validator: the KoSIT and veraPDF tests behave
@@ -138,6 +139,39 @@ jobs:
           done
           echo "daemon never became healthy"; tail -20 "$PWD/.scenarios/daemon.log"; exit 1
       - run: python -m pytest --require-kosit --require-hybrid -n auto --dist loadfile --cov=django_xrechnung --cov-branch --cov-report=term-missing
+
+  macos:
+    # Process groups, waitid and resource limits behave differently on macOS, and a
+    # Linux container cannot show it. 3.10 has no os.waitid on macOS and takes the
+    # kqueue path; 3.14 has it. Validation runs one JVM per document here: slower
+    # than the daemon, but it exercises the bounded runner on every document.
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.14']
+    env:
+      KOSIT_HOME: ${{ github.workspace }}/.kosit
+      VERAPDF_JAR: ${{ github.workspace }}/.verapdf/cli-1.30.2.jar
+      JAVA_BIN: java
+      XRECHNUNG_TEST_VALIDATOR_TIMEOUT: '180'
+      XRECHNUNG_TEST_DB: sqlite
+      # WeasyPrint loads Pango from Homebrew, which is not on the default dyld path.
+      DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: brew install pango
+      - run: python -m pip install '.[test]' 'Django>=5.2,<5.3'
+      - run: python -m django_xrechnung.kosit "$KOSIT_HOME"
+      - run: python -m django_xrechnung.verapdf "$PWD/.verapdf" --java "$JAVA_BIN"
+      - run: python -m pytest --require-kosit --require-hybrid -n auto --dist loadfile
 
   package:
     # The built wheel does not depend on the matrix either, so it is verified once.

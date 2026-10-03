@@ -121,7 +121,12 @@ def main():
     resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit, file_limit))
     if task["mode"] == "validator":
         os.execvp(task["command"][0], task["command"])
-    resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
+    # macOS refuses an address-space limit below the size it already reserves for
+    # any process, and would not enforce one anyway. The other bounds still apply
+    # there; production hosts that receive untrusted documents should be Linux.
+    if sys.platform != "darwin":
+        memory = 512 * 1024 * 1024
+        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
     cpu = max(1, math.ceil(limits["seconds"]))
     resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
     result = {}

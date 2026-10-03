@@ -4,6 +4,27 @@ Releases are recorded here. See the
 [compatibility and release policy](docs/reference/releases.rst) for what the
 version numbers promise.
 
+## Unreleased
+
+### Fixed
+
+- Validation works on macOS. Every invoice failed there with "Validation could
+  not complete": macOS answers `EPERM` rather than success when the bounded runner
+  kills a process group whose leader has already exited, and Python 3.10-3.12 on
+  macOS have no `os.waitid`, which the runner used to watch the validator without
+  reaping it. The runner now tolerates `EPERM` and watches through kqueue where
+  `waitid` is missing.
+- Receiving documents works on macOS. The isolated worker exited at startup
+  because macOS refuses an address-space limit. It is skipped on macOS, which
+  could not enforce it anyway; the CPU, time, file-size and output limits still
+  apply. Receive untrusted documents in production on Linux.
+
+### Changed
+
+- Linux and macOS are the supported host platforms, and the trove classifiers
+  say so instead of the generic POSIX. A macOS job in the GitHub workflow runs the
+  suite with the real validators on Python 3.10 and 3.14.
+
 ## 0.3.0 (2026-10-02)
 
 This minor release adds invoice and integration features and changes

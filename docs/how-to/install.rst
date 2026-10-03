@@ -9,12 +9,17 @@ See the Python and Django version badges in the
 release compatibility. For a source installation, ``pyproject.toml`` declares
 the dependencies that pip resolves.
 
-The application host needs POSIX process/resource limits, Java 11+ for KoSIT,
-and Pango 1.44+ with fonts for WeasyPrint 70. Use Java 21 for hybrid output. On Debian/Ubuntu, install the PDF dependencies:
+The application host needs Linux or macOS, Java 11+ for KoSIT, and Pango 1.44+
+with fonts for WeasyPrint 70. Use Java 21 for hybrid output. Windows is not
+supported: validation runs in bounded child processes that rely on POSIX process
+groups. On Debian/Ubuntu, install the PDF dependencies:
 
 .. code-block:: console
 
    sudo apt-get install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+
+On macOS, ``brew install pango`` provides them. If WeasyPrint cannot find the
+libraries, set ``DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib``.
 
 For other platforms, follow the `WeasyPrint installation instructions
 <https://doc.courtbouillon.org/weasyprint/stable/first_steps.html>`_.

@@ -6,7 +6,10 @@ Use the Python services, the ``receive_document`` management command, or the
 Django admin upload to receive and review invoices. All three use the same service.
 
 After upgrading the package, run ``python manage.py migrate``. The receiving
-process needs a POSIX host for isolated processing and resource limits. Configure
+process needs Linux or macOS for isolated processing and resource limits. macOS
+cannot cap a process's memory, so there the CPU, time, file-size and output
+limits apply but the 512 MB memory limit does not. Receive untrusted documents
+in production on Linux. Configure
 the pinned KoSIT installation as described in :doc:`install` to validate supported
 UBL and CII XRechnung documents. Missing Java or KoSIT leaves a retained, retryable receipt.
 

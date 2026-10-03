@@ -5,6 +5,7 @@ subprocess and nothing about invoices, validators or Django.
 """
 
 import os
+import select
 import signal
 import subprocess
 import threading
@@ -15,13 +16,50 @@ class ProcessingFailure(Exception):
     """A bounded command hit a limit or could not be started."""
 
 
-def _exited(pid):
-    """Report child exit without reaping it, so its pid cannot be reused yet."""
-    try:
-        options = os.WEXITED | os.WNOHANG | os.WNOWAIT
-        return os.waitid(os.P_PID, pid, options) is not None
-    except ChildProcessError:
-        return True
+class _ExitWatch:
+    """Report child exit without reaping it, so its pid cannot be reused yet.
+
+    ``os.waitid`` does that directly. macOS lacks it before Python 3.13, but its
+    kqueue reports a process exit without reaping too.
+    """
+
+    def __init__(self, pid):
+        self.pid = pid
+        self.done = False
+        self.queue = None
+        if hasattr(os, "waitid"):
+            return
+        if not hasattr(select, "kqueue"):
+            raise ProcessingFailure("Bounded processing requires a POSIX host.")
+        self.queue = select.kqueue()
+        event = select.kevent(
+            pid,
+            filter=select.KQ_FILTER_PROC,
+            flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+            fflags=select.KQ_NOTE_EXIT,
+        )
+        try:
+            self.queue.control([event], 0, 0)
+        except ProcessLookupError:
+            # Already a zombie: there is nothing left to watch.
+            self.done = True
+
+    def exited(self):
+        if self.done:
+            return True
+        if self.queue is None:
+            try:
+                options = os.WEXITED | os.WNOHANG | os.WNOWAIT
+                self.done = os.waitid(os.P_PID, self.pid, options) is not None
+            except ChildProcessError:
+                self.done = True
+        else:
+            self.done = bool(self.queue.control(None, 1, 0))
+        return self.done
+
+    def close(self):
+        if self.queue is not None:
+            self.queue.close()
 
 
 def run_bounded(command, *, seconds, output_bytes):
@@ -37,6 +75,12 @@ def run_bounded(command, *, seconds, output_bytes):
         )
     except OSError as exc:
         raise ProcessingFailure("Processor executable is unavailable.") from exc
+    try:
+        watch = _ExitWatch(process.pid)
+    except BaseException:
+        process.kill()
+        process.communicate()
+        raise
 
     def drain(stream, buffer):
         try:
@@ -59,9 +103,9 @@ def run_bounded(command, *, seconds, output_bytes):
     deadline = time.monotonic() + seconds
     reason = None
     try:
-        # _exited() instead of poll(): reaping here would free the pid that killpg
+        # The watch instead of poll(): reaping here would free the pid that killpg
         # below targets, so a recycled pid could receive the kill instead.
-        while not _exited(process.pid) or any(thread.is_alive() for thread in threads):
+        while not watch.exited() or any(thread.is_alive() for thread in threads):
             if exceeded.is_set():
                 reason = "Processor output exceeds the configured limit."
                 break
@@ -76,6 +120,11 @@ def run_bounded(command, *, seconds, output_bytes):
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+        except PermissionError:
+            # macOS answers EPERM, not success, when the group's only member is
+            # the unreaped leader itself. Nothing is left running to kill.
+            pass
+        watch.close()
         process.wait()
         for thread in threads:
             thread.join(timeout=1)
