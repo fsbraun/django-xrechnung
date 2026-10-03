@@ -6,102 +6,153 @@
 [![PyPI - License](https://img.shields.io/pypi/l/django-xrechnung)](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/LICENSE)
 [![Latest on Django Packages](https://img.shields.io/badge/Django%20Packages-django--xrechnung-8c3c26)](https://djangopackages.org/packages/p/django-xrechnung/)
 
-**Create validated XRechnung XML and printable PDF invoices in Django.**
+**Need XRechnung or Factur-X invoices inside an existing Django project?
+Install this instead of implementing EN 16931 yourself.**
 
-Bring invoicing into your existing Django project: prepare drafts in admin or
-Python, review calculated totals, then finalize and download both documents.
-The app runs the official KoSIT validator locally and renders PDFs with WeasyPrint.
-XML, PDF, and the validation report are stored together when finalization succeeds.
+You pass in buyer and line items. You get back an XRechnung or Factur-X XML file
+that has passed the official KoSIT validator, and a matching PDF, both stored on
+the invoice. Everything runs on your own server.
 
-## What it does
+```bash
+pip install django-xrechnung
+```
 
-- **Invoices, credit notes, and corrections:** generate XRechnung 3.0.2 documents
-  in UBL 2.1 or CII, including credit notes and corrected invoices linked to their originals.
-- **Discounts and surcharges:** put any number of allowances and charges on a line,
-  with an optional base amount and percentage, carried through to XML and PDF.
-- **Flexible VAT:** combine German 7% and 19% VAT, exempt lines, and reverse charge
-  with separate tax breakdowns, exemption reasons, and consistent decimal rounding.
-- **Printable PDFs:** produce German invoice layouts with customizable templates,
-  wrapping descriptions, repeated table headers, and page numbers.
-- **Factur-X output:** generate PDF/A-3b invoices with embedded CII using WeasyPrint,
-  validated by veraPDF and the pinned XML rules before issuance.
-- **Less repeated data entry:** reuse seller, contact, and payment defaults for
-  new drafts without changing existing invoices.
-- **Controlled issuance:** enforce ownership and Django permissions, validate
-  before issuing, and preserve finalized documents against edits through the app.
-- **Django integration:** use the supplied admin, review pages, JSON read endpoints,
-  document downloads, and Python services in your own workflows.
-- **Incoming invoice review:** receive immutable originals through Python, a
-  management command, or admin upload;
-  deduplicate within owned inboxes, retain validation evidence, and retry failures.
-  Validate UBL/CII XRechnung and Factur-X XML, including XML extracted from PDFs
-  with the optional `inbound` extra. Review parsed parties, lines and totals,
-  reconciliation mismatches, and unsupported fields without changing originals.
+## From your order to a valid e-invoice
 
-Invoice validation and PDF rendering run on your application host. Invoice data
-is not uploaded to an external validation service.
+```python
+from datetime import date
+from decimal import Decimal
 
-## Project status
+from django_xrechnung.line_sources import SourceLine, materialize_lines
+from django_xrechnung.services import create_invoice, finalize_invoice
 
-**Beta, version 0.3.0.** The draft-to-document workflow is implemented,
-including credit notes and corrections. Automated tests exercise real KoSIT
-acceptance and rejection, PDF output, permissions, calculations, migrations, and
-installation from a built wheel.
+invoice = create_invoice(              # seller, bank account and terms come from settings
+    invoice_number="RE-2026-0142",
+    invoice_date=date.today(),
+    service_date=date.today(),
+    buyer_name="Beispielverwaltung",
+    buyer_street="Rathausstraße 2", buyer_postcode="28195", buyer_city="Bremen",
+    buyer_endpoint="eingang@example.org",
+    buyer_reference="04011000-12345-03",   # Leitweg-ID
+)
+materialize_lines(invoice, [
+    SourceLine(description="Beratung", quantity=Decimal("2"), unit_code="HUR", unit_price=Decimal("50")),
+    SourceLine(description="Fachbuch", unit_price=Decimal("100"), tax_rate=Decimal("7")),
+], source_type="shop.Order")
 
-The current outgoing invoice scope covers German sellers and buyers, EUR, and
-email electronic addresses. VAT covers standard rates, exemption, reverse charge,
-zero rating, intra-community supply and export. Payment can be a SEPA transfer to a
-German IBAN, a SEPA direct debit, or a card. Lines carry discounts and surcharges,
-and an invoice can carry prepaid and rounding amounts, an instalment schedule,
-order and contract references, a delivery address, and supporting documents. See the
-[supported invoice scenarios](https://django-xrechnung.readthedocs.io/en/stable/reference/supported-invoices.html)
-for exact limits.
+invoice = finalize_invoice(invoice)    # validate with KoSIT, render XML + PDF, lock the invoice
+invoice.xml, invoice.pdf               # stored files, ready to send or download
+```
 
-Document-level allowances and charges, additional countries and currencies, and
-transmission integrations are not yet supported. Settlement tracking and cumulative
-credit limits remain outside the app. PDFs can be separate printable documents or
-Factur-X EN 16931 hybrids with embedded CII and mandatory runtime PDF/A-3b checks.
+For Factur-X, add `output_format="facturx_cii"` to the `create_invoice` call. Use
+`"facturx_hybrid"` for a PDF/A-3 file with the XML embedded.
+
+## What comes out
+
+This is the actual output of the code above. Files:
+[`invoice.pdf`](https://codeberg.org/fsbraun/django-xrechnung/raw/branch/main/docs/_static/sample/invoice.pdf),
+[`xrechnung-ubl.xml`](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/docs/_static/sample/xrechnung-ubl.xml),
+[`facturx-cii.xml`](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/docs/_static/sample/facturx-cii.xml).
+
+<img src="https://codeberg.org/fsbraun/django-xrechnung/raw/branch/main/docs/_static/sample/invoice.png" alt="Generated PDF invoice RE-2026-0142 with two VAT rates" width="560">
+
+```xml
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" ...>
+  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>
+  <cbc:ID>RE-2026-0142</cbc:ID>
+  <cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>
+  <!-- seller, buyer, SEPA payment, payment terms … -->
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="EUR">26.00</cbc:TaxAmount>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="EUR">100.00</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="EUR">7.00</cbc:TaxAmount>
+      <cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>7.00</cbc:Percent>…</cac:TaxCategory>
+    </cac:TaxSubtotal>
+    <!-- 19 % subtotal … -->
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:TaxExclusiveAmount currencyID="EUR">200.00</cbc:TaxExclusiveAmount>
+    <cbc:PayableAmount currencyID="EUR">226.00</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+  <!-- two InvoiceLine elements … -->
+</Invoice>
+```
+
+## Why not build it yourself?
+
+The XML is the easy part. These are the parts that take the time:
+
+- **Validation you can trust.** Every invoice goes through the official
+  [KoSIT validator](https://github.com/itplr-kosit/validator) with pinned
+  XRechnung 3.0.2 rules before it is issued. If it is rejected, nothing is stored
+  and no invoice number is used up.
+- **VAT arithmetic that matches the rules.** Mixed rates, exemptions, reverse charge,
+  intra-community supply and export, line discounts and surcharges, prepaid and
+  rounding amounts. Totals are calculated with correct decimal rounding.
+- **Immutable issued documents.** Finalized invoices cannot be edited. XML, PDF,
+  validation report and SHA-256 hashes are stored together. Corrections and credit
+  notes refer back to the original invoice.
+- **Gap-free numbering.** Number series per seller are allocated inside the
+  issuing transaction.
+- **All the formats.** XRechnung UBL, XRechnung CII, Factur-X EN 16931, and
+  Factur-X PDF/A-3b hybrids that are checked with veraPDF.
+- **Incoming invoices too.** Receive XRechnung or Factur-X files, validate them
+  safely, and review the parsed data in the admin.
+- **Django-native.** Admin screens, permissions, multiple sellers, JSON endpoints,
+  signals before and after issuing, customizable PDF templates, and pluggable storage.
 
 ## Get started
 
 ```bash
-python -m pip install django-xrechnung
+pip install django-xrechnung              # add [cii], [hybrid] or [inbound] as needed
+python -m django_xrechnung.kosit /opt/kosit   # one-time download of the pinned validator
 ```
 
-Optional extras: `[cii]` for CII output, `[hybrid]` for Factur-X PDF/A-3b,
-`[inbound]` for receiving documents, `[filer]` to file stored documents in a
-django-filer media library. The development version lives on
-[Codeberg](https://codeberg.org/fsbraun/django-xrechnung).
+```python
+INSTALLED_APPS += ["django_xrechnung"]
+DJANGO_XRECHNUNG = {
+    "KOSIT_HOME": "/opt/kosit",
+    "SELLER_DEFAULTS": {"supplier_name": "Example GmbH", ...},
+}
+```
 
-Follow the **[first-invoice tutorial](https://django-xrechnung.readthedocs.io/en/stable/tutorials/first-invoice.html)** to install
-into a Django project and generate your first XML and PDF. The
-[installation guide](https://django-xrechnung.readthedocs.io/en/stable/how-to/install.html) covers Java and WeasyPrint's
-system dependencies.
+Validation needs Java. PDF rendering uses
+[WeasyPrint](https://weasyprint.org/). The
+**[first-invoice tutorial](https://django-xrechnung.readthedocs.io/en/stable/tutorials/first-invoice.html)**
+takes you from installation to your first downloaded XML and PDF. The
+[installation guide](https://django-xrechnung.readthedocs.io/en/stable/how-to/install.html)
+lists the system packages you need.
+
+## Scope
+
+**Beta (0.3.0)**, tested against real KoSIT acceptance and rejection.
+Outgoing invoices currently support German sellers and buyers, EUR, and email
+endpoints. Payment can be by SEPA credit transfer, SEPA direct debit, or card.
+Document-level allowances and charges, other countries and currencies, and
+sending (Peppol, e-mail) are not supported yet. The
+[supported invoice scenarios](https://django-xrechnung.readthedocs.io/en/stable/reference/supported-invoices.html)
+list the exact limits.
 
 ## Documentation
 
-The [documentation](https://django-xrechnung.readthedocs.io/en/stable/) is organized around tutorials, how-to guides,
-reference, and explanation:
+**[django-xrechnung.readthedocs.io](https://django-xrechnung.readthedocs.io/en/stable/)**
 
-- [Configure seller defaults](https://django-xrechnung.readthedocs.io/en/stable/how-to/seller-defaults.html),
-  [manage permissions](https://django-xrechnung.readthedocs.io/en/stable/how-to/permissions.html), and
-  [customize PDFs](https://django-xrechnung.readthedocs.io/en/stable/how-to/customize-pdf.html).
-- [Use VAT exemptions and reverse charge](https://django-xrechnung.readthedocs.io/en/stable/how-to/vat-categories.html).
-- [Create credit notes and corrected invoices](https://django-xrechnung.readthedocs.io/en/stable/how-to/adjustments.html).
-- Look up [configuration](https://django-xrechnung.readthedocs.io/en/stable/reference/configuration.html),
-  [Python services](https://django-xrechnung.readthedocs.io/en/stable/reference/python-api.html), and
-  [HTTP endpoints](https://django-xrechnung.readthedocs.io/en/stable/reference/http-api.html).
-- Understand [finalization](https://django-xrechnung.readthedocs.io/en/stable/explanation/lifecycle.html) and
-  [VAT calculations](https://django-xrechnung.readthedocs.io/en/stable/explanation/calculations.html).
-- [Choose CII or Factur-X PDF output](https://django-xrechnung.readthedocs.io/en/stable/how-to/output-formats.html).
-- [Receive and review documents](https://django-xrechnung.readthedocs.io/en/stable/how-to/receive-documents.html).
+- [Fill invoices from your own models](https://django-xrechnung.readthedocs.io/en/stable/how-to/line-sources.html)
+- [Choose CII or Factur-X output](https://django-xrechnung.readthedocs.io/en/stable/how-to/output-formats.html)
+- [VAT exemptions and reverse charge](https://django-xrechnung.readthedocs.io/en/stable/how-to/vat-categories.html)
+- [Credit notes and corrections](https://django-xrechnung.readthedocs.io/en/stable/how-to/adjustments.html)
+- [Automatic numbering](https://django-xrechnung.readthedocs.io/en/stable/how-to/numbering.html)
+- [Receive and review incoming invoices](https://django-xrechnung.readthedocs.io/en/stable/how-to/receive-documents.html)
+- [Python API](https://django-xrechnung.readthedocs.io/en/stable/reference/python-api.html) ·
+  [HTTP API](https://django-xrechnung.readthedocs.io/en/stable/reference/http-api.html) ·
+  [Configuration](https://django-xrechnung.readthedocs.io/en/stable/reference/configuration.html)
 
-For repository development, see [contributing](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/CONTRIBUTING.md).
-
-See the [runnable example](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/example/README.md), [changelog](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/CHANGELOG.md), and
-[compatibility and release policy](https://django-xrechnung.readthedocs.io/en/stable/reference/releases.html).
+There is also a [runnable example project](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/example/README.md),
+along with the [changelog](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/CHANGELOG.md)
+and the [contributing guide](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/CONTRIBUTING.md).
 
 ## License
 
-[BSD 3-Clause](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/LICENSE). KoSIT, WeasyPrint, and system fonts retain their upstream
-licenses.
+[BSD 3-Clause](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/LICENSE).
+KoSIT, WeasyPrint and the system fonts keep their own upstream licenses.
