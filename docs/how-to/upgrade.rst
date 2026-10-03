@@ -1,6 +1,36 @@
 Upgrade an existing installation
 ================================
 
+From 0.3.0 to 0.4.0 (2026-10-03)
+--------------------------------
+
+Back up the database before applying migrations ``0030`` and ``0031``. They change
+no stored values and leave issued XML, PDFs and validation evidence untouched.
+
+1. Run ``python manage.py migrate``. Migration ``0030`` turns
+   ``supplier_endpoint`` and ``buyer_endpoint`` from email fields into text
+   fields, on invoices and seller profiles, and widens the unit code check to the
+   full UN/ECE lists. Migration ``0031`` adds the cash discount table.
+2. Review code that relied on the address fields being ``EmailField``\ s. Model
+   forms now render a text input. Email addresses are still validated when the
+   scheme is ``EM``, through ``clean()`` rather than the field; see
+   :doc:`electronic-addresses`.
+3. If your code posts the invoice admin form directly, add the management form
+   of the new cash discount inline (``cash_discounts-TOTAL_FORMS`` and its
+   siblings), as for the other inlines. Browsers send it on their own.
+4. If you override the PDF template, consider printing ``line.unit_label``
+   instead of ``line.unit_code`` and the new ``discounts``; see
+   :doc:`customize-pdf`. Your template keeps working unchanged.
+5. XRechnung drafts whose payment terms contain a line starting with ``#``, or text
+   between two ``#``, are now refused with an explanation at finalization. The
+   validator rejected them before as well (BR-DE-18), with a less clear message.
+
+Reversing ``0031`` drops cash discounts. Reversing ``0030`` changes nothing in
+the database, but 0.3.0 refuses to validate stored addresses that are not email
+addresses and unit codes outside its four, so drafts using them cannot be issued
+after a downgrade. Restore a tested backup rather than downgrading after using
+the new features.
+
 From 0.2.0 to 0.3.0 (2026-10-02)
 --------------------------------
 

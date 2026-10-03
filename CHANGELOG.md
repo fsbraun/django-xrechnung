@@ -4,9 +4,13 @@ Releases are recorded here. See the
 [compatibility and release policy](docs/reference/releases.rst) for what the
 version numbers promise.
 
-## Unreleased
+## 0.4.0 (2026-10-03)
 
-Requires migrations **0030–0031**. They change no stored values.
+This minor release closes the gaps German invoices hit first: any UN/ECE unit
+code, Leitweg-ID, VAT ID and GLN addresses, and cash discounts (Skonto). It also
+makes the app run on macOS. Upgrading from 0.3.0 requires migrations
+**0030–0031**, which change no stored values; see the
+[upgrade guide](docs/how-to/upgrade.rst).
 
 ### Added
 
@@ -37,6 +41,12 @@ Requires migrations **0030–0031**. They change no stored values.
   Corrected invoices copy the original's discounts. Migration **0031**. See the
   new [how-to](docs/how-to/cash-discounts.rst).
 
+### Documentation
+
+- How to invoice as a Kleinunternehmer under § 19 UStG: category E with the § 19
+  notice, with a VAT ID or with only a tax number. Tests hold this to the
+  official validator in XRechnung UBL, XRechnung CII and Factur-X.
+
 ### Changed
 
 - `supplier_endpoint` and `buyer_endpoint` are `CharField`s instead of
@@ -46,6 +56,8 @@ Requires migrations **0030–0031**. They change no stored values.
 
 ### Fixed
 
+- Long VAT labels such as "Umsatzsteuerbefreit" hyphenate in the PDF's narrow
+  VAT column instead of breaking mid-syllable.
 - Validation works on macOS. Every invoice failed there with "Validation could
   not complete": macOS answers `EPERM` rather than success when the bounded runner
   kills a process group whose leader has already exited, and Python 3.10-3.12 on

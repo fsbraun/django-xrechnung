@@ -26,6 +26,7 @@ Issuing invoices
 
    Choose an output format <output-formats>
    Charge the right VAT <vat-categories>
+   Invoice as a Kleinunternehmer (§ 19 UStG) <small-business>
    Discount or surcharge a line <allowances>
    Record a deposit or a payment plan <prepaid-and-instalments>
    Be paid by direct debit or card <payment-means>

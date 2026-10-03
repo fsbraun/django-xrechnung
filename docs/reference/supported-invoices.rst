@@ -22,7 +22,7 @@ unsupported XML paths; unsupported calculations are reported explicitly.
    * - Parties / currency
      - German seller and buyer (DE); EUR
    * - VAT
-     - S at 7% and 19%; Z (zero rated), E (exempt), AE (reverse charge), K (intra-community) and G (export) at 0%; mixed categories supported. O (outside scope) cannot be expressed in XRechnung 3.0
+     - S at 7% and 19%; Z (zero rated), E (exempt), AE (reverse charge), K (intra-community) and G (export) at 0%; mixed categories supported; Kleinunternehmer (§ 19 UStG) use E, see :doc:`../how-to/small-business`. O (outside scope) cannot be expressed in XRechnung 3.0
    * - Quantities / prices
      - Positive quantities (minimum 0.001), nonnegative unit prices
    * - Line allowances / charges
@@ -74,60 +74,76 @@ profiles are not supported. See :doc:`../how-to/output-formats`.
 What is in which version
 ------------------------
 
-This table compares capabilities in 0.2.0 and 0.3.0. The 0.2.0 column was checked
-against the ``0.2.0`` tag. The inbound review column describes 0.3.0.
+This table compares capabilities in 0.3.0 and 0.4.0. The 0.3.0 column was checked
+against the ``0.3.0`` tag. The inbound review column describes 0.4.0.
 
 .. list-table::
    :header-rows: 1
 
    * - Capability
-     - 0.2.0
-     - 0.3.0 (these docs)
+     - 0.3.0
+     - 0.4.0 (these docs)
      - Inbound review
    * - VAT S, E, AE
      - Yes
      - Yes
      - Parsed and reconciled
    * - VAT Z, K, G
-     - No
+     - Yes
      - Yes
      - Not reconciled
    * - Line allowances and charges
-     - No
+     - Yes
      - Yes
      - Retained, not reconciled
    * - Prepaid, rounding, instalments
-     - No
+     - Yes
      - Yes
      - Parsed where present
    * - Order/contract references, delivery party
-     - No
+     - Yes
      - Yes
      - Parsed where present
    * - Supporting documents (attachments)
-     - No
+     - Yes
      - Yes
      - Retained; no effect on totals
    * - SEPA direct debit, card payment
-     - No
+     - Yes
      - Yes
      - Parsed where supported
    * - Seller profiles, number series, hooks
-     - No
+     - Yes
      - Yes
      - Not applicable
    * - Writable JSON API
-     - No
+     - Yes
      - Yes
      - Not applicable
    * - Host line sources with provenance
-     - No
+     - Yes
      - Yes
      - Not applicable
    * - Per-invoice PDF language
-     - No
+     - German or English labels; see :doc:`../how-to/customize-pdf`
      - German or English labels; see :doc:`../how-to/customize-pdf`
      - Not applicable
+   * - Unit codes
+     - C62, HUR, DAY, KGM
+     - Any UN/ECE Recommendation 20 or 21 code
+     - Parsed
+   * - Electronic addresses
+     - Email only
+     - Email, Leitweg-ID, VAT ID, GLN; see :doc:`../how-to/electronic-addresses`
+     - Parsed with scheme
+   * - Cash discounts (Skonto)
+     - No
+     - Yes; see :doc:`../how-to/cash-discounts`
+     - Retained in the payment terms text, not interpreted
+   * - macOS hosts
+     - No
+     - Yes
+     - Yes; no memory limit for the isolated worker
 
 .. note::
 
