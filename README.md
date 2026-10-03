@@ -24,17 +24,17 @@ from datetime import date
 from decimal import Decimal
 
 from django_xrechnung.line_sources import SourceLine, materialize_lines
-from django_xrechnung.services import create_invoice, finalize_invoice
+from django_xrechnung.services import create_draft, finalize_invoice
 
-invoice = create_invoice(              # seller, bank account and terms come from settings
-    invoice_number="RE-2026-0142",
-    invoice_date=date.today(),
-    service_date=date.today(),
-    buyer_name="Beispielverwaltung",
-    buyer_street="Rathausstraße 2", buyer_postcode="28195", buyer_city="Bremen",
-    buyer_endpoint="eingang@example.org",
-    buyer_reference="04011000-12345-03",   # Leitweg-ID
-)
+invoice = create_draft({               # seller, bank account and terms come from settings
+    "invoice_number": "RE-2026-0142",
+    "invoice_date": date.today(),
+    "service_date": date.today(),
+    "buyer_name": "Beispielverwaltung",
+    "buyer_street": "Rathausstraße 2", "buyer_postcode": "28195", "buyer_city": "Bremen",
+    "buyer_endpoint": "eingang@example.org",
+    "buyer_reference": "04011000-12345-03",   # Leitweg-ID
+})
 materialize_lines(invoice, [
     SourceLine(description="Beratung", quantity=Decimal("2"), unit_code="HUR", unit_price=Decimal("50")),
     SourceLine(description="Fachbuch", unit_price=Decimal("100"), tax_rate=Decimal("7")),
@@ -44,7 +44,7 @@ invoice = finalize_invoice(invoice)    # validate with KoSIT, render XML + PDF, 
 invoice.xml, invoice.pdf               # stored files, ready to send or download
 ```
 
-For Factur-X, add `output_format="facturx_cii"` to the `create_invoice` call. Use
+For Factur-X, add `"output_format": "facturx_cii"` to the `create_draft` values. Use
 `"facturx_hybrid"` for a PDF/A-3 file with the XML embedded.
 
 ## What comes out

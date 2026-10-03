@@ -25,6 +25,10 @@ calculations they build on are under `Rules`_.
    ``SELLER_DEFAULTS`` when no seller is named. Explicit values win, blank strings
    included; see :doc:`../how-to/seller-defaults`.
 
+   It creates ordinary invoices (``380``) only. An ``invoice_type`` of ``381`` or
+   ``384``, or a ``preceding_invoice``, raises ``ValidationError``: use
+   ``create_adjustment``, which copies the invoice being adjusted.
+
    Without ``actor`` this is trusted code and may set ``owner``. With ``actor``,
    it acts as that user: it requires ``policy.CREATE``, refuses references the
    user may not use (see ``policy.check_references``), and makes the user the
@@ -37,7 +41,8 @@ calculations they build on are under `Rules`_.
    waits instead of overwriting. With ``expected_updated_at``, a draft that has
    changed since raises ``StaleDraft``, whose ``invoice`` is the current draft.
    Finalized invoices raise ``ValidationError``; protected fields are refused as in
-   ``create_draft``.
+   ``create_draft``. A draft's ``invoice_type`` and ``preceding_invoice`` are fixed
+   when it is created: changing either raises ``ValidationError``.
 
    With ``actor``, it requires ``policy.EDIT`` and that the user can see the draft,
    checked before freshness so a stale timestamp reveals nothing about other
@@ -73,15 +78,22 @@ calculations they build on are under `Rules`_.
    missing PDF rendering dependencies raise ``django_xrechnung.pdf.PDFUnavailable``.
    Failures roll back finalization.
 
-.. py:function:: django_xrechnung.services.create_adjustment(source, *, invoice_number, invoice_date, invoice_type, adjustment_reason)
+.. py:function:: django_xrechnung.services.create_adjustment(source, *, invoice_number, invoice_date, invoice_type, adjustment_reason, actor=None)
 
-   Create and return a saved draft referencing a persisted finalized invoice.
+   Create and return a saved draft referencing a persisted finalized invoice,
+   given as the invoice or its primary key. The only way to create a credit note
+   or corrected invoice.
    Accepts type ``381`` (credit note) or ``384`` (corrected invoice). Copies parties,
    ownership, and lines without applying seller defaults. Clears the due date;
    credit drafts also clear payment account, account name, and terms. Invalid
    source, duplicate number, missing reason, or invalid date raises Django
-   ``ValidationError`` and leaves no partial copy. Callers enforce authorization.
-   See :doc:`../how-to/adjustments` for the review and issuance workflow.
+   ``ValidationError`` and leaves no partial copy.
+
+   Without ``actor`` this is trusted code. With ``actor``, it requires
+   ``policy.ADJUST``, and ``source`` must be an invoice the user may adjust
+   (``XRechnungInvoice.objects.adjustable_by``); otherwise, and for a source that
+   does not exist, it raises ``PermissionDenied``. See :doc:`../how-to/adjustments`
+   for the review and issuance workflow.
 
 Rules
 -----

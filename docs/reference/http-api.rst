@@ -44,6 +44,9 @@ reads and the HTML finalization action.
      - ``api/invoices/<pk>/lines/``
      - ``api_invoice_lines`` — replace all draft lines
    * - POST
+     - ``api/invoices/<pk>/adjust/``
+     - ``api_invoice_adjust`` — create a credit note or corrected invoice
+   * - POST
      - ``api/invoices/<pk>/finalize/``
      - ``api_invoice_finalize`` — finalize and return JSON
 
@@ -99,16 +102,18 @@ belongs to the authenticated user. It starts from seller defaults, as everywhere
 the named ``seller``'s profile, or ``SELLER_DEFAULTS`` without one; fields you
 send, including empty strings, win (see :doc:`../how-to/seller-defaults`). A
 successful creation returns ``201`` and an invoice object containing its ``id``
-and ``updated_at`` timestamp.
+and ``updated_at`` timestamp. This endpoint creates ordinary invoices only:
+``invoice_type`` other than ``380``, or any ``preceding_invoice``, returns
+``400`` pointing to the adjust endpoint below.
 
 PATCH ``api/invoices/<pk>/update/`` with only the fields to change. A successful
-update returns ``200`` and the invoice object. Relations ``seller``, ``series``
-and ``preceding_invoice`` accept primary-key values, not nested objects. They
-must be ones the user may use, the same ones the admin offers: a seller the user
-belongs to that is still active, a number series of such a seller or the legacy
-series, and a finalized invoice or corrected invoice the user can see. Anything
-else, including an id that does not exist, returns ``400`` with the same message
-for that field. Dates use ISO ``YYYY-MM-DD`` strings; send decimal values as
+update returns ``200`` and the invoice object. A draft's ``invoice_type`` and
+``preceding_invoice`` cannot be changed; sending their current values is
+accepted. Relations ``seller`` and ``series`` accept primary-key values, not
+nested objects. They must be ones the user may use, the same ones the admin
+offers: a seller the user belongs to that is still active, and a number series
+of such a seller or the legacy series. Anything else, including an id that does
+not exist, returns ``400`` with the same message for that field. Dates use ISO ``YYYY-MM-DD`` strings; send decimal values as
 strings.
 
 Accepted invoice fields are:
@@ -159,6 +164,29 @@ include this timestamp. For example, a PATCH body can be:
      "buyer_reference": "04011000-12345-03",
      "expected_updated_at": "2026-10-02T10:15:30.123456+00:00"
    }
+
+Credit notes and corrected invoices
+-----------------------------------
+
+POST to ``api/invoices/<pk>/adjust/``, where ``pk`` is the finalized invoice or
+corrected invoice to adjust, with exactly these fields:
+
+.. code-block:: json
+
+   {
+     "invoice_number": "CN-2026-001",
+     "invoice_date": "2026-09-10",
+     "invoice_type": "381",
+     "adjustment_reason": "Returned items"
+   }
+
+``invoice_type`` is ``381`` for a credit note or ``384`` for a corrected invoice.
+The new draft copies the invoice's parties and lines, as in
+:doc:`../how-to/adjustments`; a credit note starts without payment details.
+Review it with ``update/`` and ``lines/``, then finalize. A successful request
+returns ``201`` and the draft. It needs the invoice view, add and change
+permissions. An invoice the user may not adjust, a draft, and one that does not
+exist all return ``404``. ``Idempotency-Key`` works as for creation.
 
 Replacing lines and finalizing
 --------------------------------

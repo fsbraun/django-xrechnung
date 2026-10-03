@@ -82,7 +82,6 @@ def adjustment_of(invoice):
     [
         ("seller", lambda w: {"seller": w["theirs"].pk}),
         ("series", lambda w: {"seller": w["mine"].pk, "series": w["their_series"].pk}),
-        ("preceding_invoice", lambda w: adjustment_of(w["their_invoice"])),
     ],
 )
 def test_api_refuses_references_the_writer_may_not_use(world, field, refused):
@@ -92,18 +91,28 @@ def test_api_refuses_references_the_writer_may_not_use(world, field, refused):
     assert not XRechnungInvoice.objects.filter(invoice_number="X-1").exists()
 
 
-def test_api_answers_foreign_and_missing_ids_alike(world):
-    foreign = create(world["client"], invoice_number="X-1", **adjustment_of(world["their_invoice"]))
-    missing = create(
-        world["client"], invoice_number="X-2", **{**adjustment_of(world["their_invoice"]), "preceding_invoice": 999999}
+def adjust(client, pk, number):
+    body = {
+        "invoice_number": number,
+        "invoice_date": "2026-09-10",
+        "invoice_type": "384",
+        "adjustment_reason": "Korrektur",
+    }
+    return client.post(
+        reverse("django_xrechnung:api_invoice_adjust", args=[pk]),
+        json.dumps(body),
+        content_type="application/json",
     )
-    garbage = create(
-        world["client"], invoice_number="X-3", **{**adjustment_of(world["their_invoice"]), "preceding_invoice": "abc"}
-    )
-    assert foreign.status_code == missing.status_code == garbage.status_code == 400
-    assert foreign.json() == missing.json() == garbage.json()
+
+
+def test_api_answers_foreign_and_missing_invoices_alike(world):
+    foreign = adjust(world["client"], world["their_invoice"].pk, "X-1")
+    missing = adjust(world["client"], 999999, "X-2")
+    assert foreign.status_code == missing.status_code == 404
+    assert foreign.json() == missing.json()
     # Nothing about the other tenant's invoice leaks into the answer.
     assert "THEIRS-1" not in foreign.content.decode()
+    assert not XRechnungInvoice.objects.filter(invoice_number__in=["X-1", "X-2"]).exists()
 
 
 def test_api_update_refuses_foreign_references(world):
@@ -140,7 +149,7 @@ def test_api_accepts_the_writers_own_references(world):
     assert finished.json()["invoice_number"] == "MI-0001"
     legacy = create(world["client"], invoice_number="X-2", series=world["legacy"].pk)
     assert legacy.status_code == 201
-    correction = create(world["client"], invoice_number="X-3", **adjustment_of(world["my_invoice"]))
+    correction = adjust(world["client"], world["my_invoice"].pk, "X-3")
     assert correction.status_code == 201
 
 

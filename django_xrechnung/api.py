@@ -29,7 +29,7 @@ from functools import wraps
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import router, transaction
 from django.http import JsonResponse
-from django.utils.dateparse import parse_datetime
+from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -257,11 +257,70 @@ def create_draft(request):
     from .services import create_draft as create
 
     values = _checked(data, WRITABLE_FIELDS, what="invoice")
+    if values.get("invoice_type", "380") != "380" or "preceding_invoice" in values:
+        raise ValidationError(
+            {
+                "invoice_type": _(
+                    "Create credit notes and corrected invoices with POST "
+                    "api/invoices/<id>/adjust/, on the invoice they adjust."
+                )
+            }
+        )
     using = router.db_for_write(XRechnungInvoice)
     with transaction.atomic(using=using):
         invoice = create(values, actor=request.user, using=using)
         _remember(key, "create", request, invoice)
     return JsonResponse(_serialize(invoice), status=201)
+
+
+# What an adjustment request may carry: everything else is copied from the
+# invoice being adjusted, which is the point of adjusting rather than creating.
+ADJUSTMENT_FIELDS = frozenset(
+    {"invoice_number", "invoice_date", "invoice_type", "adjustment_reason"}
+)
+
+
+@require_POST
+@api(policy.ADJUST)
+def adjust(request, pk):
+    """Create a credit note or corrected invoice for invoice ``pk``.
+
+    The draft copies the invoice's parties and lines; review and finalize it as
+    any other. Send Idempotency-Key to make a retry safe.
+    """
+    from .models import XRechnungInvoice
+    from .services import create_adjustment
+
+    data = _payload(request)
+    key, previous = _replay(request, "adjust")
+    if previous is not None:
+        return JsonResponse(_serialize(previous), status=200)
+    values = _checked(data, ADJUSTMENT_FIELDS, what="adjustment")
+    missing = sorted(ADJUSTMENT_FIELDS - set(values))
+    if missing:
+        raise ValidationError(
+            _("These adjustment fields are required: %(names)s.")
+            % {"names": ", ".join(missing)}
+        )
+    invoice_date = (
+        parse_date(values["invoice_date"])
+        if isinstance(values["invoice_date"], str)
+        else None
+    )
+    if invoice_date is None:
+        raise ValidationError({"invoice_date": _("Send the date as YYYY-MM-DD.")})
+    using = router.db_for_write(XRechnungInvoice)
+    with transaction.atomic(using=using):
+        draft = create_adjustment(
+            pk,
+            invoice_number=values["invoice_number"],
+            invoice_date=invoice_date,
+            invoice_type=values["invoice_type"],
+            adjustment_reason=values["adjustment_reason"],
+            actor=request.user,
+        )
+        _remember(key, "adjust", request, draft)
+    return JsonResponse(_serialize(draft), status=201)
 
 
 @require_http_methods(["PATCH"])
