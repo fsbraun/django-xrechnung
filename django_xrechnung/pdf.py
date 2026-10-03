@@ -3,6 +3,7 @@
 from django.template.loader import render_to_string
 from django.utils import translation
 
+from .codelists import unit_label
 from .snapshot import freeze_invoice
 from .vat import PDF_LABELS, exemption_details
 
@@ -63,6 +64,7 @@ def render_pdf(invoice, lines=None, totals=None, *, xml=None):
                 "description": line.description,
                 "quantity": f"{line.quantity:.3f}",
                 "unit_code": line.unit_code,
+                "unit_label": unit_label(line.unit_code),
                 "unit_price": f"{line.unit_price:.6f}".rstrip("0").rstrip("."),
                 "tax_rate": f"{line.tax_rate:.2f}",
                 "tax_category": line.tax_category,

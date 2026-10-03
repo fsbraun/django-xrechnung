@@ -17,7 +17,8 @@ The template receives:
   display labels and the preceding invoice number/date. Read attributes as before;
   ORM methods and related-object queries are not available in this rendering snapshot.
 * ``lines``: dictionaries with ``position``, ``description``, ``quantity``,
-  ``unit_code``, ``unit_price``, ``tax_rate``, ``tax_category``, ``tax_label``, and ``net``.
+  ``unit_code``, ``unit_label`` (a short name such as "Std." for common units, otherwise
+  the code), ``unit_price``, ``tax_rate``, ``tax_category``, ``tax_label``, and ``net``.
 * ``net`` and ``payable``: amounts formatted with two decimal places.
 * ``taxes``: dictionaries with ``category``, a translated ``label``, formatted
   ``rate``, ``taxable``, and ``amount``. E, AE, K and G groups also have

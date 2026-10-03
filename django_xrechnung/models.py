@@ -19,6 +19,7 @@ from .artifacts import (
     read_artifact,
     validation_report_path,
 )
+from .codelists import ENDPOINT_SCHEMES, endpoint_errors, validate_unit_code
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt  # noqa: F401
 from .seller_models import (  # noqa: F401
     ApiRequestKey,
@@ -335,16 +336,19 @@ class XRechnungInvoice(models.Model):
         _("Supplier contact phone"), max_length=50, blank=True
     )
     supplier_contact_email = models.EmailField(_("Supplier contact email"), blank=True)
-    supplier_endpoint = models.EmailField(
+    supplier_endpoint = models.CharField(
         _("Supplier electronic address"),
+        max_length=254,
         blank=True,
-        help_text=_("Electronic address (email)"),
+        help_text=_(
+            "Email address, Leitweg-ID, VAT ID or GLN, matching the address scheme"
+        ),
     )
     supplier_endpoint_scheme = models.CharField(
         _("Supplier electronic address scheme"),
         max_length=4,
         default="EM",
-        choices=[("EM", _("Email"))],
+        choices=ENDPOINT_SCHEMES,
     )
 
     buyer_name = models.CharField(_("Buyer name"), max_length=200)
@@ -364,16 +368,19 @@ class XRechnungInvoice(models.Model):
         default="DE",
         choices=[("DE", _("Germany"))],
     )
-    buyer_endpoint = models.EmailField(
+    buyer_endpoint = models.CharField(
         _("Buyer electronic address"),
+        max_length=254,
         blank=True,
-        help_text=_("Electronic address (email)"),
+        help_text=_(
+            "Email address, Leitweg-ID, VAT ID or GLN, matching the address scheme"
+        ),
     )
     buyer_endpoint_scheme = models.CharField(
         _("Buyer electronic address scheme"),
         max_length=4,
         default="EM",
-        choices=[("EM", _("Email"))],
+        choices=ENDPOINT_SCHEMES,
     )
 
     payment_means_code = models.CharField(
@@ -652,6 +659,7 @@ class XRechnungInvoice(models.Model):
                     "Give at most the last six digits; a full card number cannot be "
                     "stored or sent."
                 )
+        errors.update(endpoint_errors(self, ("supplier", "buyer")))
         if self.xml_syntax == "ubl" and self.xml_profile != "xrechnung_3":
             errors["xml_profile"] = _("UBL output requires the XRechnung profile.")
         if self.pdf_mode == "facturx" and (self.xml_syntax, self.xml_profile) != (
@@ -803,12 +811,8 @@ class XRechnungLineItem(models.Model):
         _("Unit"),
         max_length=3,
         default="C62",
-        choices=[
-            ("C62", _("Unit")),
-            ("HUR", _("Hour")),
-            ("DAY", _("Day")),
-            ("KGM", _("Kilogram")),
-        ],
+        validators=[validate_unit_code],
+        help_text=_("UN/ECE unit code, for example C62 (unit), HUR (hour), MON (month)"),
     )
     unit_price = models.DecimalField(
         _("Unit price"),

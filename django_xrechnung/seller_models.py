@@ -16,6 +16,8 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from .codelists import ENDPOINT_SCHEMES, endpoint_errors
+
 # The seller values a draft inherits. Same list as SELLER_DEFAULT_FIELDS, which is
 # defined from this one so the two can never drift apart.
 PROFILE_FIELDS = (
@@ -97,16 +99,19 @@ class SellerProfile(models.Model):
         _("Supplier contact phone"), max_length=50, blank=True
     )
     supplier_contact_email = models.EmailField(_("Supplier contact email"), blank=True)
-    supplier_endpoint = models.EmailField(
+    supplier_endpoint = models.CharField(
         _("Supplier electronic address"),
+        max_length=254,
         blank=True,
-        help_text=_("Electronic address (email)"),
+        help_text=_(
+            "Email address, Leitweg-ID, VAT ID or GLN, matching the address scheme"
+        ),
     )
     supplier_endpoint_scheme = models.CharField(
         _("Supplier electronic address scheme"),
         max_length=4,
         default="EM",
-        choices=[("EM", _("Email"))],
+        choices=ENDPOINT_SCHEMES,
     )
     payment_means_code = models.CharField(
         _("Payment means"),
@@ -137,6 +142,12 @@ class SellerProfile(models.Model):
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        super().clean()
+        errors = endpoint_errors(self, ("supplier",))
+        if errors:
+            raise ValidationError(errors)
 
     def draft_defaults(self):
         """The values a new draft inherits, as a plain dict that cannot write back."""

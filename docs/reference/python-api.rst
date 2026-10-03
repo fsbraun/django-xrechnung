@@ -94,6 +94,9 @@ Invoice model
 * Buyer: ``buyer_name``, ``buyer_vat_id``, legacy ``buyer_tax_id``, ``buyer_street``,
   ``buyer_postcode``, ``buyer_city``, ``buyer_country``, ``buyer_endpoint``, and
   ``buyer_endpoint_scheme``.
+* Electronic addresses: ``clean()`` checks each ``*_endpoint`` against its
+  ``*_endpoint_scheme`` (``EM``, ``0204``, ``9930`` or ``0088``); see
+  :doc:`../how-to/electronic-addresses`.
 * Payment: ``currency``, ``payment_means_code``, ``payment_account``, and
   ``payment_account_name``.
 * Access and lifecycle: nullable ``owner`` (user foreign key), ``status``
@@ -136,7 +139,8 @@ Line model
 
 ``django_xrechnung.models.XRechnungLineItem`` has an ``invoice`` foreign key
 (reverse relation ``line_items``), unique per-invoice positive ``position``,
-``description`` (500 characters), ``quantity`` (three decimals), ``unit_code``,
+``description`` (500 characters), ``quantity`` (three decimals), ``unit_code``
+(any UN/ECE Recommendation 20 or 21 code, checked on save; default ``C62``),
 ``unit_price`` (six decimals), ``tax_category`` (S, Z, E, AE, K, G — see
 :doc:`../how-to/vat-categories`), ``tax_rate`` (two decimals), and
 calculated ``line_total`` (two decimals).

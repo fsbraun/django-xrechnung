@@ -5,7 +5,7 @@ Missing or unsupported invoice data
 -----------------------------------
 
 Read the field errors on the review page, correct the draft, save it, and retry.
-Check the service date, buyer reference, both email endpoints, seller contact,
+Check the service date, buyer reference, both electronic addresses, seller contact,
 tax identifiers, and due date or payment terms. Consult
 :doc:`../reference/supported-invoices` for supported codes. Do not use invented
 recipient identifiers to get past a validation error.

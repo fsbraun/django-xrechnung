@@ -6,6 +6,32 @@ version numbers promise.
 
 ## Unreleased
 
+Requires migration **0030**. It changes no stored values.
+
+### Added
+
+- Any UN/ECE Recommendation 20 or 21 unit code, instead of only C62, HUR, DAY and
+  KGM. The list is the one the pinned rules check (BR-CL-23), in
+  `django_xrechnung.codelists`, and a test compares it with an installed validator
+  so a rules upgrade cannot leave it behind. Unknown codes are refused when a line
+  is saved. The admin suggests twenty common units and accepts any valid code.
+  The PDF prints common units by a short name in the document's language
+  ("Std.", "Mon.", "pauschal"), other units by their code; templates receive it as
+  `unit_label`.
+- Electronic addresses by Leitweg-ID (`0204`), German VAT ID (`9930`) and GLN
+  (`0088`) besides email, for seller and buyer. Each address is checked against
+  its scheme, including Leitweg-ID and GLN check digits, by `clean()`, at
+  finalization, on seller profiles and in `SELLER_DEFAULTS`. See the new
+  [how-to](docs/how-to/electronic-addresses.rst). The PDF names the scheme next to
+  any address that is not an email address.
+
+### Changed
+
+- `supplier_endpoint` and `buyer_endpoint` are `CharField`s instead of
+  `EmailField`s, on invoices and seller profiles, since most schemes are not email
+  addresses. Email addresses are still validated as before when the scheme is `EM`.
+  Code that relied on the form field being an `EmailField` gets a plain text input.
+
 ### Fixed
 
 - Validation works on macOS. Every invoice failed there with "Validation could

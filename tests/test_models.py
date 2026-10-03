@@ -132,7 +132,7 @@ def test_unique_line_position(invoice):
         ("currency", "USD"),
         ("supplier_country", "FR"),
         ("invoice_type", "381"),
-        ("buyer_endpoint_scheme", "0204"),
+        ("buyer_endpoint_scheme", "0060"),
     ],
 )
 def test_missing_or_unsupported_fields_rejected(invoice, field, value):

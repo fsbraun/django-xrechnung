@@ -30,9 +30,9 @@ unsupported XML paths; unsupported calculations are reported explicitly.
    * - Payable amount
      - Positive; monetary totals fit 12 digits including two decimal places
    * - Units
-     - C62 (unit), HUR (hour), DAY (day), KGM (kilogram)
+     - Any UN/ECE Recommendation 20 or 21 code the pinned rules accept (BR-CL-23); common units print by name on the PDF
    * - Electronic addresses
-     - Seller and buyer email addresses, scheme EM
+     - Email (EM), Leitweg-ID (0204), German VAT ID (9930) or GLN (0088) for seller and buyer, each format-checked; see :doc:`../how-to/electronic-addresses`
    * - Payment
      - SEPA credit transfer (58), SEPA direct debit (59), or card (48); see :doc:`../how-to/payment-means` for required fields
 

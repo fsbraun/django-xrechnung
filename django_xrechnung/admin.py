@@ -8,9 +8,10 @@ from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
 
+from .codelists import COMMON_UNITS
 from .defaults import get_seller_defaults
 from .models import (
     OUTPUT_FORMAT_CHOICES,
@@ -56,7 +57,35 @@ def editable(invoice):
     return invoice is None or invoice.status == XRechnungInvoice.Status.DRAFT
 
 
-class XRechnungLineItemInline(admin.TabularInline):
+class UnitCodeInput(forms.TextInput):
+    """Free text for any UN/ECE unit code, suggesting the common ones.
+
+    A select over all two thousand codes would be unusable, and one limited to the
+    common units would refuse codes the rules accept.
+    """
+
+    def __init__(self, attrs=None):
+        super().__init__({"size": 4, **(attrs or {})})
+
+    def render(self, name, value, attrs=None, renderer=None):
+        listing = f"{(attrs or {}).get('id') or name}_units"
+        field = super().render(name, value, {**(attrs or {}), "list": listing}, renderer)
+        options = format_html_join(
+            "",
+            '<option value="{}">{}</option>',
+            ((code, label) for code, label, _short in COMMON_UNITS),
+        )
+        return format_html('{}<datalist id="{}">{}</datalist>', field, listing, options)
+
+
+class UnitCodeWidgetMixin:
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name == "unit_code":
+            kwargs["widget"] = UnitCodeInput
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
+
+
+class XRechnungLineItemInline(UnitCodeWidgetMixin, admin.TabularInline):
     model = XRechnungLineItem
     extra = 1
     fields = [
@@ -674,7 +703,7 @@ class XRechnungLineAllowanceChargeInline(admin.TabularInline):
 
 
 @admin.register(XRechnungLineItem)
-class XRechnungLineItemAdmin(admin.ModelAdmin):
+class XRechnungLineItemAdmin(UnitCodeWidgetMixin, admin.ModelAdmin):
     inlines = [XRechnungLineAllowanceChargeInline]
     list_display = [
         "invoice",

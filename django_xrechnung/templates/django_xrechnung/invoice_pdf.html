@@ -65,8 +65,8 @@
         <p>Rechnungsdatum: {{ invoice.invoice_date|date:"d.m.Y" }}</p>
         <p>Käuferreferenz / Leitweg-ID: {{ invoice.buyer_reference }}</p>
         <p>Kontakt: {{ invoice.supplier_contact_name }} · {{ invoice.supplier_contact_phone }} · {{ invoice.supplier_contact_email }}</p>
-        <p>Elektronische Adresse Rechnungssteller: {{ invoice.supplier_endpoint }}</p>
-        <p>Elektronische Adresse Empfänger: {{ invoice.buyer_endpoint }}</p>
+        <p>Elektronische Adresse Rechnungssteller: {{ invoice.supplier_endpoint }}{% if invoice.supplier_endpoint_scheme != "EM" %} ({{ invoice.get_supplier_endpoint_scheme_display }}){% endif %}</p>
+        <p>Elektronische Adresse Empfänger: {{ invoice.buyer_endpoint }}{% if invoice.buyer_endpoint_scheme != "EM" %} ({{ invoice.get_buyer_endpoint_scheme_display }}){% endif %}</p>
     </div>
     <table>
         <colgroup>
@@ -81,7 +81,7 @@
             {% for line in lines %}
             <tr>
                 <td>{{ line.position }}</td><td>{{ line.description }}</td>
-                <td class="numeric">{{ line.quantity }}<br>{{ line.unit_code }}</td>
+                <td class="numeric">{{ line.quantity }}<br>{{ line.unit_label }}</td>
                 <td class="numeric">{{ line.unit_price }}</td><td class="numeric">{% if line.tax_category != "S" %}{{ line.tax_label }}<br>{% endif %}{{ line.tax_rate }}%</td>
                 <td class="numeric">{{ line.net }}</td>
             </tr>

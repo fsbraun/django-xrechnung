@@ -30,6 +30,7 @@ Issuing invoices
    Record a deposit or a payment plan <prepaid-and-instalments>
    Be paid by direct debit or card <payment-means>
    Reference an order, contract or delivery <references>
+   Address the recipient: Leitweg-ID, VAT ID or GLN <electronic-addresses>
    Attach a supporting document <attachments>
    Credit or correct an invoice <adjustments>
    Fill new drafts from seller defaults <seller-defaults>
