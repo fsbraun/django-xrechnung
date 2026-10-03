@@ -4,6 +4,42 @@ Releases are recorded here. See the
 [compatibility and release policy](docs/reference/releases.rst) for what the
 version numbers promise.
 
+## Unreleased
+
+### Added
+
+- `services.create_draft()` and `services.update_draft()`, each one complete
+  operation. Both take an optional `actor`: without it they are trusted code,
+  with it they act as that user, checking permissions, visibility and allowed
+  references through `policy`. `update_draft` locks the draft before checking
+  anything and raises `StaleDraft` when `expected_updated_at` no longer matches.
+  The JSON API's create and update endpoints now call them.
+
+### Fixed
+
+- Two simultaneous JSON API updates of a draft, both sent with the same
+  `expected_updated_at`, could both succeed, the second silently overwriting the
+  first: the freshness check ran without a row lock. The check now runs on the
+  locked row, so the second update gets `409`. A test on PostgreSQL holds this.
+
+### Changed
+
+- Access rules for outgoing invoices live in one new module,
+  `django_xrechnung.policy`: named permission sets (`VIEW`, `CREATE`, `EDIT`,
+  `FINALIZE`, `ADJUST`, `MANAGE_ALL`), `allowed()`, `require()`, and
+  `check_references()`, which moved there from the JSON API. The admin, the JSON
+  API, the review pages and the visibility querysets now take their permissions
+  from it instead of each listing them. A test keeps permission names out of
+  every other module. No behaviour changes.
+- Calculations and checks moved from `django_xrechnung.services` into a new
+  `django_xrechnung.rules` module: `calculate_totals`, `validate_invoice`,
+  `money`, `line_amount`, `Totals` and their helpers. `services` keeps only
+  operations (creating, adjusting and finalizing invoices) and re-exports the
+  moved names, so existing imports keep working; the documented location is now
+  `rules`. `recalculate_line` and `recalculate_invoice`, which keep stored
+  totals in step with the lines, moved to `django_xrechnung.models`, next to the
+  saves that call them; `services` re-exports them too. No behaviour changes.
+
 ## 0.4.0 (2026-10-03)
 
 This minor release closes the gaps German invoices hit first: any UN/ECE unit

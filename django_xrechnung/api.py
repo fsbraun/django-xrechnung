@@ -33,6 +33,9 @@ from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_POST
 
+from . import policy
+from .services import StaleDraft
+
 # Every field a request may set on a draft. Deliberately a list rather than a
 # subtraction: a new model field stays unwritable until it is added here, which is
 # the safe direction for an API to fail in.
@@ -120,7 +123,7 @@ def _error(message, status, **extra):
     return JsonResponse({"error": message, **extra}, status=status)
 
 
-def api(*permissions):
+def api(action):
     """Authenticate, authorise and return JSON for whatever goes wrong.
 
     CSRF is deliberately *not* exempted. These are session-authenticated endpoints
@@ -136,9 +139,8 @@ def api(*permissions):
                 return _error(_("Authentication required"), 401)
             if not request.user.is_active:
                 return _error(_("Invoice permission required"), 403)
-            for permission in permissions:
-                if not request.user.has_perm(permission):
-                    return _error(_("Invoice permission required"), 403)
+            if not policy.allowed(request.user, action):
+                return _error(_("Invoice permission required"), 403)
             try:
                 response = view(request, *args, **kwargs)
             except PermissionDenied:
@@ -182,73 +184,32 @@ def _checked(data, allowed, *, what):
     return data
 
 
-def _relations(values):
-    """Turn declared foreign-key ids into the ``_id`` attributes a model takes."""
-    for name in ("seller", "series", "preceding_invoice"):
-        if name in values:
-            values[f"{name}_id"] = values.pop(name)
-    return values
-
-
-def _check_references(user, values):
-    """Refuse a seller, series or preceding invoice the user may not use.
-
-    The admin offers only these same querysets as choices. A reference that does
-    not exist and one that belongs to someone else get the same answer, so the
-    response cannot be used to find out which ids exist.
-    """
-    from .models import InvoiceNumberSeries, SellerProfile, XRechnungInvoice
-
-    usable = {
-        "seller_id": (
-            SellerProfile.objects.usable_by(user),
-            _("Select a seller you may issue invoices for."),
-        ),
-        "series_id": (
-            InvoiceNumberSeries.objects.usable_by(user),
-            _("Select a number series you may use."),
-        ),
-        "preceding_invoice_id": (
-            XRechnungInvoice.objects.adjustable_by(user),
-            _("Select a finalized invoice you may adjust."),
-        ),
-    }
-    errors = {}
-    for attname, (queryset, message) in usable.items():
-        value = values.get(attname)
-        if value is None:
-            continue
-        try:
-            allowed = queryset.filter(pk=value).exists()
-        except (TypeError, ValueError, ValidationError):
-            allowed = False
-        if not allowed:
-            errors[attname.removesuffix("_id")] = message
-    if errors:
-        raise ValidationError(errors)
-
-
-def _require_fresh(invoice, data):
-    """Refuse a write based on a version of the invoice that has since changed."""
+def _expected_updated_at(data):
+    """Take ``expected_updated_at`` out of the body and parse it, if sent."""
     expected = data.pop("expected_updated_at", None)
     if expected is None:
-        return
+        return None
     parsed = parse_datetime(expected) if isinstance(expected, str) else None
     if parsed is None:
         raise ValidationError(
             _("expected_updated_at must be an ISO 8601 timestamp.")
         )
     # Compared to the microsecond, because that is what the API hands out.
-    if invoice.updated_at != parsed:
-        raise StaleEdit(invoice)
+    return parsed
 
 
-class StaleEdit(Exception):
-    """The invoice changed since the client last read it."""
+def _require_fresh(invoice, expected):
+    """Refuse a write based on a version of the invoice that has since changed."""
+    if expected is not None and invoice.updated_at != expected:
+        raise StaleDraft(invoice)
 
-    def __init__(self, invoice):
-        self.invoice = invoice
-        super().__init__("stale edit")
+
+def _stale(stale):
+    return _error(
+        _("The invoice changed since you last read it."),
+        409,
+        updated_at=stale.invoice.updated_at.isoformat(),
+    )
 
 
 def _serialize(invoice):
@@ -288,7 +249,7 @@ def _remember(key, operation, request, invoice):
 
 
 @require_POST
-@api("django_xrechnung.add_xrechnunginvoice", "django_xrechnung.view_xrechnunginvoice")
+@api(policy.CREATE)
 def create_draft(request):
     """Create a draft. Send Idempotency-Key to make a retry safe."""
     from .models import XRechnungInvoice
@@ -299,60 +260,34 @@ def create_draft(request):
         # The same request arriving twice, not a second invoice.
         return JsonResponse(_serialize(previous), status=200)
 
-    values = _relations(_checked(data, WRITABLE_FIELDS, what="invoice"))
-    _check_references(request.user, values)
+    from .services import create_draft as create
+
+    values = _checked(data, WRITABLE_FIELDS, what="invoice")
     using = router.db_for_write(XRechnungInvoice)
     with transaction.atomic(using=using):
-        invoice = XRechnungInvoice(owner=request.user, **values)
-        invoice._state.db = using
-        invoice.full_clean()
-        invoice.save(using=using)
+        invoice = create(values, actor=request.user, using=using)
         _remember(key, "create", request, invoice)
     return JsonResponse(_serialize(invoice), status=201)
 
 
 @require_http_methods(["PATCH"])
-@api(
-    "django_xrechnung.change_xrechnunginvoice",
-    "django_xrechnung.view_xrechnunginvoice",
-)
+@api(policy.EDIT)
 def update_draft(request, pk):
     """Change declared fields on a draft, refusing a stale edit."""
-    from .models import XRechnungInvoice
+    from .services import update_draft as update
 
     data = _payload(request)
-    using = router.db_for_write(XRechnungInvoice)
+    expected = _expected_updated_at(data)
+    values = _checked(data, WRITABLE_FIELDS, what="invoice")
     try:
-        with transaction.atomic(using=using):
-            invoice = (
-                XRechnungInvoice.objects.using(using)
-                .visible_to(request.user)
-                .filter(pk=pk)
-                .first()
-            )
-            if invoice is None:
-                raise PermissionDenied
-            _require_fresh(invoice, data)
-            values = _relations(_checked(data, WRITABLE_FIELDS, what="invoice"))
-            _check_references(request.user, values)
-            for name, value in values.items():
-                setattr(invoice, name, value)
-            invoice.full_clean()
-            invoice.save(using=using)
-    except StaleEdit as stale:
-        return _error(
-            _("The invoice changed since you last read it."),
-            409,
-            updated_at=stale.invoice.updated_at.isoformat(),
-        )
+        invoice = update(pk, values, actor=request.user, expected_updated_at=expected)
+    except StaleDraft as stale:
+        return _stale(stale)
     return JsonResponse(_serialize(invoice), status=200)
 
 
 @require_http_methods(["PUT"])
-@api(
-    "django_xrechnung.change_xrechnunginvoice",
-    "django_xrechnung.view_xrechnunginvoice",
-)
+@api(policy.EDIT)
 def replace_lines(request, pk):
     """Replace a draft's lines wholesale, which is the only safe shape here.
 
@@ -378,7 +313,7 @@ def replace_lines(request, pk):
             )
             if invoice is None:
                 raise PermissionDenied
-            _require_fresh(invoice, data)
+            _require_fresh(invoice, _expected_updated_at(data))
             sources = []
             for entry in lines:
                 if not isinstance(entry, dict):
@@ -393,22 +328,14 @@ def replace_lines(request, pk):
                         % {"error": exc}
                     ) from exc
             materialize_lines(invoice, sources, source_type="api", replace=True)
-    except StaleEdit as stale:
-        return _error(
-            _("The invoice changed since you last read it."),
-            409,
-            updated_at=stale.invoice.updated_at.isoformat(),
-        )
+    except StaleDraft as stale:
+        return _stale(stale)
     invoice.refresh_from_db()
     return JsonResponse(_serialize(invoice), status=200)
 
 
 @require_POST
-@api(
-    "django_xrechnung.finalize_xrechnunginvoice",
-    "django_xrechnung.change_xrechnunginvoice",
-    "django_xrechnung.view_xrechnunginvoice",
-)
+@api(policy.FINALIZE)
 def finalize(request, pk):
     """Issue a draft. Already idempotent: a second call returns the same artifacts."""
     from .models import XRechnungInvoice

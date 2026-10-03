@@ -4,11 +4,45 @@ Python API and stored data
 Services
 --------
 
+Operations: each one complete, in its own transaction. The checks and
+calculations they build on are under `Rules`_.
+
 .. py:function:: django_xrechnung.services.create_invoice(**values)
 
    Create and save a draft, copying configured seller defaults first. Explicit
    keyword arguments override defaults, including blank strings. Returns an
    ``XRechnungInvoice``. Does not enforce caller permissions or finalize the invoice.
+
+.. py:function:: django_xrechnung.services.create_draft(values, *, actor=None, using=None)
+
+   Create and save a draft from a mapping of invoice field names. Relations
+   (``seller``, ``series``, ``preceding_invoice``) take an instance or a primary
+   key. Protected fields (status, documents, hashes, totals, timestamps) and
+   unknown names raise ``ValidationError`` naming them. Seller defaults are not
+   applied.
+
+   Without ``actor`` this is trusted code and may set ``owner``. With ``actor``,
+   it acts as that user: it requires ``policy.CREATE``, refuses references the
+   user may not use (see ``policy.check_references``), and makes the user the
+   owner.
+
+.. py:function:: django_xrechnung.services.update_draft(invoice, values, *, actor=None, expected_updated_at=None)
+
+   Change fields of a draft, given as an invoice or its primary key. The draft is
+   locked first, and every check runs under that lock, so a concurrent update
+   waits instead of overwriting. With ``expected_updated_at``, a draft that has
+   changed since raises ``StaleDraft``, whose ``invoice`` is the current draft.
+   Finalized invoices raise ``ValidationError``; protected fields are refused as in
+   ``create_draft``.
+
+   With ``actor``, it requires ``policy.EDIT`` and that the user can see the draft,
+   checked before freshness so a stale timestamp reveals nothing about other
+   users' drafts. An invisible or missing draft raises ``PermissionDenied``.
+   Without ``actor``, a missing draft raises ``XRechnungInvoice.DoesNotExist``.
+
+.. py:exception:: django_xrechnung.services.StaleDraft
+
+   Raised by ``update_draft`` when ``expected_updated_at`` no longer matches.
 
 .. py:function:: django_xrechnung.services.finalize_invoice(invoice)
 
@@ -23,17 +57,6 @@ Services
    missing PDF rendering dependencies raise ``django_xrechnung.pdf.PDFUnavailable``.
    Failures roll back finalization.
 
-.. py:function:: django_xrechnung.services.calculate_totals(lines)
-
-   Return a ``Totals`` value with Decimal ``net``, ``tax``, and ``payable`` and a
-   ``breakdown`` tuple. Each group is ``(category, rate, taxable, tax)``.
-   Does not save changes. See :doc:`../explanation/calculations`.
-
-.. py:function:: django_xrechnung.services.validate_invoice(invoice, lines)
-
-   Check the invoice, lines, supported scope, and stored totals. Return calculated
-   totals or raise Django ``ValidationError``. Does not issue the invoice.
-
 .. py:function:: django_xrechnung.services.create_adjustment(source, *, invoice_number, invoice_date, invoice_type, adjustment_reason)
 
    Create and return a saved draft referencing a persisted finalized invoice.
@@ -43,6 +66,50 @@ Services
    source, duplicate number, missing reason, or invalid date raises Django
    ``ValidationError`` and leaves no partial copy. Callers enforce authorization.
    See :doc:`../how-to/adjustments` for the review and issuance workflow.
+
+Rules
+-----
+
+``django_xrechnung.rules`` holds the calculations and checks, with no side
+effects: nothing there writes to the database or asks who the caller is. Both
+functions below are also importable from ``django_xrechnung.services``, where
+they lived before 0.5.0, and those imports keep working.
+
+.. py:function:: django_xrechnung.rules.calculate_totals(lines)
+
+   Return a ``Totals`` value with Decimal ``net``, ``tax``, and ``payable`` and a
+   ``breakdown`` tuple. Each group is ``(category, rate, taxable, tax)``.
+   Does not save changes. See :doc:`../explanation/calculations`.
+
+.. py:function:: django_xrechnung.rules.validate_invoice(invoice, lines)
+
+   Check the invoice, lines, supported scope, and stored totals. Return calculated
+   totals or raise Django ``ValidationError``. Does not issue the invoice.
+
+Access policy
+-------------
+
+``django_xrechnung.policy`` holds the access rules the admin, the JSON API and
+the review pages share. Actions are tuples of Django permissions, each including
+the view permission: ``VIEW``, ``CREATE``, ``EDIT``, ``FINALIZE`` and ``ADJUST``.
+``MANAGE_ALL`` is the permission that lifts the ownership limit. Received
+documents have their own permissions and are not covered.
+
+.. py:function:: django_xrechnung.policy.allowed(user, action)
+
+   Whether an active ``user`` holds every permission in ``action``.
+
+.. py:function:: django_xrechnung.policy.require(user, action, invoice=None)
+
+   Raise ``PermissionDenied`` unless ``user`` may perform ``action`` and, when
+   given, can see ``invoice``. Both failures raise the same exception, so callers
+   do not reveal whether an invisible invoice exists.
+
+.. py:function:: django_xrechnung.policy.check_references(user, values)
+
+   Raise ``ValidationError`` for any ``seller_id``, ``series_id`` or
+   ``preceding_invoice_id`` in ``values`` that ``user`` may not use, keyed by field
+   name. A missing id and a forbidden one get the same message.
 
 Validation
 ----------

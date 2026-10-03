@@ -24,6 +24,10 @@ invoice a correction adjusts. Both use the querysets
 choose these in your own views. Independently of the user, a number series always
 has to belong to the invoice's seller.
 
+For your own views, ``django_xrechnung.policy`` names the permission sets every
+supplied view uses (``VIEW``, ``CREATE``, ``EDIT``, ``FINALIZE``, ``ADJUST``) and
+checks them the same way; see :doc:`../reference/python-api`.
+
 To issue an invoice in admin, add its parties and payment details, add lines
 inline, then follow **Review and finalize invoice** and submit **Validate and
 finalize**. The review page lists what is still missing before that will succeed,

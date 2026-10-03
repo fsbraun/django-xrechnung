@@ -14,13 +14,13 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 
 from django_xrechnung.kosit import JAR_NAME
-from django_xrechnung.models import XRechnungInvoice, XRechnungLineItem
-from django_xrechnung.services import (
-    finalize_invoice,
-    line_amount,
+from django_xrechnung.models import (
+    XRechnungInvoice,
+    XRechnungLineItem,
     recalculate_invoice,
-    validate_invoice,
 )
+from django_xrechnung.rules import line_amount, validate_invoice
+from django_xrechnung.services import finalize_invoice
 from django_xrechnung.validation import (
     VALIDATOR_LABEL,
     ValidatorUnavailable,
