@@ -54,30 +54,51 @@ This is the actual output of the code above. Files:
 [`xrechnung-ubl.xml`](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/docs/_static/sample/xrechnung-ubl.xml),
 [`facturx-cii.xml`](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/docs/_static/sample/facturx-cii.xml).
 
-<img src="https://codeberg.org/fsbraun/django-xrechnung/raw/branch/main/docs/_static/sample/invoice.png" alt="Generated PDF invoice RE-2026-0142 with two VAT rates" width="560">
+<table>
+<tr>
+<th>PDF</th>
+<th>XRechnung XML (excerpt)</th>
+</tr>
+<tr>
+<td valign="top" width="45%">
+<img src="https://codeberg.org/fsbraun/django-xrechnung/raw/branch/main/docs/_static/sample/invoice.png" alt="Generated PDF invoice RE-2026-0142 with two VAT rates" width="380">
+</td>
+<td valign="top">
 
 ```xml
-<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" ...>
-  <cbc:CustomizationID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</cbc:CustomizationID>
+<Invoice ...>
+  <cbc:CustomizationID>
+    urn:cen.eu:en16931:2017#compliant
+    #urn:xeinkauf.de:kosit:xrechnung_3.0
+  </cbc:CustomizationID>
   <cbc:ID>RE-2026-0142</cbc:ID>
-  <cbc:BuyerReference>04011000-12345-03</cbc:BuyerReference>
-  <!-- seller, buyer, SEPA payment, payment terms … -->
+  <cbc:BuyerReference>
+    04011000-12345-03
+  </cbc:BuyerReference>
+  <!-- seller, buyer, SEPA, terms … -->
   <cac:TaxTotal>
-    <cbc:TaxAmount currencyID="EUR">26.00</cbc:TaxAmount>
+    <cbc:TaxAmount>26.00</cbc:TaxAmount>
     <cac:TaxSubtotal>
-      <cbc:TaxableAmount currencyID="EUR">100.00</cbc:TaxableAmount>
-      <cbc:TaxAmount currencyID="EUR">7.00</cbc:TaxAmount>
-      <cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>7.00</cbc:Percent>…</cac:TaxCategory>
+      <cbc:TaxableAmount>100.00</cbc:TaxableAmount>
+      <cbc:TaxAmount>7.00</cbc:TaxAmount>
+      <cac:TaxCategory>
+        <cbc:ID>S</cbc:ID>
+        <cbc:Percent>7.00</cbc:Percent>
+      </cac:TaxCategory>
     </cac:TaxSubtotal>
     <!-- 19 % subtotal … -->
   </cac:TaxTotal>
   <cac:LegalMonetaryTotal>
-    <cbc:TaxExclusiveAmount currencyID="EUR">200.00</cbc:TaxExclusiveAmount>
-    <cbc:PayableAmount currencyID="EUR">226.00</cbc:PayableAmount>
+    <cbc:TaxExclusiveAmount>200.00</cbc:TaxExclusiveAmount>
+    <cbc:PayableAmount>226.00</cbc:PayableAmount>
   </cac:LegalMonetaryTotal>
   <!-- two InvoiceLine elements … -->
 </Invoice>
 ```
+
+</td>
+</tr>
+</table>
 
 ## Why not build it yourself?
 
