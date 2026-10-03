@@ -244,8 +244,10 @@ def render_ubl(invoice, lines=None, totals=None):
             "cbc:ID",
             invoice.debited_account,
         )
-    if invoice.payment_terms:
-        element(element(root, "cac:PaymentTerms"), "cbc:Note", invoice.payment_terms)
+    if invoice.payment_terms_note:
+        element(
+            element(root, "cac:PaymentTerms"), "cbc:Note", invoice.payment_terms_note
+        )
     tax = element(root, "cac:TaxTotal")
     element(tax, "cbc:TaxAmount", f"{totals.tax:.2f}", currencyID=invoice.currency)
     for category, rate, taxable, amount in totals.breakdown:

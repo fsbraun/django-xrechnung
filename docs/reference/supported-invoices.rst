@@ -35,6 +35,8 @@ unsupported XML paths; unsupported calculations are reported explicitly.
      - Email (EM), Leitweg-ID (0204), German VAT ID (9930) or GLN (0088) for seller and buyer, each format-checked; see :doc:`../how-to/electronic-addresses`
    * - Payment
      - SEPA credit transfer (58), SEPA direct debit (59), or card (48); see :doc:`../how-to/payment-means` for required fields
+   * - Cash discount (Skonto)
+     - Any number of graded discounts on invoices and corrections, written as XRechnung BR-DE-18 lines in BT-20; see :doc:`../how-to/cash-discounts`
 
 Finalization requires party names and street/postcode/city addresses, seller
 contact name/phone/email, buyer reference, actual service/delivery date, and due

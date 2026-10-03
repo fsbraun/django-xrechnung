@@ -4,6 +4,7 @@ import copy
 import hashlib
 import re
 from dataclasses import dataclass
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from importlib.metadata import version
 
@@ -355,6 +356,38 @@ def validate_invoice(invoice, lines):
             errors["instalments"] = _(
                 "The instalments add up to %(scheduled)s, but %(payable)s is payable."
             ) % {"scheduled": scheduled, "payable": totals.payable}
+    discounts = (
+        list(invoice.cash_discounts.all()) if getattr(invoice, "pk", None) else []
+    )
+    if discounts and invoice.invoice_type == "381":
+        errors["cash_discounts"] = _("A credit note cannot offer a cash discount.")
+    for row in discounts:
+        label = f"cash_discount_{row.days}"
+        try:
+            row.full_clean()
+        except ValidationError as exc:
+            errors[label] = exc.messages
+            continue
+        if row.base_amount is not None and row.base_amount > totals.payable:
+            errors[label] = _(
+                "The discount base of %(base)s exceeds the payable %(payable)s."
+            ) % {"base": row.base_amount, "payable": totals.payable}
+        elif invoice.due_date and isinstance(invoice.invoice_date, date):
+            if invoice.invoice_date + timedelta(days=row.days) > invoice.due_date:
+                errors[label] = _(
+                    "The discount period of %(days)s days ends after the due date."
+                ) % {"days": row.days}
+    if invoice.xml_profile == "xrechnung_3":
+        # BR-DE-18 reads every line that starts with #, and everything between two
+        # #s, as cash discount syntax, wherever it appears in the payment terms.
+        texts = [invoice.payment_terms, *(row.note for row in instalments)]
+        if any(
+            re.search(r"(^|\n)\s*#|#.*#", text or "", re.MULTILINE) for text in texts
+        ):
+            errors["payment_terms"] = _(
+                "XRechnung reserves # in the payment terms for cash discounts "
+                "(BR-DE-18). Remove it, and record a discount as a cash discount."
+            )
     if totals.prepaid > totals.tax_inclusive:
         # Said plainly, because "payable must be positive" above does not explain
         # which of the two amounts the sender should look at.
@@ -387,6 +420,7 @@ def create_adjustment(
     remain positive. Credit drafts require explicit refund payment instructions.
     """
     from .models import (
+        XRechnungCashDiscount,
         XRechnungInvoice,
         XRechnungLineAllowanceCharge,
         XRechnungLineItem,
@@ -451,6 +485,15 @@ def create_adjustment(
                         and not field.primary_key
                         and field.name != "line"
                     },
+                )
+        # A correction restates the terms too; a credit note offers no discount.
+        if invoice_type == "384":
+            for row in source.cash_discounts.using(using).all():
+                XRechnungCashDiscount.objects.using(using).create(
+                    invoice=draft,
+                    days=row.days,
+                    percentage=row.percentage,
+                    base_amount=row.base_amount,
                 )
         draft.refresh_from_db()
         return draft

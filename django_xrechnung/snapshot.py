@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from types import MappingProxyType
 from typing import Any
 
@@ -60,6 +61,50 @@ def _frozen_instalments(invoice):
             )
         )
         for row in rows
+    )
+
+
+def _frozen_cash_discounts(invoice, totals):
+    """Copy each cash discount with what it means for this invoice.
+
+    The deadline and the amount saved are worked out here, once, so the PDF states
+    exactly the terms the XML lines encode.
+    """
+    from .services import money
+
+    rows = getattr(invoice, "cash_discounts", None)
+    if rows is None or getattr(invoice, "pk", None) is None:
+        return ()
+    if hasattr(rows, "all"):
+        rows = rows.all()
+    frozen = []
+    for row in rows:
+        base = row.base_amount if row.base_amount is not None else totals.payable
+        amount = money(base * row.percentage / 100)
+        frozen.append(
+            Values(
+                MappingProxyType(
+                    {
+                        "days": row.days,
+                        "percentage": row.percentage,
+                        "base_amount": row.base_amount,
+                        "pay_by": invoice.invoice_date + timedelta(days=row.days),
+                        "amount": amount,
+                        "payable": totals.payable - amount,
+                    }
+                )
+            )
+        )
+    return tuple(frozen)
+
+
+def cash_discount_lines(discounts):
+    """The BR-DE-18 lines for BT-20, each closed by the line break the rule requires."""
+    return "".join(
+        f"#SKONTO#TAGE={row.days}#PROZENT={row.percentage:.2f}#"
+        + (f"BASISBETRAG={row.base_amount:.2f}#" if row.base_amount is not None else "")
+        + "\n"
+        for row in discounts
     )
 
 
@@ -147,6 +192,12 @@ def freeze_invoice(invoice, lines=None, totals=None):
     values["payment_terms"] = payment_terms_text(
         values.get("payment_terms", ""), instalments
     )
+    # Two forms of the same terms: payment_terms is what a person reads, and the
+    # note is BT-20 as the XML carries it, with the machine-readable discount
+    # lines first. Templates keep printing payment_terms, never the # syntax.
+    discounts = _frozen_cash_discounts(invoice, totals)
+    values["cash_discounts"] = discounts
+    values["payment_terms_note"] = cash_discount_lines(discounts) + values["payment_terms"]
     values.setdefault("xml_syntax", "ubl")
     values.setdefault("xml_profile", "xrechnung_3")
     values.setdefault("pdf_mode", "plain")

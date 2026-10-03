@@ -20,6 +20,7 @@ from .models import (
     SellerMembership,
     SellerProfile,
     XRechnungAttachment,
+    XRechnungCashDiscount,
     XRechnungInstalment,
     XRechnungInvoice,
     XRechnungLineAllowanceCharge,
@@ -114,6 +115,27 @@ class XRechnungInstalmentInline(admin.TabularInline):
     model = XRechnungInstalment
     extra = 0
     fields = ["due_date", "amount", "note"]
+
+    def has_add_permission(self, request, obj=None):
+        return (obj is None or editable(obj)) and super().has_add_permission(
+            request, obj
+        )
+
+    def has_change_permission(self, request, obj=None):
+        return (obj is None or editable(obj)) and super().has_change_permission(
+            request, obj
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return (obj is None or editable(obj)) and super().has_delete_permission(
+            request, obj
+        )
+
+
+class XRechnungCashDiscountInline(admin.TabularInline):
+    model = XRechnungCashDiscount
+    extra = 0
+    fields = ["days", "percentage", "base_amount"]
 
     def has_add_permission(self, request, obj=None):
         return (obj is None or editable(obj)) and super().has_add_permission(
@@ -386,6 +408,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
     inlines = [
         XRechnungLineItemInline,
         XRechnungInstalmentInline,
+        XRechnungCashDiscountInline,
         XRechnungAttachmentInline,
     ]
     actions = ["finalize_selected", "adjust_selected"]

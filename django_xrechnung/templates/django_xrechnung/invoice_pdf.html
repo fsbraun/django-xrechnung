@@ -120,6 +120,7 @@
         {% if invoice.payment_account_name %}<p>Kontoinhaber: {{ invoice.payment_account_name }}</p>{% endif %}
         <p>Verwendungszweck: {{ invoice.invoice_number }}</p>
         {% if invoice.due_date %}<p>Fällig am: {{ invoice.due_date|date:"d.m.Y" }}</p>{% endif %}
+        {% for discount in discounts %}<p>Bei Zahlung bis {{ discount.pay_by|date:"d.m.Y" }}: {{ discount.percentage }} % Skonto{% if discount.base %} auf {{ discount.base }} EUR{% endif %} ({{ discount.amount }} EUR), Zahlbetrag {{ discount.payable }} EUR</p>{% endfor %}
         {% if invoice.payment_terms %}<p class="terms">{{ invoice.payment_terms }}</p>{% endif %}
     </section>
 </body>

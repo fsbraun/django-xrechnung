@@ -128,8 +128,8 @@ Accepted invoice fields are:
 
 Unknown invoice fields and calculated or issuance fields, including totals,
 status, artifacts, hashes and evidence, are rejected with ``400``. The current
-write API does not accept ``document_locale``, nested attachments, instalments
-or allowances. Use the admin or Python services for those. Finalized invoices
+write API does not accept ``document_locale``, nested attachments, instalments,
+cash discounts or allowances. Use the admin or Python services for those. Finalized invoices
 cannot be edited.
 
 For creation retries, send an ``Idempotency-Key`` header of at most 200

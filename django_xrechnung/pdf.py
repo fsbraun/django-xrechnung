@@ -31,6 +31,18 @@ def _render_html(invoice, rows, totals):
             # Shown only when they exist, so an ordinary invoice reads as before.
             "prepaid": f"{totals.prepaid:.2f}" if totals.prepaid else None,
             "rounding": f"{totals.rounding:.2f}" if totals.rounding else None,
+            "discounts": [
+                {
+                    "pay_by": row.pay_by,
+                    "percentage": f"{row.percentage:.2f}",
+                    "base": (
+                        f"{row.base_amount:.2f}" if row.base_amount is not None else None
+                    ),
+                    "amount": f"{row.amount:.2f}",
+                    "payable": f"{row.payable:.2f}",
+                }
+                for row in invoice.cash_discounts
+            ],
             "taxes": [
                 {
                     "category": category,

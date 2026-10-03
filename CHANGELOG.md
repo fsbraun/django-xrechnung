@@ -6,7 +6,7 @@ version numbers promise.
 
 ## Unreleased
 
-Requires migration **0030**. It changes no stored values.
+Requires migrations **0030–0031**. They change no stored values.
 
 ### Added
 
@@ -24,6 +24,18 @@ Requires migration **0030**. It changes no stored values.
   finalization, on seller profiles and in `SELLER_DEFAULTS`. See the new
   [how-to](docs/how-to/electronic-addresses.rst). The PDF names the scheme next to
   any address that is not an email address.
+
+- Cash discounts (Skonto). `XRechnungCashDiscount` rows on a draft (days,
+  percentage, optional base amount; several rows grade the discount) are written
+  into the payment terms (BT-20) as XRechnung BR-DE-18 lines,
+  `#SKONTO#TAGE=14#PROZENT=2.00#`, in UBL, CII and Factur-X. The PDF states each
+  discount in words with its deadline, the amount saved and the reduced amount;
+  templates receive them as `discounts`, and `invoice.payment_terms` stays free of
+  the `#` syntax. Finalization refuses discounts on credit notes, a base above the
+  payable amount, a discount period ending after the due date, and, for
+  XRechnung, `#` syntax in the free payment terms that BR-DE-18 would misread.
+  Corrected invoices copy the original's discounts. Migration **0031**. See the
+  new [how-to](docs/how-to/cash-discounts.rst).
 
 ### Changed
 

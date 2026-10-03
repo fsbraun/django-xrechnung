@@ -1154,6 +1154,100 @@ class XRechnungInstalment(models.Model):
             return super().delete(using=using, keep_parents=keep_parents)
 
 
+class CashDiscountQuerySet(InvoiceQuerySet):
+    def visible_to(self, user):
+        return self.filter(invoice__in=XRechnungInvoice.objects.visible_to(user))
+
+
+class XRechnungCashDiscount(models.Model):
+    """Skonto: a percentage off the payable amount for paying within some days.
+
+    EN 16931 has no element for it either. XRechnung defines a machine-readable
+    form inside the payment terms text instead (BR-DE-18), one line per discount:
+    ``#SKONTO#TAGE=14#PROZENT=2.00#``, with ``#BASISBETRAG=n.nn`` before the last
+    ``#`` when the discount applies to part of the amount only. The snapshot writes
+    those lines; the PDF states the same terms in words.
+
+    The days count from the invoice date. Several rows grade the discount, for
+    example 3 % within 7 days and 2 % within 14.
+    """
+
+    invoice = models.ForeignKey(
+        XRechnungInvoice,
+        verbose_name=_("Invoice"),
+        on_delete=models.CASCADE,
+        related_name="cash_discounts",
+    )
+    days = models.PositiveSmallIntegerField(
+        _("Days"),
+        validators=[MinValueValidator(1)],
+        help_text=_("Days after the invoice date within which the discount applies"),
+    )
+    percentage = models.DecimalField(
+        _("Percentage"),
+        max_digits=4,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.01")),
+            MaxValueValidator(Decimal("99.99")),
+        ],
+    )
+    base_amount = models.DecimalField(
+        _("Base amount"),
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        help_text=_(
+            "Only when the discount applies to part of the payable amount; leave "
+            "empty for the whole amount"
+        ),
+    )
+
+    objects = CashDiscountQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("Cash discount")
+        verbose_name_plural = _("Cash discounts")
+        ordering = ["days", "pk"]
+        unique_together = [("invoice", "days")]
+
+    def __str__(self):
+        return f"{self.percentage} % / {self.days}"
+
+    def save(self, *args, **kwargs):
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            parent = (
+                XRechnungInvoice.objects.using(using)
+                .select_for_update()
+                .get(pk=self.invoice_id)
+            )
+            if parent.status == XRechnungInvoice.Status.FINALIZED:
+                raise ValidationError(
+                    _("Cash discounts of finalized invoices cannot be edited.")
+                )
+            self.full_clean()
+            # No recalculation: the discount is an offer for early payment, not a
+            # reduction of the invoice. The payable amount stays what it is.
+            return super().save(*args, **kwargs)
+
+    def delete(self, using=None, keep_parents=False):
+        using = using or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            parent = (
+                XRechnungInvoice.objects.using(using)
+                .select_for_update()
+                .get(pk=self.invoice_id)
+            )
+            if parent.status == XRechnungInvoice.Status.FINALIZED:
+                raise ValidationError(
+                    _("Cash discounts of finalized invoices cannot be deleted.")
+                )
+            return super().delete(using=using, keep_parents=keep_parents)
+
+
 class LineAllowanceChargeQuerySet(InvoiceQuerySet):
     def visible_to(self, user):
         # Like line items, these have no owner; the invoice at the top decides.

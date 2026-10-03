@@ -156,8 +156,8 @@ def render_cii(invoice, lines=None, totals=None):
             payment.payee_account.account_name = invoice.payment_account_name
     settlement.payment_means.add(payment)
     terms = PaymentTerms()
-    if invoice.payment_terms:
-        terms.description = invoice.payment_terms
+    if invoice.payment_terms_note:
+        terms.description = invoice.payment_terms_note
     if invoice.due_date:
         terms.due = invoice.due_date
     if invoice.payment_means_code == "59":

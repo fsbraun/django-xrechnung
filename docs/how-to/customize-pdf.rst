@@ -20,6 +20,10 @@ The template receives:
   ``unit_code``, ``unit_label`` (a short name such as "Std." for common units, otherwise
   the code), ``unit_price``, ``tax_rate``, ``tax_category``, ``tax_label``, and ``net``.
 * ``net`` and ``payable``: amounts formatted with two decimal places.
+* ``discounts``: one dictionary per cash discount, with ``pay_by`` (a date),
+  ``percentage``, ``base`` (``None`` when the whole amount is discounted),
+  ``amount`` and ``payable``, all but the date formatted with two decimal places.
+  ``invoice.payment_terms`` never contains the machine-readable discount lines.
 * ``taxes``: dictionaries with ``category``, a translated ``label``, formatted
   ``rate``, ``taxable``, and ``amount``. E, AE, K and G groups also have
   ``exemption_reason``; AE, K and G add ``exemption_reason_code``. Render these

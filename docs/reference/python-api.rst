@@ -177,6 +177,16 @@ evidence or ``finalized_at``, and refuses an inactive seller.
 ``assign_seller_to_unmapped(seller, queryset=None)`` claims every invoice that has
 no seller yet and returns how many. See :doc:`../how-to/multiple-sellers`.
 
+Cash discount model
+-------------------
+
+``django_xrechnung.models.XRechnungCashDiscount`` has an ``invoice`` foreign key
+(reverse relation ``cash_discounts``), ``days`` (at least 1, unique per invoice),
+``percentage`` (0.01 to 99.99) and an optional ``base_amount``. Saving one never
+changes the invoice totals, and finalized invoices reject edits and deletion. The
+issued payment terms carry each row as a BR-DE-18 line; see
+:doc:`../how-to/cash-discounts`.
+
 Line allowance and charge model
 -------------------------------
 
