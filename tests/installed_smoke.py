@@ -55,7 +55,7 @@ from django_xrechnung.inbound import create_inbox, ingest_document  # noqa: E402
 from django_xrechnung.models import XRechnungLineItem  # noqa: E402
 from django_xrechnung.services import (  # noqa: E402
     create_adjustment,
-    create_invoice,
+    create_draft,
     finalize_invoice,
 )
 
@@ -80,26 +80,28 @@ assert not shipped - applied, shipped - applied
 user = get_user_model().objects.create_superuser(
     "smoke", "smoke@example.org", "test-password"
 )
-invoice = create_invoice(
-    owner=user,
-    invoice_number="INSTALLED-001",
-    invoice_date=date(2026, 9, 9),
-    service_date=date(2026, 9, 9),
-    due_date=date(2026, 10, 9),
-    supplier_vat_id="DE123456789",
-    supplier_street="Teststraße 1",
-    supplier_postcode="10115",
-    supplier_city="Berlin",
-    supplier_contact_name="Erika Müller",
-    supplier_contact_phone="+49 30 1234567",
-    supplier_contact_email="test@example.org",
-    supplier_endpoint="test@example.org",
-    buyer_name="Verwaltung",
-    buyer_street="Rathausstraße 2",
-    buyer_postcode="28195",
-    buyer_city="Bremen",
-    buyer_endpoint="buyer@example.org",
-    buyer_reference="04011000-12345-03",
+invoice = create_draft(
+    {
+        "owner": user,
+        "invoice_number": "INSTALLED-001",
+        "invoice_date": date(2026, 9, 9),
+        "service_date": date(2026, 9, 9),
+        "due_date": date(2026, 10, 9),
+        "supplier_vat_id": "DE123456789",
+        "supplier_street": "Teststraße 1",
+        "supplier_postcode": "10115",
+        "supplier_city": "Berlin",
+        "supplier_contact_name": "Erika Müller",
+        "supplier_contact_phone": "+49 30 1234567",
+        "supplier_contact_email": "test@example.org",
+        "supplier_endpoint": "test@example.org",
+        "buyer_name": "Verwaltung",
+        "buyer_street": "Rathausstraße 2",
+        "buyer_postcode": "28195",
+        "buyer_city": "Bremen",
+        "buyer_endpoint": "buyer@example.org",
+        "buyer_reference": "04011000-12345-03",
+    }
 )
 XRechnungLineItem.objects.create(
     invoice=invoice, position=1, description="Dienstleistung", unit_price=100

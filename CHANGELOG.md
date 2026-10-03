@@ -17,6 +17,13 @@ version numbers promise.
 - `services.replace_lines()`: replace a draft's lines under the same lock and
   checks as `update_draft`. The JSON API's line endpoint now calls it.
 
+### Deprecated
+
+- `services.create_invoice()`; use `services.create_draft()`. It emits
+  `DeprecationWarning` and keeps its old behaviour until it is removed in 0.6:
+  `SELLER_DEFAULTS` only, even for a draft that names a seller, and no
+  validation.
+
 ### Fixed
 
 - Two simultaneous JSON API updates of a draft, both sent with the same
@@ -29,6 +36,12 @@ version numbers promise.
 
 ### Changed
 
+- One seller-defaults rule for every way of creating a draft: the named
+  seller's profile, or `SELLER_DEFAULTS` without a seller, never mixed; explicit
+  values win, blank strings included. `create_draft` applies it, and the admin
+  already did. **The JSON API's create endpoint now applies seller defaults**,
+  which it did not before: fields a client leaves out are filled from the
+  defaults. Send an empty string to keep a field empty.
 - Lines are part of the invoice: the invoice's own permissions now decide
   everywhere who may edit them. The admin's line inline no longer checks the
   line-item permissions, and `policy.ADJUST` no longer includes them, matching

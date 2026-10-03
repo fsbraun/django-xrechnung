@@ -32,12 +32,22 @@ from .rules import (  # noqa: F401  (re-exported: public before the split)
 def create_invoice(**values):
     """Create a draft from seller defaults, with explicit values taking precedence.
 
-    Defaults are copied once; later configuration changes never alter the invoice.
-    Like direct model creation, this is a trusted Python API, without authorization.
+    Deprecated: use ``create_draft``, which also takes a seller profile's
+    defaults and validates the draft. This keeps its old behaviour until it is
+    removed in 0.6: defaults from ``SELLER_DEFAULTS`` only, even for an invoice
+    with a seller, and no validation.
     """
+    import warnings
+
     from .defaults import get_seller_defaults
     from .models import XRechnungInvoice
 
+    warnings.warn(
+        "create_invoice() is deprecated and will be removed in 0.6; use "
+        "create_draft(values), which also applies the seller profile's defaults.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     return XRechnungInvoice.objects.create(**(get_seller_defaults() | values))
 
 
@@ -119,18 +129,29 @@ def create_draft(values, *, actor=None, using=None):
     only reference sellers, series and invoices they may use, and own the draft.
     Without one, this is trusted code, as with the models, and may set ``owner``.
 
-    Seller defaults are not applied; the values are taken as given.
+    The draft starts from seller defaults, the one rule every way of creating a
+    draft follows: the seller profile's when ``values`` names a seller, otherwise
+    the ``SELLER_DEFAULTS`` setting. Explicit values win, blank strings included,
+    and the defaults are copied once, so later changes to a profile or the setting
+    never reach an existing draft.
     """
     from . import policy
-    from .models import XRechnungInvoice
+    from .defaults import get_seller_defaults
+    from .models import SellerProfile, XRechnungInvoice
 
     if actor is not None:
         policy.require(actor, policy.CREATE)
     values = _draft_values(values, allow_owner=actor is None)
     if actor is not None:
+        # Before any profile is read: a seller the actor may not use contributes
+        # nothing, not even its defaults.
         policy.check_references(actor, values)
         values["owner_id"] = actor.pk
     using = using or router.db_for_write(XRechnungInvoice)
+    seller = None
+    if values.get("seller_id") is not None:
+        seller = SellerProfile.objects.using(using).filter(pk=values["seller_id"]).first()
+    values = get_seller_defaults(seller) | values
     with transaction.atomic(using=using):
         invoice = XRechnungInvoice(**values)
         invoice._state.db = using

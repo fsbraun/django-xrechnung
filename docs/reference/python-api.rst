@@ -9,17 +9,21 @@ calculations they build on are under `Rules`_.
 
 .. py:function:: django_xrechnung.services.create_invoice(**values)
 
-   Create and save a draft, copying configured seller defaults first. Explicit
-   keyword arguments override defaults, including blank strings. Returns an
-   ``XRechnungInvoice``. Does not enforce caller permissions or finalize the invoice.
+   Deprecated since 0.5.0, removed in 0.6: use ``create_draft``. Creates and saves
+   a draft from ``SELLER_DEFAULTS`` and the keyword arguments, without validating
+   it, and ignores the seller profile even when ``seller`` is given. Emits
+   ``DeprecationWarning``.
 
 .. py:function:: django_xrechnung.services.create_draft(values, *, actor=None, using=None)
 
    Create and save a draft from a mapping of invoice field names. Relations
    (``seller``, ``series``, ``preceding_invoice``) take an instance or a primary
    key. Protected fields (status, documents, hashes, totals, timestamps) and
-   unknown names raise ``ValidationError`` naming them. Seller defaults are not
-   applied.
+   unknown names raise ``ValidationError`` naming them.
+
+   The draft starts from seller defaults: the named seller's profile, or
+   ``SELLER_DEFAULTS`` when no seller is named. Explicit values win, blank strings
+   included; see :doc:`../how-to/seller-defaults`.
 
    Without ``actor`` this is trusted code and may set ``owner``. With ``actor``,
    it acts as that user: it requires ``policy.CREATE``, refuses references the
