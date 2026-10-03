@@ -155,35 +155,82 @@ def update_draft(invoice, values, *, actor=None, expected_updated_at=None):
     invoice they cannot see raises ``PermissionDenied``, whether it exists or not.
     """
     from . import policy
-    from .models import XRechnungInvoice
 
-    pk = getattr(invoice, "pk", invoice)
-    using = (getattr(invoice, "_state", None) and invoice._state.db) or router.db_for_write(
-        XRechnungInvoice
-    )
+    using = _draft_database(invoice)
     if actor is not None:
         policy.require(actor, policy.EDIT)
     values = _draft_values(values)
     with transaction.atomic(using=using):
-        current = (
-            XRechnungInvoice.objects.using(using).select_for_update().filter(pk=pk).first()
-        )
-        if current is None:
-            if actor is not None:
-                raise PermissionDenied
-            raise XRechnungInvoice.DoesNotExist(pk)
-        if actor is not None:
-            policy.require(actor, policy.EDIT, current)
-        if expected_updated_at is not None and current.updated_at != expected_updated_at:
-            raise StaleDraft(current)
-        if current.status == XRechnungInvoice.Status.FINALIZED:
-            raise ValidationError(_("Finalized invoices cannot be edited."))
+        current = _locked_draft(invoice, using, actor, expected_updated_at)
         if actor is not None:
             policy.check_references(actor, values)
         for name, value in values.items():
             setattr(current, name, value)
         current.full_clean()
         current.save(using=using)
+    return current
+
+
+def replace_lines(
+    invoice, lines, *, actor=None, expected_updated_at=None, source_type=""
+):
+    """Replace all lines of a draft, as one locked operation.
+
+    ``lines`` is anything ``line_sources.materialize_lines`` accepts: ``SourceLine``
+    values, or an object with ``get_invoice_lines()``. The draft is locked and
+    checked exactly as in ``update_draft``; then its lines and their allowances
+    are replaced and the totals recalculated, all or nothing. Returns the draft
+    with its new totals.
+
+    With an ``actor``, the ``EDIT`` permissions are enough: lines are part of the
+    invoice, and editing them is editing the invoice.
+    """
+    from . import policy
+    from .line_sources import materialize_lines
+
+    using = _draft_database(invoice)
+    if actor is not None:
+        policy.require(actor, policy.EDIT)
+    with transaction.atomic(using=using):
+        current = _locked_draft(invoice, using, actor, expected_updated_at)
+        materialize_lines(
+            current, lines, source_type=source_type, replace=True, using=using
+        )
+    current.refresh_from_db(using=using)
+    return current
+
+
+def _draft_database(invoice):
+    from .models import XRechnungInvoice
+
+    state = getattr(invoice, "_state", None)
+    return (state and state.db) or router.db_for_write(XRechnungInvoice)
+
+
+def _locked_draft(invoice, using, actor, expected_updated_at):
+    """Lock the draft, then check it in an order that leaks nothing.
+
+    Call inside a transaction. Visibility comes first, so neither a stale
+    timestamp nor a finalized status tells an actor anything about a draft they
+    cannot see; freshness comes next, then whether it is still a draft.
+    """
+    from . import policy
+    from .models import XRechnungInvoice
+
+    pk = getattr(invoice, "pk", invoice)
+    current = (
+        XRechnungInvoice.objects.using(using).select_for_update().filter(pk=pk).first()
+    )
+    if current is None:
+        if actor is not None:
+            raise PermissionDenied
+        raise XRechnungInvoice.DoesNotExist(pk)
+    if actor is not None:
+        policy.require(actor, policy.EDIT, current)
+    if expected_updated_at is not None and current.updated_at != expected_updated_at:
+        raise StaleDraft(current)
+    if current.status == XRechnungInvoice.Status.FINALIZED:
+        raise ValidationError(_("Finalized invoices cannot be edited."))
     return current
 
 

@@ -31,8 +31,8 @@ Create and review in admin
    enter the refund recipient's German IBAN and a refund due date or terms.
 5. Use the ordinary review and finalization workflow, then download the XML and PDF.
 
-Creating the draft requires invoice view/add/change and line-item add/change
-permissions, plus access to the original invoice. Finalization separately requires
+Creating the draft requires invoice view/add/change permissions, plus access to
+the original invoice. Finalization separately requires
 invoice change and finalize permissions. The new draft inherits the original's
 owner. Seller defaults are not reapplied.
 

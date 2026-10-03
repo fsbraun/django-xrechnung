@@ -40,9 +40,21 @@ calculations they build on are under `Rules`_.
    users' drafts. An invisible or missing draft raises ``PermissionDenied``.
    Without ``actor``, a missing draft raises ``XRechnungInvoice.DoesNotExist``.
 
+.. py:function:: django_xrechnung.services.replace_lines(invoice, lines, *, actor=None, expected_updated_at=None, source_type="")
+
+   Replace all lines of a draft, with their allowances, and recalculate the
+   totals, all or nothing. ``lines`` is anything ``materialize_lines`` accepts:
+   ``SourceLine`` values or an object with ``get_invoice_lines()``. The draft is
+   locked and checked exactly as in ``update_draft``, including
+   ``expected_updated_at`` and, with ``actor``, permissions and visibility. The
+   ``EDIT`` permissions are enough: lines are part of the invoice. Returns the
+   draft with its new totals. An empty ``lines`` raises ``ValidationError`` and
+   keeps the existing lines.
+
 .. py:exception:: django_xrechnung.services.StaleDraft
 
-   Raised by ``update_draft`` when ``expected_updated_at`` no longer matches.
+   Raised by ``update_draft`` and ``replace_lines`` when ``expected_updated_at``
+   no longer matches.
 
 .. py:function:: django_xrechnung.services.finalize_invoice(invoice)
 

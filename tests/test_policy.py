@@ -26,14 +26,9 @@ def test_actions_name_exactly_these_permissions():
     assert policy.FINALIZE == perms(
         "view_xrechnunginvoice", "change_xrechnunginvoice", "finalize_xrechnunginvoice"
     )
-    assert set(policy.ADJUST) == set(
-        perms(
-            "view_xrechnunginvoice",
-            "add_xrechnunginvoice",
-            "change_xrechnunginvoice",
-            "add_xrechnunglineitem",
-            "change_xrechnunglineitem",
-        )
+    # Lines are part of the invoice; no action names a line permission.
+    assert policy.ADJUST == perms(
+        "view_xrechnunginvoice", "add_xrechnunginvoice", "change_xrechnunginvoice"
     )
 
 

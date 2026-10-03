@@ -198,12 +198,6 @@ def _expected_updated_at(data):
     return parsed
 
 
-def _require_fresh(invoice, expected):
-    """Refuse a write based on a version of the invoice that has since changed."""
-    if expected is not None and invoice.updated_at != expected:
-        raise StaleDraft(invoice)
-
-
 def _stale(stale):
     return _error(
         _("The invoice changed since you last read it."),
@@ -295,42 +289,32 @@ def replace_lines(request, pk):
     client cannot see the totals it is steering towards until it stops. Sending the
     whole set makes each request a complete, checkable statement.
     """
-    from .line_sources import SourceLine, materialize_lines
-    from .models import XRechnungInvoice
+    from .line_sources import SourceLine
+    from .services import replace_lines as replace
 
     data = _payload(request)
+    expected = _expected_updated_at(data)
     lines = data.get("lines")
     if not isinstance(lines, list):
         raise ValidationError(_('Send {"lines": [...]}.'))
-    using = router.db_for_write(XRechnungInvoice)
+    sources = []
+    for entry in lines:
+        if not isinstance(entry, dict):
+            raise ValidationError(_("Each line must be a JSON object."))
+        checked = _checked(entry, WRITABLE_LINE_FIELDS, what="line")
+        checked.pop("position", None)  # position follows the order sent
+        try:
+            sources.append(SourceLine(**checked))
+        except TypeError as exc:
+            raise ValidationError(
+                _("A line is missing a required field: %(error)s") % {"error": exc}
+            ) from exc
     try:
-        with transaction.atomic(using=using):
-            invoice = (
-                XRechnungInvoice.objects.using(using)
-                .visible_to(request.user)
-                .filter(pk=pk)
-                .first()
-            )
-            if invoice is None:
-                raise PermissionDenied
-            _require_fresh(invoice, _expected_updated_at(data))
-            sources = []
-            for entry in lines:
-                if not isinstance(entry, dict):
-                    raise ValidationError(_("Each line must be a JSON object."))
-                checked = _checked(entry, WRITABLE_LINE_FIELDS, what="line")
-                checked.pop("position", None)  # position follows the order sent
-                try:
-                    sources.append(SourceLine(**checked))
-                except TypeError as exc:
-                    raise ValidationError(
-                        _("A line is missing a required field: %(error)s")
-                        % {"error": exc}
-                    ) from exc
-            materialize_lines(invoice, sources, source_type="api", replace=True)
+        invoice = replace(
+            pk, sources, actor=request.user, expected_updated_at=expected, source_type="api"
+        )
     except StaleDraft as stale:
         return _stale(stale)
-    invoice.refresh_from_db()
     return JsonResponse(_serialize(invoice), status=200)
 
 
