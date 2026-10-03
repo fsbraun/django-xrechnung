@@ -6,6 +6,22 @@ version numbers promise.
 
 ## Unreleased
 
+### Added
+
+- `services.create_draft()` and `services.update_draft()`, each one complete
+  operation. Both take an optional `actor`: without it they are trusted code,
+  with it they act as that user, checking permissions, visibility and allowed
+  references through `policy`. `update_draft` locks the draft before checking
+  anything and raises `StaleDraft` when `expected_updated_at` no longer matches.
+  The JSON API's create and update endpoints now call them.
+
+### Fixed
+
+- Two simultaneous JSON API updates of a draft, both sent with the same
+  `expected_updated_at`, could both succeed, the second silently overwriting the
+  first: the freshness check ran without a row lock. The check now runs on the
+  locked row, so the second update gets `409`. A test on PostgreSQL holds this.
+
 ### Changed
 
 - Access rules for outgoing invoices live in one new module,

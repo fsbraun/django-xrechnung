@@ -9,7 +9,7 @@ import copy
 import hashlib
 from importlib.metadata import version
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models, router, transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -39,6 +39,152 @@ def create_invoice(**values):
     from .models import XRechnungInvoice
 
     return XRechnungInvoice.objects.create(**(get_seller_defaults() | values))
+
+
+class StaleDraft(Exception):
+    """The draft changed since the caller last read it.
+
+    ``invoice`` is the draft as it is now, so the caller can show what changed.
+    """
+
+    def __init__(self, invoice):
+        self.invoice = invoice
+        super().__init__("stale draft")
+
+
+# Set by the app, never by a caller: the lifecycle, the issued documents and their
+# evidence, the calculated totals, and the bookkeeping timestamps. ``owner`` is
+# here too, because only a trusted caller may choose it, and only on creation.
+PROTECTED_FIELDS = frozenset(
+    {
+        "status",
+        "owner",
+        "xml",
+        "pdf",
+        "validation_report",
+        "hybrid_report",
+        "validator_version",
+        "xml_sha256",
+        "pdf_sha256",
+        "report_sha256",
+        "evidence",
+        "finalized_at",
+        "net_amount",
+        "tax_amount",
+        "total_amount",
+        "created_at",
+        "updated_at",
+    }
+)
+
+RELATIONS = ("seller", "series", "preceding_invoice")
+
+
+def _draft_values(values, *, allow_owner=False):
+    """Check field names and turn relations into the ``_id`` values a model takes.
+
+    A relation may be given as an instance or a primary key, under its name or its
+    ``_id`` attribute. Unknown and protected names are refused with their names.
+    """
+    from .models import XRechnungInvoice
+
+    values = dict(values)
+    for name in (*RELATIONS, "owner"):
+        if name in values:
+            value = values.pop(name)
+            values[f"{name}_id"] = getattr(value, "pk", value)
+    known = {
+        field.attname
+        for field in XRechnungInvoice._meta.concrete_fields
+        if field.editable and not field.primary_key
+    } | {"output_format"}
+    protected = PROTECTED_FIELDS - ({"owner"} if allow_owner else set())
+    refused = sorted(
+        name
+        for name in values
+        if name not in known or name.removesuffix("_id") in protected
+    )
+    if refused:
+        raise ValidationError(
+            _("These fields cannot be set on a draft: %(names)s.")
+            % {"names": ", ".join(refused)}
+        )
+    return values
+
+
+def create_draft(values, *, actor=None, using=None):
+    """Create and save an invoice draft from ``values``.
+
+    With an ``actor``, act as that user: they need the ``CREATE`` permissions, may
+    only reference sellers, series and invoices they may use, and own the draft.
+    Without one, this is trusted code, as with the models, and may set ``owner``.
+
+    Seller defaults are not applied; the values are taken as given.
+    """
+    from . import policy
+    from .models import XRechnungInvoice
+
+    if actor is not None:
+        policy.require(actor, policy.CREATE)
+    values = _draft_values(values, allow_owner=actor is None)
+    if actor is not None:
+        policy.check_references(actor, values)
+        values["owner_id"] = actor.pk
+    using = using or router.db_for_write(XRechnungInvoice)
+    with transaction.atomic(using=using):
+        invoice = XRechnungInvoice(**values)
+        invoice._state.db = using
+        invoice.full_clean()
+        invoice.save(using=using)
+    return invoice
+
+
+def update_draft(invoice, values, *, actor=None, expected_updated_at=None):
+    """Change fields of a draft, as one locked operation.
+
+    ``invoice`` is an invoice or its primary key. The draft is locked for the
+    rest of the transaction before anything is checked, so the freshness check,
+    the permission check and the write see the same row, and a concurrent update
+    waits rather than slipping in between.
+
+    With ``expected_updated_at``, the write happens only if the draft has not
+    changed since: otherwise ``StaleDraft`` is raised, carrying the current draft.
+
+    With an ``actor``, act as that user: they need the ``EDIT`` permissions, must
+    be able to see the draft, and may only reference what they may use. An
+    invoice they cannot see raises ``PermissionDenied``, whether it exists or not.
+    """
+    from . import policy
+    from .models import XRechnungInvoice
+
+    pk = getattr(invoice, "pk", invoice)
+    using = (getattr(invoice, "_state", None) and invoice._state.db) or router.db_for_write(
+        XRechnungInvoice
+    )
+    if actor is not None:
+        policy.require(actor, policy.EDIT)
+    values = _draft_values(values)
+    with transaction.atomic(using=using):
+        current = (
+            XRechnungInvoice.objects.using(using).select_for_update().filter(pk=pk).first()
+        )
+        if current is None:
+            if actor is not None:
+                raise PermissionDenied
+            raise XRechnungInvoice.DoesNotExist(pk)
+        if actor is not None:
+            policy.require(actor, policy.EDIT, current)
+        if expected_updated_at is not None and current.updated_at != expected_updated_at:
+            raise StaleDraft(current)
+        if current.status == XRechnungInvoice.Status.FINALIZED:
+            raise ValidationError(_("Finalized invoices cannot be edited."))
+        if actor is not None:
+            policy.check_references(actor, values)
+        for name, value in values.items():
+            setattr(current, name, value)
+        current.full_clean()
+        current.save(using=using)
+    return current
 
 
 def create_adjustment(

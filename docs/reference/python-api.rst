@@ -13,6 +13,37 @@ calculations they build on are under `Rules`_.
    keyword arguments override defaults, including blank strings. Returns an
    ``XRechnungInvoice``. Does not enforce caller permissions or finalize the invoice.
 
+.. py:function:: django_xrechnung.services.create_draft(values, *, actor=None, using=None)
+
+   Create and save a draft from a mapping of invoice field names. Relations
+   (``seller``, ``series``, ``preceding_invoice``) take an instance or a primary
+   key. Protected fields (status, documents, hashes, totals, timestamps) and
+   unknown names raise ``ValidationError`` naming them. Seller defaults are not
+   applied.
+
+   Without ``actor`` this is trusted code and may set ``owner``. With ``actor``,
+   it acts as that user: it requires ``policy.CREATE``, refuses references the
+   user may not use (see ``policy.check_references``), and makes the user the
+   owner.
+
+.. py:function:: django_xrechnung.services.update_draft(invoice, values, *, actor=None, expected_updated_at=None)
+
+   Change fields of a draft, given as an invoice or its primary key. The draft is
+   locked first, and every check runs under that lock, so a concurrent update
+   waits instead of overwriting. With ``expected_updated_at``, a draft that has
+   changed since raises ``StaleDraft``, whose ``invoice`` is the current draft.
+   Finalized invoices raise ``ValidationError``; protected fields are refused as in
+   ``create_draft``.
+
+   With ``actor``, it requires ``policy.EDIT`` and that the user can see the draft,
+   checked before freshness so a stale timestamp reveals nothing about other
+   users' drafts. An invisible or missing draft raises ``PermissionDenied``.
+   Without ``actor``, a missing draft raises ``XRechnungInvoice.DoesNotExist``.
+
+.. py:exception:: django_xrechnung.services.StaleDraft
+
+   Raised by ``update_draft`` when ``expected_updated_at`` no longer matches.
+
 .. py:function:: django_xrechnung.services.finalize_invoice(invoice)
 
    Reload a saved invoice and its lines under a transaction lock, validate,

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: django-xrechnung 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-03 22:27+0000\n"
+"POT-Creation-Date: 2026-10-03 22:36+0000\n"
 "PO-Revision-Date: 2026-09-11 00:00+0200\n"
 "Last-Translator: django-xrechnung contributors\n"
 "Language-Team: German\n"
@@ -236,27 +236,27 @@ msgstr "Der Anfragetext muss ein JSON-Objekt sein."
 msgid "These %(what)s fields cannot be written: %(names)s."
 msgstr "Diese %(what)s-Felder können nicht geschrieben werden: %(names)s."
 
-#: django_xrechnung/api.py:203
+#: django_xrechnung/api.py:195
 msgid "expected_updated_at must be an ISO 8601 timestamp."
 msgstr "expected_updated_at muss ein ISO-8601-Zeitstempel sein."
 
-#: django_xrechnung/api.py:235
-msgid "Idempotency-Key is too long."
-msgstr "Idempotency-Key ist zu lang."
-
-#: django_xrechnung/api.py:305 django_xrechnung/api.py:356
+#: django_xrechnung/api.py:209
 msgid "The invoice changed since you last read it."
 msgstr "Die Rechnung hat sich geändert, seit Sie sie zuletzt gelesen haben."
 
-#: django_xrechnung/api.py:327
+#: django_xrechnung/api.py:232
+msgid "Idempotency-Key is too long."
+msgstr "Idempotency-Key ist zu lang."
+
+#: django_xrechnung/api.py:304
 msgid "Send {\"lines\": [...]}."
 msgstr "Senden Sie {\"lines\": [...]}."
 
-#: django_xrechnung/api.py:343
+#: django_xrechnung/api.py:320
 msgid "Each line must be a JSON object."
 msgstr "Jede Position muss ein JSON-Objekt sein."
 
-#: django_xrechnung/api.py:350
+#: django_xrechnung/api.py:327
 #, python-format
 msgid "A line is missing a required field: %(error)s"
 msgstr "Einer Position fehlt ein erforderliches Feld: %(error)s"
@@ -1327,7 +1327,7 @@ msgstr "Verweisen Sie auf eine abgeschlossene oder eine berichtigte Rechnung."
 msgid "The adjustment must not predate its preceding invoice."
 msgstr "Die Korrektur darf nicht vor der zugehörigen Vorrechnung liegen."
 
-#: django_xrechnung/models.py:786
+#: django_xrechnung/models.py:786 django_xrechnung/services.py:180
 msgid "Finalized invoices cannot be edited."
 msgstr "Abgeschlossene Rechnungen können nicht bearbeitet werden."
 
@@ -2032,20 +2032,25 @@ msgstr "Diese Rechnung existiert nicht mehr."
 msgid "Supply a seller profile."
 msgstr "Geben Sie ein Verkäuferprofil an."
 
-#: django_xrechnung/services.py:68
+#: django_xrechnung/services.py:109
+#, python-format
+msgid "These fields cannot be set on a draft: %(names)s."
+msgstr "Diese Felder können in einem Entwurf nicht gesetzt werden: %(names)s."
+
+#: django_xrechnung/services.py:214
 msgid "Only finalized invoices can be credited or corrected."
 msgstr ""
 "Nur abgeschlossene Rechnungen können gutgeschrieben oder berichtigt werden."
 
-#: django_xrechnung/services.py:72
+#: django_xrechnung/services.py:218
 msgid "Choose credit note (381) or corrected invoice (384)."
 msgstr "Wählen Sie Gutschrift (381) oder berichtigte Rechnung (384)."
 
-#: django_xrechnung/services.py:156
+#: django_xrechnung/services.py:302
 msgid "Only outbound invoice drafts can be finalized."
 msgstr "Nur ausgehende Rechnungsentwürfe können abgeschlossen werden."
 
-#: django_xrechnung/services.py:234
+#: django_xrechnung/services.py:380
 msgid "The embedded invoice does not match the validated document."
 msgstr ""
 "Die eingebettete Rechnung stimmt nicht mit dem geprüften Dokument überein."
