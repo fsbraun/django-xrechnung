@@ -11,6 +11,7 @@ from django.db import models, router, transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from . import policy
 from .artifacts import (
     artifact_storage,
     attachment_path,
@@ -93,9 +94,9 @@ class InvoiceQuerySet(models.QuerySet):
     def visible_to(self, user):
         if not user.is_authenticated or not user.is_active:
             return self.none()
-        if not user.has_perm("django_xrechnung.view_xrechnunginvoice"):
+        if not user.has_perms(policy.VIEW):
             return self.none()
-        if user.has_perm("django_xrechnung.manage_all_invoices"):
+        if user.has_perm(policy.MANAGE_ALL):
             return self
         # Owning the invoice or belonging to its seller. Membership is an addition
         # to ownership, not a replacement: invoices predating seller profiles have

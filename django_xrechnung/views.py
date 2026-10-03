@@ -13,6 +13,7 @@ from django.utils.translation import gettext
 from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import DetailView, ListView
 
+from . import policy
 from .config import config
 from .models import XRechnungInvoice
 from .pdf import PDFUnavailable
@@ -21,19 +22,13 @@ from .services import finalize_invoice
 from .validation import ValidatorUnavailable
 from .vat import exemption_details
 
-VIEW_PERMISSION = "django_xrechnung.view_xrechnunginvoice"
-FINALIZE_PERMISSIONS = (
-    "django_xrechnung.change_xrechnunginvoice",
-    "django_xrechnung.finalize_xrechnunginvoice",
-)
-
 
 def api_permission(view):
     @wraps(view)
     def wrapped(request, *args, **kwargs):
         if not request.user.is_authenticated:
             return JsonResponse({"error": "Authentication required"}, status=401)
-        if not request.user.is_active or not request.user.has_perm(VIEW_PERMISSION):
+        if not policy.allowed(request.user, policy.VIEW):
             return JsonResponse({"error": "Invoice permission required"}, status=403)
         response = view(request, *args, **kwargs)
         response["Cache-Control"] = "private, no-store"
@@ -64,7 +59,7 @@ def page_size(request=None):
 
 
 class InvoiceAccessMixin(LoginRequiredMixin, PermissionRequiredMixin):
-    permission_required = VIEW_PERMISSION
+    permission_required = policy.VIEW
 
     def get_queryset(self):
         return invoices_for(self.request.user)
@@ -154,7 +149,7 @@ def detail_context(invoice, user, errors=None):
             for category in sorted({line.tax_category for line in lines})
             if category in {"E", "AE"}
         ],
-        "can_finalize": user.has_perms(FINALIZE_PERMISSIONS),
+        "can_finalize": policy.allowed(user, policy.FINALIZE),
         "errors": errors,
     }
 
@@ -368,7 +363,7 @@ def download(request, pk, extension):
 @api_permission
 def invoice_finalize(request, pk):
     invoice = get_object_or_404(invoices_for(request.user), pk=pk)
-    if not request.user.has_perms(FINALIZE_PERMISSIONS):
+    if not policy.allowed(request.user, policy.FINALIZE):
         return JsonResponse(
             {"error": "Change and finalize permissions required"}, status=403
         )

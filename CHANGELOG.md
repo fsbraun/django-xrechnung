@@ -8,6 +8,13 @@ version numbers promise.
 
 ### Changed
 
+- Access rules for outgoing invoices live in one new module,
+  `django_xrechnung.policy`: named permission sets (`VIEW`, `CREATE`, `EDIT`,
+  `FINALIZE`, `ADJUST`, `MANAGE_ALL`), `allowed()`, `require()`, and
+  `check_references()`, which moved there from the JSON API. The admin, the JSON
+  API, the review pages and the visibility querysets now take their permissions
+  from it instead of each listing them. A test keeps permission names out of
+  every other module. No behaviour changes.
 - Calculations and checks moved from `django_xrechnung.services` into a new
   `django_xrechnung.rules` module: `calculate_totals`, `validate_invoice`,
   `money`, `line_amount`, `Totals` and their helpers. `services` keeps only

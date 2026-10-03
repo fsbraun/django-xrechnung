@@ -16,6 +16,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from . import policy
 from .codelists import ENDPOINT_SCHEMES, endpoint_errors
 
 # The seller values a draft inherits. Same list as SELLER_DEFAULT_FIELDS, which is
@@ -45,7 +46,7 @@ class SellerProfileQuerySet(models.QuerySet):
     def visible_to(self, user):
         if not user.is_authenticated or not user.is_active:
             return self.none()
-        if user.has_perm("django_xrechnung.manage_all_invoices"):
+        if user.has_perm(policy.MANAGE_ALL):
             return self
         return self.filter(memberships__user=user).distinct()
 

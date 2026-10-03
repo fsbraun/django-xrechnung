@@ -55,6 +55,31 @@ they lived before 0.5.0, and those imports keep working.
    Check the invoice, lines, supported scope, and stored totals. Return calculated
    totals or raise Django ``ValidationError``. Does not issue the invoice.
 
+Access policy
+-------------
+
+``django_xrechnung.policy`` holds the access rules the admin, the JSON API and
+the review pages share. Actions are tuples of Django permissions, each including
+the view permission: ``VIEW``, ``CREATE``, ``EDIT``, ``FINALIZE`` and ``ADJUST``.
+``MANAGE_ALL`` is the permission that lifts the ownership limit. Received
+documents have their own permissions and are not covered.
+
+.. py:function:: django_xrechnung.policy.allowed(user, action)
+
+   Whether an active ``user`` holds every permission in ``action``.
+
+.. py:function:: django_xrechnung.policy.require(user, action, invoice=None)
+
+   Raise ``PermissionDenied`` unless ``user`` may perform ``action`` and, when
+   given, can see ``invoice``. Both failures raise the same exception, so callers
+   do not reveal whether an invisible invoice exists.
+
+.. py:function:: django_xrechnung.policy.check_references(user, values)
+
+   Raise ``ValidationError`` for any ``seller_id``, ``series_id`` or
+   ``preceding_invoice_id`` in ``values`` that ``user`` may not use, keyed by field
+   name. A missing id and a forbidden one get the same message.
+
 Validation
 ----------
 

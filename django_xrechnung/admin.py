@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
 
+from . import policy
 from .codelists import COMMON_UNITS
 from .defaults import get_seller_defaults
 from .models import (
@@ -423,15 +424,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         ] + super().get_urls()
 
     def can_create_adjustment(self, request):
-        return request.user.has_perms(
-            [
-                "django_xrechnung.view_xrechnunginvoice",
-                "django_xrechnung.add_xrechnunginvoice",
-                "django_xrechnung.change_xrechnunginvoice",
-                "django_xrechnung.add_xrechnunglineitem",
-                "django_xrechnung.change_xrechnunglineitem",
-            ]
-        )
+        return policy.allowed(request.user, policy.ADJUST)
 
     def adjust_view(self, request, object_id):
         if not self.can_create_adjustment(request):
@@ -525,9 +518,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         fields = list(self.readonly_fields)
-        if request and not request.user.has_perm(
-            "django_xrechnung.manage_all_invoices"
-        ):
+        if request and not request.user.has_perm(policy.MANAGE_ALL):
             fields.append("owner")
         if obj:
             fields.append("invoice_number")
@@ -557,12 +548,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         actions.pop("delete_selected", None)
         if not self.can_create_adjustment(request):
             actions.pop("adjust_selected", None)
-        if not request.user.has_perms(
-            [
-                "django_xrechnung.change_xrechnunginvoice",
-                "django_xrechnung.finalize_xrechnunginvoice",
-            ]
-        ):
+        if not policy.allowed(request.user, policy.FINALIZE):
             actions.pop("finalize_selected", None)
         return actions
 
@@ -598,7 +584,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         permissions=["change"],
     )
     def finalize_selected(self, request, queryset):
-        if not request.user.has_perm("django_xrechnung.finalize_xrechnunginvoice"):
+        if not policy.allowed(request.user, policy.FINALIZE):
             self.message_user(
                 request, _("Finalize permission required."), messages.ERROR
             )
@@ -822,7 +808,7 @@ class InvoiceNumberSeriesAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         queryset = super().get_queryset(request).select_related("seller")
-        if request.user.has_perm("django_xrechnung.manage_all_invoices"):
+        if request.user.has_perm(policy.MANAGE_ALL):
             return queryset
         return queryset.filter(
             models.Q(seller__isnull=True) | models.Q(seller__memberships__user=request.user)
