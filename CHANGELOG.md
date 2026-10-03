@@ -4,6 +4,19 @@ Releases are recorded here. See the
 [compatibility and release policy](docs/reference/releases.rst) for what the
 version numbers promise.
 
+## Unreleased
+
+### Changed
+
+- Calculations and checks moved from `django_xrechnung.services` into a new
+  `django_xrechnung.rules` module: `calculate_totals`, `validate_invoice`,
+  `money`, `line_amount`, `Totals` and their helpers. `services` keeps only
+  operations (creating, adjusting and finalizing invoices) and re-exports the
+  moved names, so existing imports keep working; the documented location is now
+  `rules`. `recalculate_line` and `recalculate_invoice`, which keep stored
+  totals in step with the lines, moved to `django_xrechnung.models`, next to the
+  saves that call them; `services` re-exports them too. No behaviour changes.
+
 ## 0.4.0 (2026-10-03)
 
 This minor release closes the gaps German invoices hit first: any UN/ECE unit

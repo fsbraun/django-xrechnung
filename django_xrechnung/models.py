@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, router, transaction
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from .artifacts import (
@@ -21,6 +22,7 @@ from .artifacts import (
 )
 from .codelists import ENDPOINT_SCHEMES, endpoint_errors, validate_unit_code
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt  # noqa: F401
+from .rules import apply_totals, calculate_totals, line_amount, money
 from .seller_models import (  # noqa: F401
     ApiRequestKey,
     InvoiceNumberCounter,
@@ -47,6 +49,44 @@ def reject_illegal_text(instance):
     }
     if errors:
         raise ValidationError(errors)
+
+
+# Stored totals are derived values, and keeping them in step with the lines is a
+# model guarantee: saving or deleting a line or an allowance calls these.
+
+
+def recalculate_line(line, using):
+    """Recompute one line's net amount. Caller must hold the parent invoice lock."""
+    # Read the allowances back rather than trusting a cache filled before the write.
+    line = (
+        XRechnungLineItem.objects.using(using)
+        .prefetch_related("allowance_charges")
+        .get(pk=line.pk)
+    )
+    line.line_total = line_amount(line)
+    models.QuerySet.update(
+        XRechnungLineItem.objects.using(using).filter(pk=line.pk),
+        line_total=line.line_total,
+    )
+    return line
+
+
+def recalculate_invoice(invoice, using):
+    """Caller must hold the parent invoice lock."""
+    lines = invoice.line_items.using(using).prefetch_related("allowance_charges").all()
+    apply_totals(
+        invoice,
+        calculate_totals(lines, invoice.prepaid_amount, invoice.rounding_amount),
+    )
+    updated = models.QuerySet.update(
+        type(invoice).objects.using(using).filter(pk=invoice.pk, status="draft"),
+        net_amount=invoice.net_amount,
+        tax_amount=invoice.tax_amount,
+        total_amount=invoice.total_amount,
+        updated_at=timezone.now(),
+    )
+    if not updated:
+        raise ValidationError(_("Finalized invoices cannot be recalculated."))
 
 
 class InvoiceQuerySet(models.QuerySet):
@@ -728,7 +768,6 @@ class XRechnungInvoice(models.Model):
         # may be incomplete or inconsistent while they are edited. Admin forms and
         # create_adjustment() run clean(), and validate_invoice() enforces clean()
         # plus the supported scope at finalization, so nothing is issued unchecked.
-        from .services import apply_totals, calculate_totals
 
         reject_illegal_text(self)
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
@@ -901,7 +940,6 @@ class XRechnungLineItem(models.Model):
         return f"Line {self.position}: {self.description}"
 
     def save(self, *args, **kwargs):
-        from .services import line_amount, recalculate_invoice
 
         reject_illegal_text(self)
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
@@ -936,7 +974,6 @@ class XRechnungLineItem(models.Model):
             recalculate_invoice(parent, using)
 
     def delete(self, using=None, keep_parents=False):
-        from .services import recalculate_invoice
 
         using = using or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):
@@ -1349,7 +1386,6 @@ class XRechnungLineAllowanceCharge(models.Model):
         if self.percentage is not None and self.base_amount is None:
             errors["base_amount"] = _("A percentage needs the base amount it applies to.")
         if self.percentage is not None and self.base_amount is not None:
-            from .services import money
 
             expected = money(self.base_amount * self.percentage / Decimal("100"))
             if self.amount != expected:
@@ -1378,7 +1414,6 @@ class XRechnungLineAllowanceCharge(models.Model):
         return line, parent
 
     def save(self, *args, **kwargs):
-        from .services import recalculate_invoice, recalculate_line
 
         reject_illegal_text(self)
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
@@ -1398,7 +1433,6 @@ class XRechnungLineAllowanceCharge(models.Model):
             recalculate_invoice(parent, using)
 
     def delete(self, using=None, keep_parents=False):
-        from .services import recalculate_invoice, recalculate_line
 
         using = using or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):

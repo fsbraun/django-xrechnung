@@ -16,7 +16,8 @@ from django.views.generic import DetailView, ListView
 from .config import config
 from .models import XRechnungInvoice
 from .pdf import PDFUnavailable
-from .services import calculate_totals, finalize_invoice, validate_invoice
+from .rules import calculate_totals, validate_invoice
+from .services import finalize_invoice
 from .validation import ValidatorUnavailable
 from .vat import exemption_details
 

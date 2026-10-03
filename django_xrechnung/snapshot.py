@@ -70,7 +70,7 @@ def _frozen_cash_discounts(invoice, totals):
     The deadline and the amount saved are worked out here, once, so the PDF states
     exactly the terms the XML lines encode.
     """
-    from .services import money
+    from .rules import money
 
     rows = getattr(invoice, "cash_discounts", None)
     if rows is None or getattr(invoice, "pk", None) is None:

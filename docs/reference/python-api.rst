@@ -4,6 +4,9 @@ Python API and stored data
 Services
 --------
 
+Operations: each one complete, in its own transaction. The checks and
+calculations they build on are under `Rules`_.
+
 .. py:function:: django_xrechnung.services.create_invoice(**values)
 
    Create and save a draft, copying configured seller defaults first. Explicit
@@ -23,17 +26,6 @@ Services
    missing PDF rendering dependencies raise ``django_xrechnung.pdf.PDFUnavailable``.
    Failures roll back finalization.
 
-.. py:function:: django_xrechnung.services.calculate_totals(lines)
-
-   Return a ``Totals`` value with Decimal ``net``, ``tax``, and ``payable`` and a
-   ``breakdown`` tuple. Each group is ``(category, rate, taxable, tax)``.
-   Does not save changes. See :doc:`../explanation/calculations`.
-
-.. py:function:: django_xrechnung.services.validate_invoice(invoice, lines)
-
-   Check the invoice, lines, supported scope, and stored totals. Return calculated
-   totals or raise Django ``ValidationError``. Does not issue the invoice.
-
 .. py:function:: django_xrechnung.services.create_adjustment(source, *, invoice_number, invoice_date, invoice_type, adjustment_reason)
 
    Create and return a saved draft referencing a persisted finalized invoice.
@@ -43,6 +35,25 @@ Services
    source, duplicate number, missing reason, or invalid date raises Django
    ``ValidationError`` and leaves no partial copy. Callers enforce authorization.
    See :doc:`../how-to/adjustments` for the review and issuance workflow.
+
+Rules
+-----
+
+``django_xrechnung.rules`` holds the calculations and checks, with no side
+effects: nothing there writes to the database or asks who the caller is. Both
+functions below are also importable from ``django_xrechnung.services``, where
+they lived before 0.5.0, and those imports keep working.
+
+.. py:function:: django_xrechnung.rules.calculate_totals(lines)
+
+   Return a ``Totals`` value with Decimal ``net``, ``tax``, and ``payable`` and a
+   ``breakdown`` tuple. Each group is ``(category, rate, taxable, tax)``.
+   Does not save changes. See :doc:`../explanation/calculations`.
+
+.. py:function:: django_xrechnung.rules.validate_invoice(invoice, lines)
+
+   Check the invoice, lines, supported scope, and stored totals. Return calculated
+   totals or raise Django ``ValidationError``. Does not issue the invoice.
 
 Validation
 ----------
