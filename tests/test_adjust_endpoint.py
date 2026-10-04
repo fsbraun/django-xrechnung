@@ -98,6 +98,9 @@ def test_a_retry_with_the_same_key_returns_the_same_draft(client_for, issued):
     [
         ({k: v for k, v in BODY.items() if k != "adjustment_reason"}, "adjustment_reason"),
         ({**BODY, "invoice_date": "10.09.2026"}, "invoice_date"),
+        # Well formed but impossible: Django's parser raises instead of returning None.
+        ({**BODY, "invoice_date": "2026-02-30"}, "invoice_date"),
+        ({**BODY, "invoice_date": 20260910}, "invoice_date"),
         ({**BODY, "buyer_name": "Someone else"}, "buyer_name"),
         ({**BODY, "invoice_type": "380"}, "381"),
     ],

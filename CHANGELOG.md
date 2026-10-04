@@ -53,6 +53,12 @@ version numbers promise.
 
 ### Fixed
 
+- A well-formed but impossible date, such as `2026-02-30`, caused a server error
+  (500) instead of a field error (400): in the adjust endpoint's
+  `invoice_date`, and in `expected_updated_at` on the update and line endpoints,
+  where it has done so since 0.3.0. Django's date parsers raise for such dates
+  rather than returning nothing; both cases now get the same field error as any
+  other invalid date.
 - Two simultaneous JSON API updates of a draft, both sent with the same
   `expected_updated_at`, could both succeed, the second silently overwriting the
   first: the freshness check ran without a row lock. The check now runs on the

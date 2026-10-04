@@ -184,12 +184,27 @@ def _checked(data, allowed, *, what):
     return data
 
 
+def _parsed(parse, value):
+    """``parse(value)``, or None for anything that is not a real date.
+
+    Django's parsers return None for malformed text but raise ``ValueError`` for
+    well-formed impossible dates such as 2026-02-30. Both are the caller's
+    mistake, so both get the same field error rather than a server error.
+    """
+    if not isinstance(value, str):
+        return None
+    try:
+        return parse(value)
+    except ValueError:
+        return None
+
+
 def _expected_updated_at(data):
     """Take ``expected_updated_at`` out of the body and parse it, if sent."""
     expected = data.pop("expected_updated_at", None)
     if expected is None:
         return None
-    parsed = parse_datetime(expected) if isinstance(expected, str) else None
+    parsed = _parsed(parse_datetime, expected)
     if parsed is None:
         raise ValidationError(
             _("expected_updated_at must be an ISO 8601 timestamp.")
@@ -303,11 +318,7 @@ def adjust(request, pk):
             _("These adjustment fields are required: %(names)s.")
             % {"names": ", ".join(missing)}
         )
-    invoice_date = (
-        parse_date(values["invoice_date"])
-        if isinstance(values["invoice_date"], str)
-        else None
-    )
+    invoice_date = _parsed(parse_date, values["invoice_date"])
     if invoice_date is None:
         raise ValidationError({"invoice_date": _("Send the date as YYYY-MM-DD.")})
     return _created(
