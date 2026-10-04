@@ -171,8 +171,16 @@ def test_admin_copy_flow_and_reference_visibility(
     csrf_client = Client(enforce_csrf_checks=True)
     csrf_client.force_login(accountant)
     assert csrf_client.post(url, data).status_code == 403
+    # Lines are part of the invoice: line-item permissions play no part, the
+    # invoice's own change permission does.
     accountant.user_permissions.remove(
-        Permission.objects.get(codename="add_xrechnunglineitem")
+        *Permission.objects.filter(
+            codename__in=["add_xrechnunglineitem", "change_xrechnunglineitem"]
+        )
+    )
+    assert client.get(url).status_code == 200
+    accountant.user_permissions.remove(
+        Permission.objects.get(codename="change_xrechnunginvoice")
     )
     assert client.post(url, data).status_code == 403
 

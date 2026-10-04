@@ -36,7 +36,7 @@ Leave the number empty and it is assigned at finalization:
 
 .. code-block:: python
 
-   invoice = create_invoice(seller=seller, invoice_number="", ...)
+   invoice = create_draft({"seller": seller, "invoice_number": "", ...})
    finalize_invoice(invoice)
    invoice.invoice_number      # "RE-2026-0001"
 

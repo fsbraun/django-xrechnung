@@ -9,17 +9,21 @@ calculations they build on are under `Rules`_.
 
 .. py:function:: django_xrechnung.services.create_invoice(**values)
 
-   Create and save a draft, copying configured seller defaults first. Explicit
-   keyword arguments override defaults, including blank strings. Returns an
-   ``XRechnungInvoice``. Does not enforce caller permissions or finalize the invoice.
+   Deprecated since 0.5.0, removed in 0.6: use ``create_draft``. Creates and saves
+   a draft from ``SELLER_DEFAULTS`` and the keyword arguments, without validating
+   it, and ignores the seller profile even when ``seller`` is given. Emits
+   ``DeprecationWarning``.
 
 .. py:function:: django_xrechnung.services.create_draft(values, *, actor=None, using=None)
 
    Create and save a draft from a mapping of invoice field names. Relations
    (``seller``, ``series``, ``preceding_invoice``) take an instance or a primary
    key. Protected fields (status, documents, hashes, totals, timestamps) and
-   unknown names raise ``ValidationError`` naming them. Seller defaults are not
-   applied.
+   unknown names raise ``ValidationError`` naming them.
+
+   The draft starts from seller defaults: the named seller's profile, or
+   ``SELLER_DEFAULTS`` when no seller is named. Explicit values win, blank strings
+   included; see :doc:`../how-to/seller-defaults`.
 
    Without ``actor`` this is trusted code and may set ``owner``. With ``actor``,
    it acts as that user: it requires ``policy.CREATE``, refuses references the
@@ -40,9 +44,21 @@ calculations they build on are under `Rules`_.
    users' drafts. An invisible or missing draft raises ``PermissionDenied``.
    Without ``actor``, a missing draft raises ``XRechnungInvoice.DoesNotExist``.
 
+.. py:function:: django_xrechnung.services.replace_lines(invoice, lines, *, actor=None, expected_updated_at=None, source_type="")
+
+   Replace all lines of a draft, with their allowances, and recalculate the
+   totals, all or nothing. ``lines`` is anything ``materialize_lines`` accepts:
+   ``SourceLine`` values or an object with ``get_invoice_lines()``. The draft is
+   locked and checked exactly as in ``update_draft``, including
+   ``expected_updated_at`` and, with ``actor``, permissions and visibility. The
+   ``EDIT`` permissions are enough: lines are part of the invoice. Returns the
+   draft with its new totals. An empty ``lines`` raises ``ValidationError`` and
+   keeps the existing lines.
+
 .. py:exception:: django_xrechnung.services.StaleDraft
 
-   Raised by ``update_draft`` when ``expected_updated_at`` no longer matches.
+   Raised by ``update_draft`` and ``replace_lines`` when ``expected_updated_at``
+   no longer matches.
 
 .. py:function:: django_xrechnung.services.finalize_invoice(invoice)
 

@@ -14,6 +14,15 @@ version numbers promise.
   references through `policy`. `update_draft` locks the draft before checking
   anything and raises `StaleDraft` when `expected_updated_at` no longer matches.
   The JSON API's create and update endpoints now call them.
+- `services.replace_lines()`: replace a draft's lines under the same lock and
+  checks as `update_draft`. The JSON API's line endpoint now calls it.
+
+### Deprecated
+
+- `services.create_invoice()`; use `services.create_draft()`. It emits
+  `DeprecationWarning` and keeps its old behaviour until it is removed in 0.6:
+  `SELLER_DEFAULTS` only, even for a draft that names a seller, and no
+  validation.
 
 ### Fixed
 
@@ -21,9 +30,25 @@ version numbers promise.
   `expected_updated_at`, could both succeed, the second silently overwriting the
   first: the freshness check ran without a row lock. The check now runs on the
   locked row, so the second update gets `409`. A test on PostgreSQL holds this.
+  The same race in the line endpoint is closed the same way.
+- A staff user with invoice permissions but no line-item permissions could save
+  a new invoice in the admin while the lines they entered were silently dropped.
 
 ### Changed
 
+- One seller-defaults rule for every way of creating a draft: the named
+  seller's profile, or `SELLER_DEFAULTS` without a seller, never mixed; explicit
+  values win, blank strings included. `create_draft` applies it, and the admin
+  already did. **The JSON API's create endpoint now applies seller defaults**,
+  which it did not before: fields a client leaves out are filled from the
+  defaults. Send an empty string to keep a field empty.
+- Lines are part of the invoice: the invoice's own permissions now decide
+  everywhere who may edit them. The admin's line inline no longer checks the
+  line-item permissions, and `policy.ADJUST` no longer includes them, matching
+  what the JSON API and the services already did. **This widens access** for
+  installations that granted invoice change permission but withheld line-item
+  permissions to keep users from editing lines; withhold invoice change
+  permission instead.
 - Access rules for outgoing invoices live in one new module,
   `django_xrechnung.policy`: named permission sets (`VIEW`, `CREATE`, `EDIT`,
   `FINALIZE`, `ADJUST`, `MANAGE_ALL`), `allowed()`, `require()`, and

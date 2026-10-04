@@ -28,11 +28,9 @@ VIEW = (f"{APP}.view_xrechnunginvoice",)
 CREATE = VIEW + (f"{APP}.add_xrechnunginvoice",)
 EDIT = VIEW + (f"{APP}.change_xrechnunginvoice",)
 FINALIZE = EDIT + (f"{APP}.finalize_xrechnunginvoice",)
-ADJUST = CREATE + (
-    f"{APP}.change_xrechnunginvoice",
-    f"{APP}.add_xrechnunglineitem",
-    f"{APP}.change_xrechnunglineitem",
-)
+# Lines are part of the invoice, so the invoice permissions cover them: there is
+# no separate line permission in any action.
+ADJUST = CREATE + (f"{APP}.change_xrechnunginvoice",)
 
 
 def allowed(user, action):

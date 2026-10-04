@@ -95,8 +95,11 @@ Creating and updating drafts
 ------------------------------
 
 POST a JSON object of invoice fields to ``api/invoices/create/``. The new draft
-belongs to the authenticated user. A successful creation returns ``201`` and an
-invoice object containing its ``id`` and ``updated_at`` timestamp.
+belongs to the authenticated user. It starts from seller defaults, as everywhere:
+the named ``seller``'s profile, or ``SELLER_DEFAULTS`` without one; fields you
+send, including empty strings, win (see :doc:`../how-to/seller-defaults`). A
+successful creation returns ``201`` and an invoice object containing its ``id``
+and ``updated_at`` timestamp.
 
 PATCH ``api/invoices/<pk>/update/`` with only the fields to change. A successful
 update returns ``200`` and the invoice object. Relations ``seller``, ``series``

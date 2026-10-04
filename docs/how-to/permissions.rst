@@ -1,10 +1,12 @@
 Give users access to invoices
 =============================
 
-For staff working in admin, grant the standard invoice and line-item view, add,
-change, and delete permissions according to their tasks. Also grant
-``django_xrechnung.finalize_xrechnunginvoice`` to users allowed to issue invoices.
-Finalization requires invoice change permission as well.
+For staff working in admin, grant the standard invoice view, add, change, and
+delete permissions according to their tasks. Lines are part of the invoice: the
+invoice permissions cover them, in the admin, the JSON API and the services, and
+the separate line-item permissions are not needed for editing an invoice. Also
+grant ``django_xrechnung.finalize_xrechnunginvoice`` to users allowed to issue
+invoices. Finalization requires invoice change permission as well.
 
 New admin invoices belong to their creator. Every supplied HTML, JSON, XML, and
 PDF view requires ``django_xrechnung.view_xrechnunginvoice`` and limits ordinary

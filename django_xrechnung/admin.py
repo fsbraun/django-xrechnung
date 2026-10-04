@@ -102,14 +102,20 @@ class XRechnungLineItemInline(UnitCodeWidgetMixin, admin.TabularInline):
     ]
     readonly_fields = ["line_total"]
 
+    # Lines are part of the invoice: the invoice's own permissions decide, as in
+    # the JSON API and the services, not separate line-item permissions.
+    def has_view_permission(self, request, obj=None):
+        return policy.allowed(request.user, policy.VIEW)
+
     def has_add_permission(self, request, obj=None):
-        return editable(obj) and super().has_add_permission(request, obj)
+        action = policy.CREATE if obj is None else policy.EDIT
+        return editable(obj) and policy.allowed(request.user, action)
 
     def has_change_permission(self, request, obj=None):
-        return editable(obj) and super().has_change_permission(request, obj)
+        return editable(obj) and policy.allowed(request.user, policy.EDIT)
 
     def has_delete_permission(self, request, obj=None):
-        return editable(obj) and super().has_delete_permission(request, obj)
+        return editable(obj) and policy.allowed(request.user, policy.EDIT)
 
 
 class XRechnungInstalmentInline(admin.TabularInline):

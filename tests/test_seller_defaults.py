@@ -5,7 +5,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 from django_xrechnung.defaults import get_seller_defaults
 from django_xrechnung.models import XRechnungInvoice
-from django_xrechnung.services import create_invoice, finalize_invoice
+from django_xrechnung.services import create_draft, create_invoice, finalize_invoice
 from tests.validation_helpers import accepted_validation
 
 from .test_admin import admin_url, form_data
@@ -78,13 +78,15 @@ def test_admin_submission_preserves_edits_and_blank_values(
 
 
 def test_creation_copies_defaults_and_explicit_values_win(accountant, seller_defaults):
-    invoice = create_invoice(
-        owner=accountant,
-        invoice_number="DEFAULTS-PYTHON",
-        invoice_date=date(2026, 9, 9),
-        supplier_name="Override",
-        supplier_vat_id="",
-        buyer_name="Buyer",
+    invoice = create_draft(
+        {
+            "owner": accountant,
+            "invoice_number": "DEFAULTS-PYTHON",
+            "invoice_date": date(2026, 9, 9),
+            "supplier_name": "Override",
+            "supplier_vat_id": "",
+            "buyer_name": "Buyer",
+        }
     )
     assert invoice.supplier_name == "Override"
     assert invoice.supplier_vat_id == ""
@@ -96,8 +98,12 @@ def test_creation_copies_defaults_and_explicit_values_win(accountant, seller_def
     invoice.save()
     invoice.refresh_from_db()
     assert invoice.supplier_city == "Berlin"
-    another = create_invoice(
-        invoice_number="DEFAULTS-NEXT", invoice_date=date(2026, 9, 9)
+    another = create_draft(
+        {
+            "invoice_number": "DEFAULTS-NEXT",
+            "invoice_date": date(2026, 9, 9),
+            "buyer_name": "Buyer",
+        }
     )
     assert another.supplier_city == "Bremen"
     assert another.owner_id is None
@@ -156,10 +162,115 @@ def test_invalid_defaults_fail_clearly(settings, defaults):
 def test_no_defaults_preserves_model_creation_behavior(settings):
     settings.DJANGO_XRECHNUNG = {}
     assert get_seller_defaults() == {}
-    invoice = create_invoice(
-        invoice_number="NO-DEFAULTS",
-        invoice_date=date(2026, 9, 9),
-        supplier_name="Explicit Seller",
+    invoice = create_draft(
+        {
+            "invoice_number": "NO-DEFAULTS",
+            "invoice_date": date(2026, 9, 9),
+            "supplier_name": "Explicit Seller",
+            "buyer_name": "Buyer",
+        }
     )
     assert invoice.supplier_name == "Explicit Seller"
     assert invoice.currency == "EUR"
+
+
+# One rule for every way of creating a draft
+
+
+def profile(name, city, **extra):
+    from django_xrechnung.models import SellerProfile
+
+    return SellerProfile.objects.create(
+        name=name, supplier_name=f"{name} GmbH", supplier_city=city, **extra
+    )
+
+
+def test_a_named_seller_supplies_its_own_defaults_not_the_settings(seller_defaults):
+    seller = profile("Nord", "Hamburg")
+    for reference in (seller, seller.pk):
+        invoice = create_draft(
+            {"seller": reference, "invoice_number": f"S-{reference!s:.8}",
+             "invoice_date": date(2026, 9, 9), "buyer_name": "Buyer"}
+        )
+        assert (invoice.supplier_name, invoice.supplier_city) == ("Nord GmbH", "Hamburg")
+        # The profile leaves these empty, and the setting is not mixed in.
+        assert invoice.payment_terms == ""
+
+
+def test_profile_changes_never_reach_existing_drafts(seller_defaults):
+    seller = profile("Nord", "Hamburg")
+    invoice = create_draft(
+        {"seller": seller, "invoice_number": "S-1",
+         "invoice_date": date(2026, 9, 9), "buyer_name": "Buyer"}
+    )
+    seller.supplier_city = "Kiel"
+    seller.save()
+    invoice.refresh_from_db()
+    assert invoice.supplier_city == "Hamburg"
+
+
+def test_every_way_of_creating_a_draft_starts_from_the_same_defaults(
+    client, accountant, seller_defaults
+):
+    """Admin, Python and the JSON API: one seller, one set of defaults."""
+    import json
+
+    from django.urls import reverse
+
+    from django_xrechnung.models import SellerMembership
+
+    seller = profile("Nord", "Hamburg", payment_terms="14 Tage netto")
+    SellerMembership.objects.create(seller=seller, user=accountant)
+    client.force_login(accountant)
+    fields = ("supplier_name", "supplier_city", "payment_terms", "supplier_street")
+
+    # The admin prefills from the only seller this user may issue for.
+    form = client.get(admin_url("add")).context["adminform"].form
+    admin = {field: form[field].value() or "" for field in fields}
+
+    python = create_draft(
+        {"seller": seller, "invoice_number": "PY-1",
+         "invoice_date": date(2026, 9, 9), "buyer_name": "Buyer"}
+    )
+    response = client.post(
+        reverse("django_xrechnung:api_invoice_create"),
+        json.dumps({"seller": seller.pk, "invoice_number": "API-1",
+                    "invoice_date": "2026-09-09", "buyer_name": "Buyer"}),
+        content_type="application/json",
+    )
+    assert response.status_code == 201, response.content
+    api = XRechnungInvoice.objects.get(invoice_number="API-1")
+
+    expected = {field: getattr(seller, field) for field in fields}
+    assert admin == expected
+    assert {field: getattr(python, field) for field in fields} == expected
+    assert {field: getattr(api, field) for field in fields} == expected
+
+
+def test_without_a_seller_every_way_uses_the_setting(client, accountant, seller_defaults):
+    import json
+
+    from django.urls import reverse
+
+    client.force_login(accountant)
+    response = client.post(
+        reverse("django_xrechnung:api_invoice_create"),
+        json.dumps({"invoice_number": "API-1", "invoice_date": "2026-09-09",
+                    "buyer_name": "Buyer", "payment_terms": ""}),
+        content_type="application/json",
+    )
+    assert response.status_code == 201, response.content
+    api = XRechnungInvoice.objects.get(invoice_number="API-1")
+    assert api.supplier_name == seller_defaults["supplier_name"]
+    # Explicit values win over defaults, blank ones included.
+    assert api.payment_terms == ""
+
+
+def test_create_invoice_is_deprecated_and_keeps_its_old_behaviour(seller_defaults):
+    seller = profile("Nord", "Hamburg")
+    with pytest.warns(DeprecationWarning, match="create_draft"):
+        invoice = create_invoice(
+            seller=seller, invoice_number="OLD-1", invoice_date=date(2026, 9, 9)
+        )
+    # As before: the setting's defaults, even though a seller is named.
+    assert invoice.supplier_name == seller_defaults["supplier_name"]
