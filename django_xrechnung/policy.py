@@ -41,40 +41,49 @@ def allowed(user, action):
 def require(user, action, invoice=None):
     """Raise ``PermissionDenied`` unless ``user`` may perform ``action``.
 
-    With an ``invoice``, the user must also be able to see it. Both failures are
-    the same exception, so a caller cannot tell a forbidden invoice from one it is
-    not allowed to know about.
+    With an ``invoice``, the user must also be able to see it, in the database the
+    invoice was loaded from: the same primary key may name a different invoice in
+    another database. Both failures are the same exception, so a caller cannot tell
+    a forbidden invoice from one it is not allowed to know about.
     """
     if not allowed(user, action):
         raise PermissionDenied
     if invoice is not None:
         from .models import XRechnungInvoice
 
-        visible = XRechnungInvoice.objects.visible_to(user).filter(pk=invoice.pk)
+        invoices = XRechnungInvoice.objects
+        if invoice._state.db:
+            invoices = invoices.using(invoice._state.db)
+        visible = invoices.visible_to(user).filter(pk=invoice.pk)
         if not visible.exists():
             raise PermissionDenied
 
 
-def check_references(user, values):
+def check_references(user, values, using=None):
     """Refuse a seller, series or preceding invoice the user may not use.
 
-    The admin offers only these same querysets as choices. A reference that does
-    not exist and one that belongs to someone else get the same answer, so the
-    response cannot be used to find out which ids exist.
+    ``using`` is the database the operation writes to. The admin offers only these
+    same querysets as choices. A reference that does not exist and one that
+    belongs to someone else get the same answer, so the response cannot be used
+    to find out which ids exist.
     """
     from .models import InvoiceNumberSeries, SellerProfile, XRechnungInvoice
 
+    def on(model):
+        # In the operation's own database: an id means nothing without it.
+        return model.objects.using(using) if using else model.objects
+
     usable = {
         "seller_id": (
-            SellerProfile.objects.usable_by(user),
+            on(SellerProfile).usable_by(user),
             _("Select a seller you may issue invoices for."),
         ),
         "series_id": (
-            InvoiceNumberSeries.objects.usable_by(user),
+            on(InvoiceNumberSeries).usable_by(user),
             _("Select a number series you may use."),
         ),
         "preceding_invoice_id": (
-            XRechnungInvoice.objects.adjustable_by(user),
+            on(XRechnungInvoice).adjustable_by(user),
             _("Select a finalized invoice you may adjust."),
         ),
     }

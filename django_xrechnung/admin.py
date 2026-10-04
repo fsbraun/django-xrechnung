@@ -612,6 +612,8 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         permissions=["change"],
     )
     def finalize_selected(self, request, queryset):
+        # Said up front, also for a selection this user cannot see. The service
+        # enforces the same rule for every invoice below regardless.
         if not policy.allowed(request.user, policy.FINALIZE):
             self.message_user(
                 request, _("Finalize permission required."), messages.ERROR
@@ -634,7 +636,13 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             return
         for invoice in selected:
             try:
-                finalize_invoice(invoice)
+                finalize_invoice(invoice, actor=request.user)
+            except PermissionDenied:
+                # The same for every invoice, so said once.
+                self.message_user(
+                    request, _("Finalize permission required."), messages.ERROR
+                )
+                return
             except (ValidationError, ValidatorUnavailable, PDFUnavailable) as exc:
                 detail = (
                     "; ".join(exc.messages)

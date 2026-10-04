@@ -21,6 +21,12 @@ version numbers promise.
   lines exactly as the admin does. `create_adjustment` takes an optional
   `actor` and a primary key as well as an invoice; the admin's adjust view now
   passes the user.
+- `services.finalize_invoice()` takes an optional `actor` and a primary key as
+  well as an invoice. With an actor it checks the finalize permissions and the
+  invoice's visibility on the locked row, before anything else. The admin's
+  finalize action, the review page and the JSON API now pass the user instead of
+  checking on their own, so every write path, from creating a draft to issuing
+  it, goes through a service that applies `policy`.
 
 ### Deprecated
 
@@ -28,6 +34,22 @@ version numbers promise.
   `DeprecationWarning` and keeps its old behaviour until it is removed in 0.6:
   `SELLER_DEFAULTS` only, even for a draft that names a seller, and no
   validation.
+
+### Security
+
+- JSON API idempotency keys, on draft creation since 0.3.0 and on the new
+  adjust endpoint: two requests with the same key arriving together could both
+  create an invoice, because the key was looked up before the transaction and
+  recorded after it. The key is now claimed in the same transaction that
+  creates the invoice, so the second request waits and returns the first one's
+  result. A replay also returned the stored invoice to a user who could no
+  longer see it, for example after leaving a seller; it now answers `404`.
+- Access checks in the new `policy` module looked up invoices and references in
+  the default database while services worked in the invoice's own. With the
+  app's tables in several databases, the same primary key in another database
+  could authorize a change. `require()` now checks in the invoice's database and
+  `check_references()` in the operation's. Not in any released version: it came
+  with this release's refactoring; the released API looked in the right place.
 
 ### Fixed
 

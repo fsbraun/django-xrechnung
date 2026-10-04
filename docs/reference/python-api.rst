@@ -65,13 +65,21 @@ calculations they build on are under `Rules`_.
    Raised by ``update_draft`` and ``replace_lines`` when ``expected_updated_at``
    no longer matches.
 
-.. py:function:: django_xrechnung.services.finalize_invoice(invoice)
+.. py:function:: django_xrechnung.services.finalize_invoice(invoice, *, actor=None)
 
-   Reload a saved invoice and its lines under a transaction lock, validate,
-   freeze calculated values, generate the selected XML and PDF, and store both with the KoSIT report. Returns the refreshed
-   invoice. Save pending changes before calling. Repeated calls on a finalized
-   invoice return its stored artifacts. Caller authorization is the integration's
-   responsibility.
+   Lock a saved invoice, given as the invoice or its primary key, and its lines,
+   validate, freeze calculated values, generate the selected XML and PDF, and store
+   both with the KoSIT report. Returns the refreshed invoice. Save pending changes
+   before calling. Repeated calls on a finalized invoice return its stored
+   artifacts.
+
+   Without ``actor`` this is trusted code. With ``actor``, it requires
+   ``policy.FINALIZE`` and that the user can see the invoice, checked on the
+   locked row before anything else, including before a finalized invoice's
+   stored artifacts are returned. An invisible or missing invoice raises
+   ``PermissionDenied``; without ``actor``, a missing one raises
+   ``XRechnungInvoice.DoesNotExist``. The admin, the review pages and the JSON
+   API all pass the user.
 
    Invalid invoice data or KoSIT rejection raises Django ``ValidationError``.
    Unavailable validator tooling raises ``django_xrechnung.validation.ValidatorUnavailable``;
@@ -130,14 +138,16 @@ documents have their own permissions and are not covered.
 .. py:function:: django_xrechnung.policy.require(user, action, invoice=None)
 
    Raise ``PermissionDenied`` unless ``user`` may perform ``action`` and, when
-   given, can see ``invoice``. Both failures raise the same exception, so callers
-   do not reveal whether an invisible invoice exists.
+   given, can see ``invoice``, checked in the database the invoice was loaded
+   from. Both failures raise the same exception, so callers do not reveal whether
+   an invisible invoice exists.
 
-.. py:function:: django_xrechnung.policy.check_references(user, values)
+.. py:function:: django_xrechnung.policy.check_references(user, values, using=None)
 
    Raise ``ValidationError`` for any ``seller_id``, ``series_id`` or
    ``preceding_invoice_id`` in ``values`` that ``user`` may not use, keyed by field
-   name. A missing id and a forbidden one get the same message.
+   name, looked up in the ``using`` database, the one the operation writes to. A
+   missing id and a forbidden one get the same message.
 
 Validation
 ----------

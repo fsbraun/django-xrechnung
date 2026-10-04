@@ -67,10 +67,8 @@ class InvoiceNumberSeriesQuerySet(models.QuerySet):
         issue for the seller may draw from it. The legacy series has no seller and
         is shared, as it always was.
         """
-        return self.filter(
-            models.Q(seller__in=SellerProfile.objects.usable_by(user))
-            | models.Q(seller__isnull=True)
-        )
+        sellers = SellerProfile.objects.using(self.db).usable_by(user)
+        return self.filter(models.Q(seller__in=sellers) | models.Q(seller__isnull=True))
 
 
 class SellerProfile(models.Model):

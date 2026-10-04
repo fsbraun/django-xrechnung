@@ -86,6 +86,12 @@ jobs:
         run: python -m pytest tests/test_routed_database.py -q
         env:
           DJANGO_SETTINGS_MODULE: tests.settings_routed
+      # The same primary key in two databases: access checks must look where the
+      # operation works.
+      - name: Two databases with the same tables
+        run: python -m pytest tests/test_multiple_databases.py -q
+        env:
+          DJANGO_SETTINGS_MODULE: tests.settings_two_databases
       # tests/test_translations.py checks the catalogue is complete and compiled;
       # this checks it still covers the strings the code marks today, which needs
       # xgettext and so cannot live in the test suite.

@@ -149,8 +149,13 @@ For creation retries, send an ``Idempotency-Key`` header of at most 200
 characters. Once a creation has succeeded, reusing its key as the same user
 returns the associated invoice with ``200``. This returns the invoice's current
 representation; it does not compare the new body with the original request.
-Use a new key for each intended new invoice. Other write endpoints do not use
-this header.
+Use a new key for each intended new invoice. The key is claimed in the same
+transaction that creates the invoice, so two requests with one key arriving at
+the same time also create a single invoice: the second waits for the first and
+then receives its result. A request that fails leaves the key unused. A replay
+returns the invoice only while the user may still see it, and ``404``
+otherwise. Creation and adjustment use this header; other write endpoints do
+not.
 
 On PATCH and line replacement, optionally include ``expected_updated_at`` with
 the exact timestamp from a previous write response. A different timestamp

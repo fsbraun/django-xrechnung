@@ -201,3 +201,39 @@ def test_admin_add_form_ignores_a_forged_correction(client, accountant, invoice,
         None,
         "",
     )
+
+
+# Idempotent replays
+
+
+def test_a_replay_is_refused_once_the_draft_is_out_of_reach(
+    django_user_model, invoice_factory, issue
+):
+    """Replaying a key must not hand back what the user may no longer see."""
+    from django_xrechnung.models import SellerMembership, SellerProfile
+
+    owner = api_user(django_user_model, "owner")
+    member = api_user(django_user_model, "member")
+    seller = SellerProfile.objects.create(name="Shared")
+    membership = SellerMembership.objects.create(seller=seller, user=member)
+    issued = issue(invoice_factory(owner=owner, seller=seller))
+    client = Client()
+    client.force_login(member)
+    first = adjust(client, issued.pk, HTTP_IDEMPOTENCY_KEY="k-1")
+    assert first.status_code == 201, first.content
+    membership.delete()
+    again = adjust(client, issued.pk, HTTP_IDEMPOTENCY_KEY="k-1")
+    assert again.status_code == 404
+    assert str(first.json()["id"]) not in again.content.decode()
+
+
+def test_a_create_replay_is_refused_once_the_draft_is_out_of_reach(
+    django_user_model, client_for, writer
+):
+    first = create(client_for, invoice_number="R-1", HTTP_IDEMPOTENCY_KEY="c-1")
+    assert first.status_code == 201
+    draft = XRechnungInvoice.objects.get(pk=first.json()["id"])
+    draft.owner = api_user(django_user_model, "new-owner")
+    draft.save()
+    again = create(client_for, invoice_number="R-1", HTTP_IDEMPOTENCY_KEY="c-1")
+    assert again.status_code == 404
