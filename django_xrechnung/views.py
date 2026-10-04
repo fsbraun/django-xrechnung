@@ -5,7 +5,7 @@ from datetime import date
 from functools import wraps
 
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
-from django.core.exceptions import FieldDoesNotExist, ValidationError
+from django.core.exceptions import FieldDoesNotExist, PermissionDenied, ValidationError
 from django.core.paginator import InvalidPage, Paginator
 from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -362,13 +362,14 @@ def download(request, pk, extension):
 @require_POST
 @api_permission
 def invoice_finalize(request, pk):
+    # Looked up here as well, to render the review page with any errors.
     invoice = get_object_or_404(invoices_for(request.user), pk=pk)
-    if not policy.allowed(request.user, policy.FINALIZE):
+    try:
+        finalize_invoice(invoice, actor=request.user)
+    except PermissionDenied:
         return JsonResponse(
             {"error": "Change and finalize permissions required"}, status=403
         )
-    try:
-        finalize_invoice(invoice)
     except ValidationError as exc:
         errors = (
             [

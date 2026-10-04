@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: django-xrechnung 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-03 22:36+0000\n"
+"POT-Creation-Date: 2026-10-03 23:38+0000\n"
 "PO-Revision-Date: 2026-09-11 00:00+0200\n"
 "Last-Translator: django-xrechnung contributors\n"
 "Language-Team: German\n"
@@ -41,11 +41,11 @@ msgstr "Rechnungsdatum"
 msgid "Adjustment reason"
 msgstr "Berichtigungsgrund"
 
-#: django_xrechnung/admin.py:182
+#: django_xrechnung/admin.py:188
 msgid "Output format"
 msgstr "Ausgabeformat"
 
-#: django_xrechnung/admin.py:188
+#: django_xrechnung/admin.py:194
 msgid ""
 "Sets the XML syntax, profile and PDF together. Only these combinations can "
 "be issued."
@@ -53,109 +53,113 @@ msgstr ""
 "Legt XML-Syntax, Profil und PDF gemeinsam fest. Nur diese Kombinationen "
 "können ausgestellt werden."
 
-#: django_xrechnung/admin.py:254
+#: django_xrechnung/admin.py:260
 msgid "Invoice details"
 msgstr "Rechnungsdetails"
 
-#: django_xrechnung/admin.py:272
+#: django_xrechnung/admin.py:278
 msgid "Adjustment"
 msgstr "Berichtigung"
 
-#: django_xrechnung/admin.py:276
-msgid "Required for credit notes and corrected invoices."
-msgstr "Erforderlich für Gutschriften und berichtigte Rechnungen."
+#: django_xrechnung/admin.py:282
+msgid ""
+"This draft credits or corrects the invoice shown. Create such drafts with "
+"the action on the finalized invoice."
+msgstr ""
+"Dieser Entwurf schreibt die angezeigte Rechnung gut oder korrigiert sie. "
+"Solche Entwürfe erstellen Sie mit der Aktion an der abgeschlossenen Rechnung."
 
-#: django_xrechnung/admin.py:280 django_xrechnung/admin.py:646
+#: django_xrechnung/admin.py:288 django_xrechnung/admin.py:674
 msgid "Supplier details"
 msgstr "Verkäuferdetails"
 
-#: django_xrechnung/admin.py:291
+#: django_xrechnung/admin.py:299
 msgid "Supplier address"
 msgstr "Verkäuferanschrift"
 
-#: django_xrechnung/admin.py:302
+#: django_xrechnung/admin.py:310
 msgid "Supplier contact and routing"
 msgstr "Verkäuferkontakt und Adressierung"
 
-#: django_xrechnung/admin.py:314
+#: django_xrechnung/admin.py:322
 msgid "Buyer details"
 msgstr "Käuferdetails"
 
-#: django_xrechnung/admin.py:329
+#: django_xrechnung/admin.py:337
 msgid "References"
 msgstr "Referenzen"
 
-#: django_xrechnung/admin.py:341
+#: django_xrechnung/admin.py:349
 msgid "Optional paperwork this invoice belongs to."
 msgstr "Optionale Vorgänge, zu denen diese Rechnung gehört."
 
-#: django_xrechnung/admin.py:345
+#: django_xrechnung/admin.py:353
 msgid "Delivery"
 msgstr "Lieferung"
 
-#: django_xrechnung/admin.py:357
+#: django_xrechnung/admin.py:365
 msgid "Where the goods or services went, if not the buyer's address."
 msgstr ""
 "Wohin die Lieferung oder Leistung ging, falls abweichend von der Anschrift "
 "des Käufers."
 
-#: django_xrechnung/admin.py:362 django_xrechnung/admin.py:673
+#: django_xrechnung/admin.py:370 django_xrechnung/admin.py:701
 msgid "Payment"
 msgstr "Zahlung"
 
-#: django_xrechnung/admin.py:380
+#: django_xrechnung/admin.py:388
 msgid "Tax and totals"
 msgstr "Steuer und Summen"
 
-#: django_xrechnung/admin.py:393 django_xrechnung/inbound_admin.py:56
+#: django_xrechnung/admin.py:401 django_xrechnung/inbound_admin.py:56
 msgid "Metadata"
 msgstr "Metadaten"
 
-#: django_xrechnung/admin.py:449
+#: django_xrechnung/admin.py:459
 msgid "Draft created. Review lines and payment details before finalizing."
 msgstr ""
 "Entwurf erstellt. Prüfen Sie Positionen und Zahlungsdaten vor dem Abschluss."
 
-#: django_xrechnung/admin.py:462 django_xrechnung/admin.py:481
-#: django_xrechnung/admin.py:578
+#: django_xrechnung/admin.py:472 django_xrechnung/admin.py:491
+#: django_xrechnung/admin.py:606
 msgid "Create credit note or corrected invoice"
 msgstr "Gutschrift oder berichtigte Rechnung erstellen"
 
-#: django_xrechnung/admin.py:494
+#: django_xrechnung/admin.py:504
 msgid "Select one finalized invoice or corrected invoice."
 msgstr "Wählen Sie eine abgeschlossene oder berichtigte Rechnung aus."
 
-#: django_xrechnung/admin.py:555
+#: django_xrechnung/admin.py:583
 msgid "Documents"
 msgstr "Dokumente"
 
-#: django_xrechnung/admin.py:558
+#: django_xrechnung/admin.py:586
 msgid "Save the invoice and its lines first."
 msgstr "Speichern Sie zuerst die Rechnung und ihre Positionen."
 
-#: django_xrechnung/admin.py:562
+#: django_xrechnung/admin.py:590
 msgid "Review and finalize invoice"
 msgstr "Rechnung prüfen und abschließen"
 
-#: django_xrechnung/admin.py:567
+#: django_xrechnung/admin.py:595
 #: django_xrechnung/templates/django_xrechnung/invoice_detail.html:157
 msgid "Download XML"
 msgstr "XML herunterladen"
 
-#: django_xrechnung/admin.py:569
+#: django_xrechnung/admin.py:597
 #: django_xrechnung/templates/django_xrechnung/invoice_detail.html:158
 msgid "Download PDF"
 msgstr "PDF herunterladen"
 
-#: django_xrechnung/admin.py:583
+#: django_xrechnung/admin.py:611
 msgid "Validate and finalize selected invoices"
 msgstr "Ausgewählte Rechnungen prüfen und abschließen"
 
-#: django_xrechnung/admin.py:589
+#: django_xrechnung/admin.py:617
 msgid "Finalize permission required."
 msgstr "Berechtigung zum Abschließen erforderlich."
 
-#: django_xrechnung/admin.py:600
+#: django_xrechnung/admin.py:628
 #, python-format
 msgid ""
 "Select at most %(limit)s invoices: each one is validated and rendered while "
@@ -164,16 +168,16 @@ msgstr ""
 "Wählen Sie höchstens %(limit)s Rechnungen aus: jede wird geprüft und "
 "erzeugt, während Sie warten."
 
-#: django_xrechnung/admin.py:622
+#: django_xrechnung/admin.py:650
 #, python-format
 msgid "%(number)s: finalized. XML and PDF are available."
 msgstr "%(number)s: abgeschlossen. XML und PDF sind verfügbar."
 
-#: django_xrechnung/admin.py:657
+#: django_xrechnung/admin.py:685
 msgid "Address and contact"
 msgstr "Adresse und Kontakt"
 
-#: django_xrechnung/admin.py:728 django_xrechnung/models.py:246
+#: django_xrechnung/admin.py:756 django_xrechnung/models.py:246
 #: django_xrechnung/models.py:845 django_xrechnung/models.py:1027
 #: django_xrechnung/models.py:1146 django_xrechnung/models.py:1227
 #: django_xrechnung/seller_models.py:365
@@ -182,19 +186,19 @@ msgstr "Adresse und Kontakt"
 msgid "Invoice"
 msgstr "Rechnung"
 
-#: django_xrechnung/admin.py:730
+#: django_xrechnung/admin.py:758
 msgid "Item details"
 msgstr "Positionsdetails"
 
-#: django_xrechnung/admin.py:734
+#: django_xrechnung/admin.py:762
 msgid "Pricing and tax"
 msgstr "Preis und Steuer"
 
-#: django_xrechnung/admin.py:798
+#: django_xrechnung/admin.py:826
 msgid "Numbering"
 msgstr "Nummerierung"
 
-#: django_xrechnung/admin.py:802
+#: django_xrechnung/admin.py:830
 #, python-brace-format
 msgid ""
 "The pattern accepts {code}, {year} and {counter}, for example {code}-{year}-"
@@ -240,23 +244,40 @@ msgstr "Diese %(what)s-Felder können nicht geschrieben werden: %(names)s."
 msgid "expected_updated_at must be an ISO 8601 timestamp."
 msgstr "expected_updated_at muss ein ISO-8601-Zeitstempel sein."
 
-#: django_xrechnung/api.py:209
+#: django_xrechnung/api.py:203
 msgid "The invoice changed since you last read it."
 msgstr "Die Rechnung hat sich geändert, seit Sie sie zuletzt gelesen haben."
 
-#: django_xrechnung/api.py:232
+#: django_xrechnung/api.py:226
 msgid "Idempotency-Key is too long."
 msgstr "Idempotency-Key ist zu lang."
 
-#: django_xrechnung/api.py:304
+#: django_xrechnung/api.py:264
+msgid ""
+"Create credit notes and corrected invoices with POST api/invoices/<id>/"
+"adjust/, on the invoice they adjust."
+msgstr ""
+"Erstellen Sie Gutschriften und korrigierte Rechnungen mit POST api/invoices/"
+"<id>/adjust/ auf der zu korrigierenden Rechnung."
+
+#: django_xrechnung/api.py:302
+#, python-format
+msgid "These adjustment fields are required: %(names)s."
+msgstr "Diese Felder sind für eine Korrektur erforderlich: %(names)s."
+
+#: django_xrechnung/api.py:311
+msgid "Send the date as YYYY-MM-DD."
+msgstr "Senden Sie das Datum als JJJJ-MM-TT."
+
+#: django_xrechnung/api.py:358
 msgid "Send {\"lines\": [...]}."
 msgstr "Senden Sie {\"lines\": [...]}."
 
-#: django_xrechnung/api.py:320
+#: django_xrechnung/api.py:362
 msgid "Each line must be a JSON object."
 msgstr "Jede Position muss ein JSON-Objekt sein."
 
-#: django_xrechnung/api.py:327
+#: django_xrechnung/api.py:369
 #, python-format
 msgid "A line is missing a required field: %(error)s"
 msgstr "Einer Position fehlt ein erforderliches Feld: %(error)s"
@@ -1327,7 +1348,7 @@ msgstr "Verweisen Sie auf eine abgeschlossene oder eine berichtigte Rechnung."
 msgid "The adjustment must not predate its preceding invoice."
 msgstr "Die Korrektur darf nicht vor der zugehörigen Vorrechnung liegen."
 
-#: django_xrechnung/models.py:786 django_xrechnung/services.py:180
+#: django_xrechnung/models.py:786 django_xrechnung/services.py:280
 msgid "Finalized invoices cannot be edited."
 msgstr "Abgeschlossene Rechnungen können nicht bearbeitet werden."
 
@@ -1688,15 +1709,15 @@ msgstr ""
 "Geben Sie eine Rechnungsnummer an oder weisen Sie der Rechnung einen "
 "Verkäufer mit einem Standard-Nummernkreis zu."
 
-#: django_xrechnung/policy.py:72
+#: django_xrechnung/policy.py:70
 msgid "Select a seller you may issue invoices for."
 msgstr "Wählen Sie einen Verkäufer, für den Sie Rechnungen ausstellen dürfen."
 
-#: django_xrechnung/policy.py:76
+#: django_xrechnung/policy.py:74
 msgid "Select a number series you may use."
 msgstr "Wählen Sie einen Nummernkreis, den Sie verwenden dürfen."
 
-#: django_xrechnung/policy.py:80
+#: django_xrechnung/policy.py:78
 msgid "Select a finalized invoice you may adjust."
 msgstr "Wählen Sie eine abgeschlossene Rechnung, die Sie korrigieren dürfen."
 
@@ -2032,25 +2053,40 @@ msgstr "Diese Rechnung existiert nicht mehr."
 msgid "Supply a seller profile."
 msgstr "Geben Sie ein Verkäuferprofil an."
 
-#: django_xrechnung/services.py:109
+#: django_xrechnung/services.py:119
 #, python-format
 msgid "These fields cannot be set on a draft: %(names)s."
 msgstr "Diese Felder können in einem Entwurf nicht gesetzt werden: %(names)s."
 
-#: django_xrechnung/services.py:214
+#: django_xrechnung/services.py:149
+msgid ""
+"Create credit notes and corrected invoices with create_adjustment, which "
+"copies the invoice they adjust."
+msgstr ""
+"Erstellen Sie Gutschriften und korrigierte Rechnungen mit create_adjustment, "
+"das die zu korrigierende Rechnung kopiert."
+
+#: django_xrechnung/services.py:206
+msgid ""
+"The document type and the invoice it adjusts cannot be changed on a draft."
+msgstr ""
+"Die Belegart und die korrigierte Rechnung können in einem Entwurf nicht "
+"geändert werden."
+
+#: django_xrechnung/services.py:329
 msgid "Only finalized invoices can be credited or corrected."
 msgstr ""
 "Nur abgeschlossene Rechnungen können gutgeschrieben oder berichtigt werden."
 
-#: django_xrechnung/services.py:218
+#: django_xrechnung/services.py:333
 msgid "Choose credit note (381) or corrected invoice (384)."
 msgstr "Wählen Sie Gutschrift (381) oder berichtigte Rechnung (384)."
 
-#: django_xrechnung/services.py:302
+#: django_xrechnung/services.py:417
 msgid "Only outbound invoice drafts can be finalized."
 msgstr "Nur ausgehende Rechnungsentwürfe können abgeschlossen werden."
 
-#: django_xrechnung/services.py:380
+#: django_xrechnung/services.py:495
 msgid "The embedded invoice does not match the validated document."
 msgstr ""
 "Die eingebettete Rechnung stimmt nicht mit dem geprüften Dokument überein."

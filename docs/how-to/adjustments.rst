@@ -31,6 +31,11 @@ Create and review in admin
    enter the refund recipient's German IBAN and a refund due date or terms.
 5. Use the ordinary review and finalization workflow, then download the XML and PDF.
 
+This action is the only way to create a credit note or corrected invoice in the
+admin: the ordinary **Add** form creates invoices (380) only. On the draft, the
+document type and the original invoice are shown but cannot be changed; the
+reason can.
+
 Creating the draft requires invoice view/add/change permissions, plus access to
 the original invoice. Finalization separately requires
 invoice change and finalize permissions. The new draft inherits the original's
@@ -45,7 +50,7 @@ Python integration
    from django_xrechnung.services import create_adjustment, finalize_invoice
 
    credit = create_adjustment(
-       original,  # A saved, finalized invoice accessible to your caller.
+       original,  # A finalized invoice, or its primary key.
        invoice_number="CN-2026-001",
        invoice_date=date(2026, 9, 10),
        invoice_type="381",  # Use "384" for a corrected invoice.
@@ -57,6 +62,13 @@ Python integration
    credit.due_date = date(2026, 10, 10)
    credit.save()
    credit = finalize_invoice(credit)
+
+Pass ``actor=request.user`` to act as that user: it then requires the invoice
+view, add and change permissions and an original the user can see, and refuses
+anything else with ``PermissionDenied``. The admin and the JSON API's
+``api/invoices/<pk>/adjust/`` endpoint work this way. ``create_adjustment`` is
+the only way to create a credit note or corrected invoice in Python:
+``create_draft`` refuses them.
 
 The helper reads the persisted source, copies editable business data and lines
 atomically, and returns a saved draft with recalculated totals. It does not copy

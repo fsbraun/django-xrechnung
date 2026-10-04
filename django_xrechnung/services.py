@@ -142,12 +142,21 @@ def create_draft(values, *, actor=None, using=None):
     if actor is not None:
         policy.require(actor, policy.CREATE)
     values = _draft_values(values, allow_owner=actor is None)
+    if values.get("invoice_type", "380") != "380" or values.get("preceding_invoice_id"):
+        raise ValidationError(
+            {
+                "invoice_type": _(
+                    "Create credit notes and corrected invoices with "
+                    "create_adjustment, which copies the invoice they adjust."
+                )
+            }
+        )
+    using = using or router.db_for_write(XRechnungInvoice)
     if actor is not None:
         # Before any profile is read: a seller the actor may not use contributes
         # nothing, not even its defaults.
-        policy.check_references(actor, values)
+        policy.check_references(actor, values, using=using)
         values["owner_id"] = actor.pk
-    using = using or router.db_for_write(XRechnungInvoice)
     seller = None
     if values.get("seller_id") is not None:
         seller = SellerProfile.objects.using(using).filter(pk=values["seller_id"]).first()
@@ -183,8 +192,25 @@ def update_draft(invoice, values, *, actor=None, expected_updated_at=None):
     values = _draft_values(values)
     with transaction.atomic(using=using):
         current = _locked_draft(invoice, using, actor, expected_updated_at)
+        # What kind of document this is, and which invoice it adjusts, are fixed
+        # when the draft is created: create_adjustment copied that invoice.
+        changed = [
+            name
+            for name in ("invoice_type", "preceding_invoice_id")
+            if name in values and values[name] != getattr(current, name)
+        ]
+        if changed:
+            raise ValidationError(
+                {
+                    name.removesuffix("_id"): _(
+                        "The document type and the invoice it adjusts cannot be "
+                        "changed on a draft."
+                    )
+                    for name in changed
+                }
+            )
         if actor is not None:
-            policy.check_references(actor, values)
+            policy.check_references(actor, values, using=using)
         for name, value in values.items():
             setattr(current, name, value)
         current.full_clean()
@@ -256,13 +282,27 @@ def _locked_draft(invoice, using, actor, expected_updated_at):
 
 
 def create_adjustment(
-    source, *, invoice_number, invoice_date, invoice_type, adjustment_reason
+    source,
+    *,
+    invoice_number,
+    invoice_date,
+    invoice_type,
+    adjustment_reason,
+    actor=None,
 ):
     """Copy a persisted finalized invoice into a new credit/correction draft.
 
-    Trusted Python API: callers enforce access and creation permissions. Amounts
-    remain positive. Credit drafts require explicit refund payment instructions.
+    The only way to create a credit note (381) or corrected invoice (384):
+    ``create_draft`` makes ordinary invoices. ``source`` is the invoice being
+    adjusted, or its primary key. Amounts remain positive. Credit drafts require
+    explicit refund payment instructions.
+
+    Without an ``actor`` this is trusted code. With one, act as that user: they
+    need the ``ADJUST`` permissions, and ``source`` must be an invoice they may
+    adjust; one they may not, and one that does not exist, both raise
+    ``PermissionDenied``.
     """
+    from . import policy
     from .models import (
         XRechnungCashDiscount,
         XRechnungInvoice,
@@ -270,9 +310,16 @@ def create_adjustment(
         XRechnungLineItem,
     )
 
-    using = source._state.db or router.db_for_write(XRechnungInvoice, instance=source)
+    if actor is not None:
+        policy.require(actor, policy.ADJUST)
+    using = _draft_database(source)
     with transaction.atomic(using=using):
-        source = XRechnungInvoice.objects.using(using).filter(pk=source.pk).first()
+        candidates = XRechnungInvoice.objects.using(using)
+        if actor is not None:
+            candidates = candidates.adjustable_by(actor)
+        source = candidates.filter(pk=getattr(source, "pk", source)).first()
+        if source is None and actor is not None:
+            raise PermissionDenied
         if (
             source is None
             or source.status != "finalized"
@@ -343,12 +390,17 @@ def create_adjustment(
         return draft
 
 
-def finalize_invoice(invoice):
+def finalize_invoice(invoice, *, actor=None):
     """Validate and store XML/PDF atomically. Repeated calls return the same artifacts.
 
-    Permissions belong to the caller (admin/view); trusted Python integrations can
-    call this service directly. No remote service receives invoice data.
+    ``invoice`` is an invoice or its primary key. Without an ``actor`` this is
+    trusted code. With one, act as that user: they need the ``FINALIZE``
+    permissions and must be able to see the invoice, checked on the locked row
+    before anything else, including before an already finalized invoice is
+    returned. An invoice they cannot see, or one that does not exist, raises
+    ``PermissionDenied``. No remote service receives invoice data.
     """
+    from . import policy
     from .artifacts import store_artifacts
     from .cii import PROFILES, render_cii, require_cii
     from .config import config
@@ -366,14 +418,25 @@ def finalize_invoice(invoice):
     from .ubl import render_ubl
     from .validation import VALIDATOR_LABEL, require_accepted, validate_generated
 
-    if not isinstance(invoice, XRechnungInvoice):
+    if not isinstance(invoice, (XRechnungInvoice, int)) or isinstance(invoice, bool):
         raise ValidationError(_("Only outbound invoice drafts can be finalized."))
+    if actor is not None:
+        policy.require(actor, policy.FINALIZE)
 
-    using = invoice._state.db or router.db_for_write(XRechnungInvoice, instance=invoice)
+    using = _draft_database(invoice)
     with transaction.atomic(using=using):
         current = (
-            XRechnungInvoice.objects.using(using).select_for_update().get(pk=invoice.pk)
+            XRechnungInvoice.objects.using(using)
+            .select_for_update()
+            .filter(pk=getattr(invoice, "pk", invoice))
+            .first()
         )
+        if current is None:
+            if actor is not None:
+                raise PermissionDenied
+            raise XRechnungInvoice.DoesNotExist(getattr(invoice, "pk", invoice))
+        if actor is not None:
+            policy.require(actor, policy.FINALIZE, current)
         if current.status == XRechnungInvoice.Status.FINALIZED:
             return current
         lines = list(

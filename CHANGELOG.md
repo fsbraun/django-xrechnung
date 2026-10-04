@@ -16,6 +16,17 @@ version numbers promise.
   The JSON API's create and update endpoints now call them.
 - `services.replace_lines()`: replace a draft's lines under the same lock and
   checks as `update_draft`. The JSON API's line endpoint now calls it.
+- `POST api/invoices/<pk>/adjust/` creates a credit note or corrected invoice
+  for invoice `pk` through `services.create_adjustment`, copying its parties and
+  lines exactly as the admin does. `create_adjustment` takes an optional
+  `actor` and a primary key as well as an invoice; the admin's adjust view now
+  passes the user.
+- `services.finalize_invoice()` takes an optional `actor` and a primary key as
+  well as an invoice. With an actor it checks the finalize permissions and the
+  invoice's visibility on the locked row, before anything else. The admin's
+  finalize action, the review page and the JSON API now pass the user instead of
+  checking on their own, so every write path, from creating a draft to issuing
+  it, goes through a service that applies `policy`.
 
 ### Deprecated
 
@@ -24,8 +35,30 @@ version numbers promise.
   `SELLER_DEFAULTS` only, even for a draft that names a seller, and no
   validation.
 
+### Security
+
+- JSON API idempotency keys, on draft creation since 0.3.0 and on the new
+  adjust endpoint: two requests with the same key arriving together could both
+  create an invoice, because the key was looked up before the transaction and
+  recorded after it. The key is now claimed in the same transaction that
+  creates the invoice, so the second request waits and returns the first one's
+  result. A replay also returned the stored invoice to a user who could no
+  longer see it, for example after leaving a seller; it now answers `404`.
+- Access checks in the new `policy` module looked up invoices and references in
+  the default database while services worked in the invoice's own. With the
+  app's tables in several databases, the same primary key in another database
+  could authorize a change. `require()` now checks in the invoice's database and
+  `check_references()` in the operation's. Not in any released version: it came
+  with this release's refactoring; the released API looked in the right place.
+
 ### Fixed
 
+- A well-formed but impossible date, such as `2026-02-30`, caused a server error
+  (500) instead of a field error (400): in the adjust endpoint's
+  `invoice_date`, and in `expected_updated_at` on the update and line endpoints,
+  where it has done so since 0.3.0. Django's date parsers raise for such dates
+  rather than returning nothing; both cases now get the same field error as any
+  other invalid date.
 - Two simultaneous JSON API updates of a draft, both sent with the same
   `expected_updated_at`, could both succeed, the second silently overwriting the
   first: the freshness check ran without a row lock. The check now runs on the
@@ -36,6 +69,18 @@ version numbers promise.
 
 ### Changed
 
+- **Breaking, JSON API:** `create/` no longer creates credit notes or corrected
+  invoices. An `invoice_type` other than `380`, or any `preceding_invoice`,
+  returns `400` pointing to `adjust/`, which also copies the lines the old way
+  left out. `update/` can no longer change a draft's `invoice_type` or
+  `preceding_invoice`. In Python, `create_draft` likewise makes ordinary
+  invoices only, and `update_draft` keeps the document type.
+- The admin's **Add** form no longer offers the document type, the preceding
+  invoice or the adjustment reason: it creates ordinary invoices, and credit
+  notes and corrections come from the **Create credit note or corrected
+  invoice** action, which copies the lines. On any draft the type and the
+  original invoice are read-only. Before, choosing 381/384 on the Add form made a
+  correction without the original's lines.
 - One seller-defaults rule for every way of creating a draft: the named
   seller's profile, or `SELLER_DEFAULTS` without a seller, never mixed; explicit
   values win, blank strings included. `create_draft` applies it, and the admin

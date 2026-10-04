@@ -278,8 +278,10 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             _("Adjustment"),
             {
                 "fields": ("preceding_invoice", "adjustment_reason"),
-                "classes": ("collapse",),
-                "description": _("Required for credit notes and corrected invoices."),
+                "description": _(
+                    "This draft credits or corrects the invoice shown. Create "
+                    "such drafts with the action on the finalized invoice."
+                ),
             },
         ),
         (
@@ -444,7 +446,9 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         form = AdjustmentForm(request.POST if request.method == "POST" else None)
         if request.method == "POST" and form.is_valid():
             try:
-                draft = create_adjustment(source, **form.cleaned_data)
+                draft = create_adjustment(
+                    source, actor=request.user, **form.cleaned_data
+                )
             except ValidationError as exc:
                 # Includes duplicate numbers; no partially copied draft is retained.
                 form.add_error(None, "; ".join(exc.messages))
@@ -528,9 +532,27 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             fields.append("owner")
         if obj:
             fields.append("invoice_number")
+        # Fixed when the draft is created, as in the services: corrections come
+        # only from the adjust action, which copies the invoice they adjust.
+        fields.extend(["invoice_type", "preceding_invoice"])
+        if obj is None or not obj.preceding_invoice_id:
+            fields.append("adjustment_reason")
         if not editable(obj):
             fields.extend(field.name for field in self.model._meta.fields)
         return list(dict.fromkeys(fields))
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj is not None and obj.preceding_invoice_id:
+            return fieldsets
+        # An ordinary invoice: nothing to adjust, and on a new one no type to show.
+        adjustment = {"preceding_invoice", "adjustment_reason"}
+        hidden = adjustment | ({"invoice_type"} if obj is None else set())
+        return [
+            (name, {**options, "fields": tuple(f for f in options["fields"] if f not in hidden)})
+            for name, options in fieldsets
+            if not set(options["fields"]) <= adjustment
+        ]
 
     def save_model(self, request, obj, form, change):
         if not change and obj.owner_id is None:
@@ -590,6 +612,8 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         permissions=["change"],
     )
     def finalize_selected(self, request, queryset):
+        # Said up front, also for a selection this user cannot see. The service
+        # enforces the same rule for every invoice below regardless.
         if not policy.allowed(request.user, policy.FINALIZE):
             self.message_user(
                 request, _("Finalize permission required."), messages.ERROR
@@ -612,7 +636,13 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             return
         for invoice in selected:
             try:
-                finalize_invoice(invoice)
+                finalize_invoice(invoice, actor=request.user)
+            except PermissionDenied:
+                # The same for every invoice, so said once.
+                self.message_user(
+                    request, _("Finalize permission required."), messages.ERROR
+                )
+                return
             except (ValidationError, ValidatorUnavailable, PDFUnavailable) as exc:
                 detail = (
                     "; ".join(exc.messages)

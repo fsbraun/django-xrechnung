@@ -425,3 +425,20 @@ def test_no_protected_field_is_writable():
         "owner", "created_at", "updated_at",
     }
     assert not (WRITABLE_FIELDS & protected), WRITABLE_FIELDS & protected
+
+
+@pytest.mark.parametrize("stamp", ["2026-02-30T10:00:00+00:00", "nonsense", 12345])
+def test_an_impossible_expected_updated_at_is_a_field_error(client_for, stamp):
+    """Not a server error: the parser raises for well-formed impossible dates."""
+    created = create(client_for).json()
+    for name, method, body in (
+        ("api_invoice_update", client_for.patch, {"buyer_name": "X"}),
+        ("api_invoice_lines", client_for.put, LINES),
+    ):
+        response = method(
+            reverse(f"django_xrechnung:{name}", args=[created["id"]]),
+            json.dumps({**body, "expected_updated_at": stamp}),
+            content_type="application/json",
+        )
+        assert response.status_code == 400, (name, response.content)
+        assert "expected_updated_at" in response.content.decode()

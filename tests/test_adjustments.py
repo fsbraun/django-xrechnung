@@ -165,9 +165,16 @@ def test_admin_copy_flow_and_reference_visibility(
     )
     assert client.get(hidden_url).status_code == 404
     assert client.post(hidden_url, data).status_code == 404
+    # Corrections come only from the adjust action: the ordinary add form offers
+    # neither a document type nor an invoice to adjust.
     response = client.get(reverse("admin:django_xrechnung_xrechnunginvoice_add"))
-    options = response.context["adminform"].form.fields["preceding_invoice"].queryset
-    assert issued in options and hidden not in options and draft not in options
+    form = response.context["adminform"].form
+    assert "preceding_invoice" not in form.fields and "invoice_type" not in form.fields
+    # On the correction draft, what it adjusts is shown but fixed.
+    change = client.get(reverse("admin:django_xrechnung_xrechnunginvoice_change", args=[draft.pk]))
+    form = change.context["adminform"].form
+    assert "preceding_invoice" not in form.fields and "adjustment_reason" in form.fields
+    assert issued.invoice_number in change.content.decode()
     csrf_client = Client(enforce_csrf_checks=True)
     csrf_client.force_login(accountant)
     assert csrf_client.post(url, data).status_code == 403

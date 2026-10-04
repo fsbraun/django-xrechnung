@@ -27,9 +27,9 @@ import json
 from functools import wraps
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import router, transaction
+from django.db import IntegrityError, router, transaction
 from django.http import JsonResponse
-from django.utils.dateparse import parse_datetime
+from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -184,12 +184,27 @@ def _checked(data, allowed, *, what):
     return data
 
 
+def _parsed(parse, value):
+    """``parse(value)``, or None for anything that is not a real date.
+
+    Django's parsers return None for malformed text but raise ``ValueError`` for
+    well-formed impossible dates such as 2026-02-30. Both are the caller's
+    mistake, so both get the same field error rather than a server error.
+    """
+    if not isinstance(value, str):
+        return None
+    try:
+        return parse(value)
+    except ValueError:
+        return None
+
+
 def _expected_updated_at(data):
     """Take ``expected_updated_at`` out of the body and parse it, if sent."""
     expected = data.pop("expected_updated_at", None)
     if expected is None:
         return None
-    parsed = parse_datetime(expected) if isinstance(expected, str) else None
+    parsed = _parsed(parse_datetime, expected)
     if parsed is None:
         raise ValidationError(
             _("expected_updated_at must be an ISO 8601 timestamp.")
@@ -215,31 +230,43 @@ def _serialize(invoice):
     return data
 
 
-def _replay(request, operation):
-    """Return (key, previous invoice) for an Idempotency-Key, if it was used before."""
+def _once(request, operation, act):
+    """Run ``act`` at most once per Idempotency-Key. Returns (invoice, created).
+
+    The key is claimed first, in the same transaction as the work. A concurrent
+    request with the same key blocks on the claim until the first commits, then
+    finds it taken and returns the first request's invoice instead of acting
+    again; if the first one fails, its claim rolls back with it and the key is
+    free. A stored invoice is only handed back to a user who may still see it.
+    """
     from .models import ApiRequestKey
 
     key = request.headers.get("Idempotency-Key", "").strip()
     if not key:
-        return "", None
+        return act(), True
     if len(key) > 200:
         raise ValidationError(_("Idempotency-Key is too long."))
-    previous = ApiRequestKey.objects.filter(
-        user=request.user, key=key, operation=operation
-    ).first()
-    return key, previous.invoice if previous else None
+    using = router.db_for_write(ApiRequestKey)
+    claim = {"user": request.user, "key": key, "operation": operation}
+    try:
+        with transaction.atomic(using=using):
+            claimed = ApiRequestKey.objects.using(using).create(**claim)
+            invoice = act()
+            claimed.invoice = invoice
+            claimed.save(using=using, update_fields=["invoice"])
+        return invoice, True
+    except IntegrityError:
+        previous = ApiRequestKey.objects.using(using).filter(**claim).first()
+        if previous is None or previous.invoice_id is None:
+            # Not a used key: the work itself failed. Report that, not a replay.
+            raise
+    policy.require(request.user, policy.VIEW, previous.invoice)
+    return previous.invoice, False
 
 
-def _remember(key, operation, request, invoice):
-    from .models import ApiRequestKey
-
-    if key:
-        ApiRequestKey.objects.get_or_create(
-            user=request.user,
-            key=key,
-            operation=operation,
-            defaults={"invoice": invoice},
-        )
+def _created(invoice, created):
+    # 201 for a new invoice, 200 for the same request arriving again.
+    return JsonResponse(_serialize(invoice), status=201 if created else 200)
 
 
 @require_POST
@@ -247,21 +274,67 @@ def _remember(key, operation, request, invoice):
 def create_draft(request):
     """Create a draft. Send Idempotency-Key to make a retry safe."""
     from .models import XRechnungInvoice
-
-    data = _payload(request)
-    key, previous = _replay(request, "create")
-    if previous is not None:
-        # The same request arriving twice, not a second invoice.
-        return JsonResponse(_serialize(previous), status=200)
-
     from .services import create_draft as create
 
+    data = _payload(request)
     values = _checked(data, WRITABLE_FIELDS, what="invoice")
+    if values.get("invoice_type", "380") != "380" or "preceding_invoice" in values:
+        raise ValidationError(
+            {
+                "invoice_type": _(
+                    "Create credit notes and corrected invoices with POST "
+                    "api/invoices/<id>/adjust/, on the invoice they adjust."
+                )
+            }
+        )
     using = router.db_for_write(XRechnungInvoice)
-    with transaction.atomic(using=using):
-        invoice = create(values, actor=request.user, using=using)
-        _remember(key, "create", request, invoice)
-    return JsonResponse(_serialize(invoice), status=201)
+    return _created(
+        *_once(request, "create", lambda: create(values, actor=request.user, using=using))
+    )
+
+
+# What an adjustment request may carry: everything else is copied from the
+# invoice being adjusted, which is the point of adjusting rather than creating.
+ADJUSTMENT_FIELDS = frozenset(
+    {"invoice_number", "invoice_date", "invoice_type", "adjustment_reason"}
+)
+
+
+@require_POST
+@api(policy.ADJUST)
+def adjust(request, pk):
+    """Create a credit note or corrected invoice for invoice ``pk``.
+
+    The draft copies the invoice's parties and lines; review and finalize it as
+    any other. Send Idempotency-Key to make a retry safe.
+    """
+    from .services import create_adjustment
+
+    data = _payload(request)
+    values = _checked(data, ADJUSTMENT_FIELDS, what="adjustment")
+    missing = sorted(ADJUSTMENT_FIELDS - set(values))
+    if missing:
+        raise ValidationError(
+            _("These adjustment fields are required: %(names)s.")
+            % {"names": ", ".join(missing)}
+        )
+    invoice_date = _parsed(parse_date, values["invoice_date"])
+    if invoice_date is None:
+        raise ValidationError({"invoice_date": _("Send the date as YYYY-MM-DD.")})
+    return _created(
+        *_once(
+            request,
+            "adjust",
+            lambda: create_adjustment(
+                pk,
+                invoice_number=values["invoice_number"],
+                invoice_date=invoice_date,
+                invoice_type=values["invoice_type"],
+                adjustment_reason=values["adjustment_reason"],
+                actor=request.user,
+            ),
+        )
+    )
 
 
 @require_http_methods(["PATCH"])
@@ -322,22 +395,12 @@ def replace_lines(request, pk):
 @api(policy.FINALIZE)
 def finalize(request, pk):
     """Issue a draft. Already idempotent: a second call returns the same artifacts."""
-    from .models import XRechnungInvoice
     from .pdf import PDFUnavailable
     from .services import finalize_invoice
     from .validation import ValidatorUnavailable
 
-    using = router.db_for_write(XRechnungInvoice)
-    invoice = (
-        XRechnungInvoice.objects.using(using)
-        .visible_to(request.user)
-        .filter(pk=pk)
-        .first()
-    )
-    if invoice is None:
-        raise PermissionDenied
     try:
-        finished = finalize_invoice(invoice)
+        finished = finalize_invoice(pk, actor=request.user)
     except (ValidatorUnavailable, PDFUnavailable) as exc:
         # An operator problem, not something the caller can fix by changing data.
         return _error(str(exc), 503)

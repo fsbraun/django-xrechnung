@@ -25,6 +25,10 @@ calculations they build on are under `Rules`_.
    ``SELLER_DEFAULTS`` when no seller is named. Explicit values win, blank strings
    included; see :doc:`../how-to/seller-defaults`.
 
+   It creates ordinary invoices (``380``) only. An ``invoice_type`` of ``381`` or
+   ``384``, or a ``preceding_invoice``, raises ``ValidationError``: use
+   ``create_adjustment``, which copies the invoice being adjusted.
+
    Without ``actor`` this is trusted code and may set ``owner``. With ``actor``,
    it acts as that user: it requires ``policy.CREATE``, refuses references the
    user may not use (see ``policy.check_references``), and makes the user the
@@ -37,7 +41,8 @@ calculations they build on are under `Rules`_.
    waits instead of overwriting. With ``expected_updated_at``, a draft that has
    changed since raises ``StaleDraft``, whose ``invoice`` is the current draft.
    Finalized invoices raise ``ValidationError``; protected fields are refused as in
-   ``create_draft``.
+   ``create_draft``. A draft's ``invoice_type`` and ``preceding_invoice`` are fixed
+   when it is created: changing either raises ``ValidationError``.
 
    With ``actor``, it requires ``policy.EDIT`` and that the user can see the draft,
    checked before freshness so a stale timestamp reveals nothing about other
@@ -60,28 +65,43 @@ calculations they build on are under `Rules`_.
    Raised by ``update_draft`` and ``replace_lines`` when ``expected_updated_at``
    no longer matches.
 
-.. py:function:: django_xrechnung.services.finalize_invoice(invoice)
+.. py:function:: django_xrechnung.services.finalize_invoice(invoice, *, actor=None)
 
-   Reload a saved invoice and its lines under a transaction lock, validate,
-   freeze calculated values, generate the selected XML and PDF, and store both with the KoSIT report. Returns the refreshed
-   invoice. Save pending changes before calling. Repeated calls on a finalized
-   invoice return its stored artifacts. Caller authorization is the integration's
-   responsibility.
+   Lock a saved invoice, given as the invoice or its primary key, and its lines,
+   validate, freeze calculated values, generate the selected XML and PDF, and store
+   both with the KoSIT report. Returns the refreshed invoice. Save pending changes
+   before calling. Repeated calls on a finalized invoice return its stored
+   artifacts.
+
+   Without ``actor`` this is trusted code. With ``actor``, it requires
+   ``policy.FINALIZE`` and that the user can see the invoice, checked on the
+   locked row before anything else, including before a finalized invoice's
+   stored artifacts are returned. An invisible or missing invoice raises
+   ``PermissionDenied``; without ``actor``, a missing one raises
+   ``XRechnungInvoice.DoesNotExist``. The admin, the review pages and the JSON
+   API all pass the user.
 
    Invalid invoice data or KoSIT rejection raises Django ``ValidationError``.
    Unavailable validator tooling raises ``django_xrechnung.validation.ValidatorUnavailable``;
    missing PDF rendering dependencies raise ``django_xrechnung.pdf.PDFUnavailable``.
    Failures roll back finalization.
 
-.. py:function:: django_xrechnung.services.create_adjustment(source, *, invoice_number, invoice_date, invoice_type, adjustment_reason)
+.. py:function:: django_xrechnung.services.create_adjustment(source, *, invoice_number, invoice_date, invoice_type, adjustment_reason, actor=None)
 
-   Create and return a saved draft referencing a persisted finalized invoice.
+   Create and return a saved draft referencing a persisted finalized invoice,
+   given as the invoice or its primary key. The only way to create a credit note
+   or corrected invoice.
    Accepts type ``381`` (credit note) or ``384`` (corrected invoice). Copies parties,
    ownership, and lines without applying seller defaults. Clears the due date;
    credit drafts also clear payment account, account name, and terms. Invalid
    source, duplicate number, missing reason, or invalid date raises Django
-   ``ValidationError`` and leaves no partial copy. Callers enforce authorization.
-   See :doc:`../how-to/adjustments` for the review and issuance workflow.
+   ``ValidationError`` and leaves no partial copy.
+
+   Without ``actor`` this is trusted code. With ``actor``, it requires
+   ``policy.ADJUST``, and ``source`` must be an invoice the user may adjust
+   (``XRechnungInvoice.objects.adjustable_by``); otherwise, and for a source that
+   does not exist, it raises ``PermissionDenied``. See :doc:`../how-to/adjustments`
+   for the review and issuance workflow.
 
 Rules
 -----
@@ -118,14 +138,16 @@ documents have their own permissions and are not covered.
 .. py:function:: django_xrechnung.policy.require(user, action, invoice=None)
 
    Raise ``PermissionDenied`` unless ``user`` may perform ``action`` and, when
-   given, can see ``invoice``. Both failures raise the same exception, so callers
-   do not reveal whether an invisible invoice exists.
+   given, can see ``invoice``, checked in the database the invoice was loaded
+   from. Both failures raise the same exception, so callers do not reveal whether
+   an invisible invoice exists.
 
-.. py:function:: django_xrechnung.policy.check_references(user, values)
+.. py:function:: django_xrechnung.policy.check_references(user, values, using=None)
 
    Raise ``ValidationError`` for any ``seller_id``, ``series_id`` or
    ``preceding_invoice_id`` in ``values`` that ``user`` may not use, keyed by field
-   name. A missing id and a forbidden one get the same message.
+   name, looked up in the ``using`` database, the one the operation writes to. A
+   missing id and a forbidden one get the same message.
 
 Validation
 ----------
