@@ -110,6 +110,14 @@ version numbers promise.
   totals in step with the lines, moved to `django_xrechnung.models`, next to the
   saves that call them; `services` re-exports them too. No behaviour changes.
 
+### Documentation
+
+- The [retention how-to](docs/how-to/retention.rst) now gives eight years, the
+  period for invoices since 2025, counted from the end of the calendar year, and
+  covers extended periods during audits and appeals. It previously said ten years
+  and counted from the invoice date. A new section shows how to lock documents in
+  write-once storage with S3 Object Lock, and how retiring behaves under the lock.
+
 ## 0.4.0 (2026-10-03)
 
 This minor release closes the gaps German invoices hit first: any UN/ECE unit
