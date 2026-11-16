@@ -87,6 +87,11 @@ def pytest_addoption(parser):
         help="Require veraPDF and real hybrid checks",
     )
     parser.addoption(
+        "--require-saxon",
+        action="store_true",
+        help="Fail instead of skipping when the Java-free backend cannot run",
+    )
+    parser.addoption(
         "--require-kosit",
         action="store_true",
         help="Fail instead of skipping when KoSIT is not configured",
@@ -118,6 +123,21 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(
                     pytest.mark.skip(
                         reason="Set VERAPDF_JAR to run PDF/A conformance checks"
+                    )
+                )
+    from importlib.util import find_spec
+
+    if not (os.environ.get("KOSIT_HOME") and find_spec("saxonche")):
+        if config.getoption("--require-saxon"):
+            raise pytest.UsageError(
+                "KOSIT_HOME and saxonche are required for Java-free validation tests"
+            )
+        for item in items:
+            if "saxon" in item.keywords:
+                item.add_marker(
+                    pytest.mark.skip(
+                        reason="Set KOSIT_HOME and install saxonche to run "
+                        "Java-free validation"
                     )
                 )
     if config.getoption("--require-hybrid") and not os.environ.get("KOSIT_HOME"):

@@ -8,6 +8,18 @@ version numbers promise.
 
 ### Added
 
+- Validation without Java. `VALIDATOR_BACKEND` selects what runs the pinned
+  rules: `"kosit"`, the KoSIT validator on Java as before, or `"python"`, which
+  runs the same schemas, Schematron stylesheets, scenario configuration and
+  report stylesheet with libxml2 and SaxonC-HE. Install it with
+  `pip install 'django-xrechnung[validator]'` and
+  `python -m django_xrechnung.kosit DIRECTORY --rules-only`. The default,
+  `"auto"`, keeps KoSIT wherever it is installed, so existing projects validate
+  exactly as before. Each verdict's evidence records the backend, and an
+  invoice's `validator_version` names the engine that judged it. Factur-X hybrid
+  output still needs Java, for veraPDF.
+- Checks `django_xrechnung.E009` (unknown `VALIDATOR_BACKEND`) and `W003` (the
+  Java-free backend is selected but SaxonC-HE is not installed).
 - `services.create_draft()` and `services.update_draft()`, each one complete
   operation. Both take an optional `actor`: without it they are trusted code,
   with it they act as that user, checking permissions, visibility and allowed

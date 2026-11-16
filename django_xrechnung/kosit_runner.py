@@ -1,4 +1,12 @@
-"""Invoke the pinned KoSIT validator and read its verdict.
+"""Invoke the pinned validator, on either backend, and read its verdict.
+
+Two backends judge a document by the same pinned rules and the same scenario
+configuration, and both write the VARL report ``assess_report`` reads:
+
+``kosit``   the KoSIT validator itself, on Java: a process per document, or a
+            running daemon when ``KOSIT_URL`` is set.
+``python``  ``django_xrechnung.schematron``: the same steps without Java, run by
+            libxml2 and SaxonC-HE in a process per document.
 
 Layered below both callers: issuance (``validation.validate_generated``) and receipt
 processing (``inbound_processing.process_receipt``) depend on this module, and it
@@ -6,16 +14,24 @@ depends on neither. Configuration is passed in, never read from Django settings.
 """
 
 import json
+import sys
 import urllib.error
 import urllib.request
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from lxml import etree
 
 from .bounded import ProcessingFailure
-from .kosit import JAR_NAME, VALIDATOR_LABEL, VALIDATOR_VERSION, digest
+from .kosit import (
+    JAR_NAME,
+    RULES_VERSION,
+    VALIDATOR_LABEL,
+    VALIDATOR_VERSION,
+    digest,
+)
 
 REPORT_NS = "http://www.xoev.de/de/validator/varl/1"
 SVRL_NS = "http://purl.oclc.org/dsdl/svrl"
@@ -24,6 +40,7 @@ DAEMON_NS = "http://www.xoev.de/de/validator/framework/1/daemon"
 # The daemon answers 200 for a document its scenario accepts and 406 for one it
 # rejects. Anything else means it could not deliver a verdict.
 DAEMON_ACCEPTED, DAEMON_REJECTED = 200, 406
+BACKENDS = ("auto", "kosit", "python")
 _DAEMONS = {}
 _VERIFIED = {}
 
@@ -34,6 +51,9 @@ class ValidatorUnavailable(Exception):
 
 def validator_home(*, configured=None):
     """Return the verified installation directory.
+
+    An installation always holds the rules. The validator jar is optional, because
+    only the ``kosit`` backend runs it; ``select_backend`` reports a missing one.
 
     Every file in the manifest is hashed, which costs about as much as reading the
     installation, so the result is kept for the life of the process and reused until
@@ -58,14 +78,14 @@ def validator_home(*, configured=None):
         raise ValidatorUnavailable(
             "KoSIT installation is missing or changed. Reinstall the pinned distribution."
         ) from exc
-    if _VERIFIED.get(str(home)) == fingerprint:
+    if _VERIFIED.get(str(home), (None,))[0] == fingerprint:
         return home
     try:
         manifest = json.loads((home / "manifest.json").read_text(encoding="utf-8"))
         if manifest["version"] != VALIDATOR_LABEL:
             raise ValueError("Wrong validator version")
         files = manifest["files"]
-        if JAR_NAME not in files or "scenarios.xml" not in files:
+        if "scenarios.xml" not in files:
             raise ValueError("Incomplete validator installation")
         for filename, checksum in files.items():
             path = (home / filename).resolve()
@@ -75,8 +95,114 @@ def validator_home(*, configured=None):
         raise ValidatorUnavailable(
             "KoSIT installation is missing or changed. Reinstall the pinned distribution."
         ) from exc
-    _VERIFIED[str(home)] = fingerprint
+    _VERIFIED[str(home)] = (fingerprint, JAR_NAME in files)
     return home
+
+
+def saxon_version():
+    """The installed SaxonC-HE version, or None; never imports the library."""
+    try:
+        return version("saxonche")
+    except PackageNotFoundError:
+        return None
+
+
+def _has_validator(home):
+    """Whether the installation's manifest vouches for the validator jar.
+
+    The manifest decides, not the directory listing: a jar that was merely placed
+    beside a rules-only installation was never checked against its pinned digest.
+    """
+    verified = _VERIFIED.get(str(home))
+    if verified is not None:
+        return verified[1]
+    try:
+        manifest = json.loads((home / "manifest.json").read_text(encoding="utf-8"))
+        return JAR_NAME in manifest["files"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def configured_backend(settings):
+    """The VALIDATOR_BACKEND setting, refusing a value that names no backend."""
+    choice = settings.get("VALIDATOR_BACKEND") or "auto"
+    if choice not in BACKENDS:
+        raise ImproperlyConfigured(
+            "VALIDATOR_BACKEND must be one of: " + ", ".join(BACKENDS) + "."
+        )
+    return choice
+
+
+def select_backend(settings, home):
+    """``"kosit"`` or ``"python"`` for an installation ``validator_home`` verified.
+
+    ``auto`` keeps KoSIT wherever it is installed or a daemon is configured, so an
+    existing setup validates exactly as before, and uses the Java-free backend for
+    an installation that holds the rules alone. A backend that cannot run is an
+    operator problem and raises ``ValidatorUnavailable``; one is never silently
+    exchanged for the other, because the evidence records which one judged.
+    """
+    choice = configured_backend(settings)
+    has_jar = _has_validator(home)
+    if choice == "auto":
+        choice = "kosit" if has_jar or settings.get("KOSIT_URL") else "python"
+    if choice == "kosit" and not has_jar and not settings.get("KOSIT_URL"):
+        raise ValidatorUnavailable(
+            "KOSIT_HOME holds the rules without the KoSIT validator. Reinstall "
+            "without --rules-only, or set VALIDATOR_BACKEND to python."
+        )
+    if choice == "python" and saxon_version() is None:
+        raise ValidatorUnavailable(
+            "The Java-free validator needs SaxonC-HE. Install "
+            "django-xrechnung[validator], or install the KoSIT validator and Java."
+        )
+    return choice
+
+
+def backend_evidence(backend):
+    """What ran the rules, for the evidence stored with every verdict."""
+    if backend == "python":
+        return {"backend": "python", "validator": f"SaxonC-HE {saxon_version()}"}
+    return {"backend": "kosit", "validator": VALIDATOR_VERSION}
+
+
+def validator_label(evidence):
+    """The engine and rules behind a verdict, as stored on an issued invoice."""
+    if evidence.get("backend") == "python":
+        return f"{evidence['validator']}; XRechnung {RULES_VERSION}"
+    return VALIDATOR_LABEL
+
+
+def schematron_command(*, scenarios, repository, source, output):
+    """The Java-free counterpart of ``kosit_command``, with the same contract."""
+    return [
+        sys.executable,
+        "-m",
+        "django_xrechnung.schematron",
+        "-s",
+        str(scenarios),
+        "-r",
+        str(repository),
+        "-o",
+        str(output),
+        str(source),
+    ]
+
+
+def validator_command(backend, *, java, home, scenarios, repository, source, output):
+    """The process that validates one document on ``backend``."""
+    if backend == "python":
+        return schematron_command(
+            scenarios=scenarios, repository=repository, source=source, output=output
+        )
+    return kosit_command(
+        java=java,
+        home=home,
+        scenarios=scenarios,
+        repository=repository,
+        source=source,
+        output=output,
+    )
 
 
 def kosit_command(*, java, home, scenarios, repository, source, output):
@@ -121,7 +247,7 @@ def assess_report(report, returncode):
         )
     except (etree.XMLSyntaxError, ValueError) as exc:
         raise ValidatorUnavailable(
-            "KoSIT returned an unreadable validation report."
+            "The validator returned an unreadable validation report."
         ) from exc
     accepted = root.find(f"{{{REPORT_NS}}}assessment/{{{REPORT_NS}}}accept") is not None
     failed = root.findall(f".//{{{SVRL_NS}}}failed-assert")
@@ -141,10 +267,13 @@ def assess_report(report, returncode):
     if not accepted or errors:
         raise ValidationError(
             errors
-            or ["KoSIT rejected the invoice (schema or scenario validation failed)."]
+            or [
+                "The validator rejected the invoice "
+                "(schema or scenario validation failed)."
+            ]
         )
     if returncode != 0:
-        raise ValidatorUnavailable("KoSIT did not complete successfully.")
+        raise ValidatorUnavailable("The validator did not complete successfully.")
     return report.decode("utf-8")
 
 

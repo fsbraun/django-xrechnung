@@ -8,7 +8,8 @@ Two paths, deliberately separate:
 ``validate_document``   arbitrary, possibly hostile bytes. Runs the bounded,
                         isolated receipt pipeline in ``inbound_processing``.
 
-Both end at the same pinned validator in ``kosit_runner``.
+Both end at the same pinned rules in ``kosit_runner``, which runs them on the
+KoSIT validator or, without Java, on ``django_xrechnung.schematron``.
 """
 
 import time
@@ -32,11 +33,15 @@ from .kosit_runner import (  # noqa: F401  (re-exported: documented import locat
     ValidatorUnavailable,
     assess_daemon_report,
     assess_report,
+    backend_evidence,
     daemon_report,
     daemon_version,
     kosit_command,
     read_report,
+    select_backend,
+    validator_command,
     validator_home,
+    validator_label,
 )
 
 CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
@@ -152,12 +157,14 @@ def validate_generated(xml, *, syntax, profile, settings):
             source = work / "invoice.xml"
             source.write_bytes(xml)
             home = validator_home(configured=settings.get("KOSIT_HOME", ""))
+            backend = select_backend(settings, home)
             evidence.update(
-                validator=VALIDATOR_VERSION,
+                backend_evidence(backend),
                 rules=RULES_VERSION,
                 manifest_sha256=digest(home / "manifest.json"),
             )
-            url = settings.get("KOSIT_URL", "")
+            # Only KoSIT has a daemon; the Java-free backend never contacts one.
+            url = settings.get("KOSIT_URL", "") if backend == "kosit" else ""
             if url:
                 # The daemon was started with its own configuration, which this
                 # process cannot inspect; recording ours would overstate what is
@@ -177,7 +184,8 @@ def validate_generated(xml, *, syntax, profile, settings):
                 evidence.update(scenarios.evidence)
                 evidence["transport"] = "cli"
                 code, _, diagnostics = run_bounded(
-                    kosit_command(
+                    validator_command(
+                        backend,
                         java=settings.get("JAVA_BIN", "java"),
                         home=home,
                         scenarios=scenarios.config,

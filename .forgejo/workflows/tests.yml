@@ -111,6 +111,27 @@ jobs:
             django_xrechnung/locale/de/LC_MESSAGES/django.po \
             || { echo 'Run makemessages and commit the catalogue.'; exit 1; }
 
+  java-free:
+    # The Java-free backend on a host without Java: every validating test runs on
+    # SaxonC-HE against a rules-only installation. That it agrees with KoSIT is
+    # checked in `validation`, the job that has both.
+    runs-on: codeberg-local
+    container: python:3.12
+    env:
+      KOSIT_HOME: ${{ forgejo.workspace }}/.rules
+      XRECHNUNG_TEST_VALIDATOR_TIMEOUT: '180'
+      XRECHNUNG_TEST_DB: sqlite
+    steps:
+      - name: Install container dependencies
+        run: apt-get update && apt-get install -y nodejs libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+      - uses: https://github.com/actions/checkout@v4
+      - run: python -m pip install '.[test]' 'Django>=5.2,<5.3'
+      - run: python -m django_xrechnung.kosit "$KOSIT_HOME" --rules-only
+      - name: This host has no Java
+        run: '! command -v java'
+      - run: python -m django xrechnung_doctor --settings=tests.settings
+      - run: python -m pytest --require-kosit --require-saxon -n auto --dist loadfile
+
   validation:
     # The validator is backend-independent, so this runs once, on SQLite.
     runs-on: codeberg-local
@@ -151,7 +172,7 @@ jobs:
             sleep 1
           done
           echo "daemon never became healthy"; tail -20 "$PWD/.scenarios/daemon.log"; exit 1
-      - run: python -m pytest --require-kosit --require-hybrid -n auto --dist loadfile --cov=django_xrechnung --cov-branch --cov-report=term-missing
+      - run: python -m pytest --require-kosit --require-saxon --require-hybrid -n auto --dist loadfile --cov=django_xrechnung --cov-branch --cov-report=term-missing
 
   package:
     # The built wheel does not depend on the matrix either, so it is verified once.

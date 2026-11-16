@@ -65,6 +65,14 @@ def fake_kosit_home(directory):
     return directory
 
 
+def require_validator_jar(home):
+    """Skip a test that starts the KoSIT validator itself on a rules-only home."""
+    import pytest
+
+    if not (home / JAR_NAME).is_file():
+        pytest.skip("KOSIT_HOME holds the rules only; there is no validator to start")
+
+
 def accepted_validation(xml, **kwargs):
     """Stand in for validate_generated(); accepts its keyword-only arguments."""
     return ValidationOutcome(

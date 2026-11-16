@@ -416,7 +416,7 @@ def finalize_invoice(invoice, *, actor=None):
     from .pdf import render_pdf
     from .snapshot import freeze_invoice
     from .ubl import render_ubl
-    from .validation import VALIDATOR_LABEL, require_accepted, validate_generated
+    from .validation import require_accepted, validate_generated, validator_label
 
     if not isinstance(invoice, (XRechnungInvoice, int)) or isinstance(invoice, bool):
         raise ValidationError(_("Only outbound invoice drafts can be finalized."))
@@ -534,7 +534,7 @@ def finalize_invoice(invoice, *, actor=None):
             xml=current.xml.name,
             pdf=current.pdf.name,
             validation_report=current.validation_report.name,
-            validator_version=VALIDATOR_LABEL,
+            validator_version=validator_label(validation.evidence),
             **hashes,
             evidence=evidence,
             hybrid_report=current.hybrid_report.name,

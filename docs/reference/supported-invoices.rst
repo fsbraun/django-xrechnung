@@ -161,5 +161,7 @@ The installer pins `KoSIT validator 1.6.3
 `XRechnung 3.0.2 bundle dated 2026-08-31
 <https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/tag/v2026-08-31>`_.
 Checksums and archive URLs are defined in ``django_xrechnung/kosit.py``.
+The :ref:`Java-free backend <validate-without-java>` runs the rules from that same
+bundle; ``--rules-only`` installs the bundle without the validator.
 The upstream `XRechnung specification
 <https://xeinkauf.de/xrechnung/versionen-und-bundles/>`_ describes the full standard.

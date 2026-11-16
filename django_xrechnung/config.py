@@ -31,6 +31,7 @@ class XRechnungConfig:
         "PAGINATION_SIZE": 20,
         "KOSIT_HOME": "",
         "KOSIT_URL": "",
+        "VALIDATOR_BACKEND": "auto",
         "JAVA_BIN": "java",
         "VALIDATOR_TIMEOUT": 60,
         "SELLER_DEFAULTS": {},

@@ -138,6 +138,8 @@ DJANGO_XRECHNUNG = {
     # Set KOSIT_URL to validate through one long-lived validator instead of starting
     # a process per document. See docs/how-to/install.rst.
     "KOSIT_URL": os.environ.get("KOSIT_URL", ""),
+    # Set XRECHNUNG_TEST_BACKEND=python to run every validating test without Java.
+    "VALIDATOR_BACKEND": os.environ.get("XRECHNUNG_TEST_BACKEND", "auto"),
     "VERAPDF_JAR": os.environ.get("VERAPDF_JAR", ""),
     "JAVA_BIN": os.environ.get("JAVA_BIN", "java"),
     "VALIDATOR_TIMEOUT": int(os.environ.get("XRECHNUNG_TEST_VALIDATOR_TIMEOUT", "60")),

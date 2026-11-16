@@ -10,7 +10,9 @@ release compatibility. For a source installation, ``pyproject.toml`` declares
 the dependencies that pip resolves.
 
 The application host needs Linux or macOS, Java 11+ for KoSIT, and Pango 1.44+
-with fonts for WeasyPrint 70. Use Java 21 for hybrid output. Windows is not
+with fonts for WeasyPrint 70. Use Java 21 for hybrid output. Java is not needed
+when you :ref:`validate without it <validate-without-java>` and issue no hybrid
+PDFs. Windows is not
 supported: validation runs in bounded child processes that rely on POSIX process
 groups. On Debian/Ubuntu, install the PDF dependencies:
 
@@ -92,6 +94,66 @@ user. Validation runs locally; invoice data is not sent to the download servers.
 To install from previously downloaded archives, pass ``--validator-archive PATH``
 and ``--rules-archive PATH`` to the same command. The same checksums apply.
 
+.. _validate-without-java:
+
+Optional: validate without Java
+-------------------------------
+
+The KoSIT validator checks a document against an XML schema and compiled
+Schematron stylesheets, then derives its verdict with a report stylesheet. All of
+those ship in the rules bundle, so they can run without the validator. Install the
+extra, which brings `SaxonC-HE <https://pypi.org/project/saxonche/>`_, and install
+the rules alone:
+
+.. code-block:: console
+
+   python -m pip install 'django-xrechnung[validator]'
+   python -m django_xrechnung.kosit /absolute/path/to/rules --rules-only
+
+.. code-block:: python
+
+   DJANGO_XRECHNUNG = {
+       "KOSIT_HOME": "/absolute/path/to/rules",
+   }
+
+``VALIDATOR_BACKEND`` chooses what runs the rules:
+
+``"auto"`` (default)
+    KoSIT where ``KOSIT_HOME`` holds the validator or ``KOSIT_URL`` is set, so an
+    existing installation validates exactly as before. The Java-free backend where
+    ``KOSIT_HOME`` holds the rules alone.
+
+``"kosit"``
+    Always the KoSIT validator, on Java.
+
+``"python"``
+    Always the Java-free backend, also with a full installation. ``KOSIT_URL`` and
+    ``JAVA_BIN`` are then not used for XML validation.
+
+A backend that cannot run leaves the invoice unissued; one is never substituted for
+the other.
+
+What is the same on both backends: the pinned and checksummed schemas, Schematron
+stylesheets and report stylesheet; the scenario configuration, including the
+severity overrides each scenario declares; the report format; and the bounded child
+process each document is validated in. The test suite validates its corpus on both
+and requires identical verdicts and rule messages.
+
+What differs, and what you should weigh:
+
+- The engine. SaxonC-HE runs the stylesheets and libxml2 checks the schema, where
+  KoSIT uses Saxon-HE and Xerces on the JVM. An issued invoice was then validated
+  against the official KoSIT rule set, but not by the KoSIT validator. Its stored
+  ``validator_version``, evidence and report all name the engine that judged it.
+- Schema error messages are worded by libxml2. Rule identifiers and messages from
+  the Schematron rules are identical.
+- SaxonC-HE is a native library of roughly 100 MB with binary wheels only. If your
+  platform has no wheel, use KoSIT.
+- A document takes about a second, and there is no daemon mode.
+
+Factur-X hybrid output checks PDF/A conformance with veraPDF, which needs Java on
+either backend.
+
 Verify the installation
 -----------------------
 
@@ -102,8 +164,8 @@ a WeasyPrint without Pango is reported here instead of when someone finalizes:
 
    python manage.py xrechnung_doctor
 
-It reports the configuration, Java, the validator installation and its prepared
-scenarios, PDF rendering, and the optional extras, and exits non-zero if anything
+It reports the configuration, the validator backend, Java where that backend needs
+it, the validator installation and its prepared scenarios, PDF rendering, and the optional extras, and exits non-zero if anything
 required is missing. ``--skip-pdf`` leaves out the WeasyPrint import, which is the
 slow part. ``manage.py check`` additionally reports the cheap parts of this on every
 command: an unset ``KOSIT_HOME`` is a warning, because drafting works without it,
@@ -112,8 +174,8 @@ while a configured-but-broken path is an error.
 Optional: validate through one long-lived validator
 ---------------------------------------------------
 
-By default every validation starts a JVM, which compiles the scenario rules before
-it reads the document. KoSIT can instead run as a local HTTP daemon that compiles
+By default the KoSIT backend starts a JVM for every validation, which compiles the
+scenario rules before it reads the document. KoSIT can instead run as a local HTTP daemon that compiles
 them once at startup. Measured on one machine, a document then takes well under a
 second instead of several seconds.
 

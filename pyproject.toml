@@ -43,6 +43,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Validates without Java: SaxonC-HE runs the pinned Schematron stylesheets.
+validator = ["saxonche>=13.1,<14"]
 cii = ["drafthorse==2025.2.0", "factur-x==6.8"]
 hybrid = ["drafthorse==2025.2.0", "pypdf==6.18.0", "factur-x==6.8"]
 inbound = [
@@ -60,6 +62,7 @@ dev = [
     "pypdf==6.18.0",
     "factur-x==6.8",
     "drafthorse==2025.2.0",
+    "saxonche>=13.1,<14",
     "ruff>=0.1.0",
     "bandit>=1.7.0",
     "pre-commit>=3.0.0",
@@ -74,6 +77,7 @@ test = [
     "pypdf==6.18.0",
     "factur-x==6.8",
     "drafthorse==2025.2.0",
+    "saxonche>=13.1,<14",
 ]
 filer = [
     "django-filer>=3.0",
@@ -106,6 +110,7 @@ python_files = ["tests.py", "test_*.py", "*_tests.py"]
 testpaths = ["tests"]
 markers = [
     "kosit: requires the pinned local KoSIT validator and Java",
+    "saxon: requires the pinned rules and SaxonC-HE, the Java-free backend",
     "hybrid: requires the pinned veraPDF conformance checker",
     "concurrency: requires a backend with real row locking (PostgreSQL)",
 ]

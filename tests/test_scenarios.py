@@ -17,6 +17,7 @@ from django_xrechnung.inbound_profiles import (
 )
 from django_xrechnung.kosit import JAR_NAME, digest
 from django_xrechnung.validation import validator_home
+from tests.validation_helpers import require_validator_jar
 
 REPORT_NS = {"rep": "http://www.xoev.de/de/validator/varl/1", **NS}
 CORPUS = Path("tests/fixtures")
@@ -115,6 +116,7 @@ def test_repository_is_prepared_once_and_never_touches_the_installation(home):
 @pytest.mark.kosit
 def test_one_instance_selects_the_right_scenario_for_every_route(home):
     """The merged configuration is what a single long-lived validator would load."""
+    require_validator_jar(home)
     merged = merged_scenarios(home)
     documents = [CORPUS / "valid_invoice.xml"] + sorted(
         (CORPUS / "inbound").glob("*.xml")

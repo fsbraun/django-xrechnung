@@ -24,6 +24,15 @@ directly with the installed rules:
      -s /path/to/kosit/scenarios.xml -r /path/to/kosit \
      -o /tmp invoice.xml
 
+Without Java, the :ref:`Java-free backend <validate-without-java>` takes the same
+arguments and writes the same report:
+
+.. code-block:: console
+
+   python -m django_xrechnung.schematron \
+     -s /path/to/kosit/scenarios.xml -r /path/to/kosit \
+     -o /tmp invoice.xml
+
 Validator unavailable
 ---------------------
 
@@ -31,6 +40,8 @@ Check ``KOSIT_HOME``, the application's read permissions, and ``JAVA_BIN``. Run
 ``java -version`` as the application user. The runtime verifies the installation
 manifest; if files changed, reinstall the pinned tooling into a new directory
 and update the setting. Check ``VALIDATOR_TIMEOUT`` if validation times out.
+``python manage.py xrechnung_doctor`` shows which backend is selected; on the
+Java-free one it also loads SaxonC-HE and reports a library that does not start.
 
 PDF unavailable
 ---------------

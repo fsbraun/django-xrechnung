@@ -24,6 +24,7 @@ from django_xrechnung.validation import (
     validate_generated,
     validator_home,
 )
+from tests.validation_helpers import require_validator_jar
 
 ACCEPTED = (
     b'<rep:report xmlns:rep="http://www.xoev.de/de/validator/varl/1">'
@@ -51,6 +52,7 @@ def daemon():
     if not configured:
         pytest.skip("Set KOSIT_HOME to exercise the validator daemon")
     home = validator_home(configured=configured)
+    require_validator_jar(home)
     scenarios = merged_scenarios(home)
     port = int(os.environ.get("XRECHNUNG_TEST_DAEMON_PORT") or free_port())
     url = f"http://127.0.0.1:{port}"

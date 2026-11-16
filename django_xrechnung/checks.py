@@ -65,10 +65,13 @@ def check_environment(app_configs, **kwargs):
     tooling that is present but broken is found there, not here.
     """
     import shutil
+    from importlib.util import find_spec
     from pathlib import Path
     from urllib.parse import urlsplit
 
     from .config import config
+    from .kosit import JAR_NAME
+    from .kosit_runner import BACKENDS
 
     try:
         settings = config.snapshot()
@@ -81,7 +84,8 @@ def check_environment(app_configs, **kwargs):
         messages.append(
             Warning(
                 "KOSIT_HOME is not configured; invoices can be drafted but not issued.",
-                hint="Run python -m django_xrechnung.kosit DIRECTORY, then set "
+                hint="Run python -m django_xrechnung.kosit DIRECTORY (add "
+                "--rules-only to validate without Java), then set "
                 "DJANGO_XRECHNUNG['KOSIT_HOME'].",
                 obj="KOSIT_HOME",
                 id="django_xrechnung.W001",
@@ -98,15 +102,49 @@ def check_environment(app_configs, **kwargs):
             )
         )
 
+    backend = settings.get("VALIDATOR_BACKEND") or "auto"
+    if backend not in BACKENDS:
+        messages.append(
+            Error(
+                f"VALIDATOR_BACKEND names no validator backend: {backend}",
+                hint="Use one of: " + ", ".join(BACKENDS) + ".",
+                obj="VALIDATOR_BACKEND",
+                id="django_xrechnung.E009",
+            )
+        )
+    elif backend == "auto":
+        # A rules-only installation selects the Java-free backend. Reading the
+        # manifest is too slow for every manage.py command, so the jar's presence
+        # stands in for it; xrechnung_doctor verifies the installation properly.
+        backend = (
+            "kosit"
+            if not home
+            or settings.get("KOSIT_URL")
+            or (Path(home) / JAR_NAME).is_file()
+            else "python"
+        )
+
     java = settings.get("JAVA_BIN", "java")
-    if not shutil.which(java) and not Path(java).is_file():
+    needs_java = backend == "kosit" or settings.get("VERAPDF_JAR")
+    if needs_java and not shutil.which(java) and not Path(java).is_file():
         messages.append(
             Warning(
                 f"JAVA_BIN is not on PATH and is not a file: {java}",
-                hint="The validator needs a Java runtime. Install one or set "
-                "DJANGO_XRECHNUNG['JAVA_BIN'] to its absolute path.",
+                hint="The KoSIT validator and veraPDF need a Java runtime. Install "
+                "one, set DJANGO_XRECHNUNG['JAVA_BIN'] to its absolute path, or use "
+                "the Java-free backend: see VALIDATOR_BACKEND.",
                 obj="JAVA_BIN",
                 id="django_xrechnung.W002",
+            )
+        )
+    if backend == "python" and find_spec("saxonche") is None:
+        messages.append(
+            Warning(
+                "The Java-free validator backend is selected, but SaxonC-HE is not "
+                "installed; invoices can be drafted but not issued.",
+                hint="Install it with: pip install 'django-xrechnung[validator]'",
+                obj="VALIDATOR_BACKEND",
+                id="django_xrechnung.W003",
             )
         )
 

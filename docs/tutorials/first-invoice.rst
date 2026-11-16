@@ -46,7 +46,9 @@ Set up document generation
 --------------------------
 
 Install Java and the native WeasyPrint libraries and fonts described in
-:doc:`../how-to/install`. Install the pinned KoSIT validator into a new directory:
+:doc:`../how-to/install`. To do without Java, follow
+:ref:`validate-without-java` instead of the next step. Install the pinned KoSIT
+validator into a new directory:
 
 .. code-block:: console
 

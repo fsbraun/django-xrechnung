@@ -107,7 +107,8 @@ The XML is the easy part. These are the parts that take the time:
 - **Validation you can trust.** Every invoice goes through the official
   [KoSIT validator](https://github.com/itplr-kosit/validator) with pinned
   XRechnung 3.0.2 rules before it is issued. If it is rejected, nothing is stored
-  and no invoice number is used up.
+  and no invoice number is used up. Without Java, the same pinned rules run on
+  SaxonC-HE instead.
 - **VAT arithmetic that matches the rules.** Mixed rates, exemptions, reverse charge,
   intra-community supply and export, line discounts and surcharges, prepaid and
   rounding amounts. Totals are calculated with correct decimal rounding.
@@ -138,7 +139,9 @@ DJANGO_XRECHNUNG = {
 }
 ```
 
-Validation needs Java. PDF rendering uses
+The KoSIT validator needs Java. To validate without it, install
+`django-xrechnung[validator]` and add `--rules-only` to the second command: the
+same rules then run on SaxonC-HE. PDF rendering uses
 [WeasyPrint](https://weasyprint.org/). The
 **[first-invoice tutorial](https://django-xrechnung.readthedocs.io/en/stable/tutorials/first-invoice.html)**
 takes you from installation to your first downloaded XML and PDF. The

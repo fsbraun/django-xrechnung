@@ -18,15 +18,17 @@ from django.core.exceptions import ValidationError
 # run_bounded is re-exported: existing callers and tests patch it here.
 from .bounded import ProcessingFailure, run_bounded  # noqa: F401
 from .inbound_profiles import route, scenario_repository
-from .kosit import RULES_VERSION, VALIDATOR_VERSION, digest
+from .kosit import RULES_VERSION, digest
 from .kosit_runner import (
     ValidatorUnavailable,
     assess_daemon_report,
     assess_report,
+    backend_evidence,
     daemon_report,
     daemon_version,
-    kosit_command,
     read_report,
+    select_backend,
+    validator_command,
     validator_home,
 )
 
@@ -154,12 +156,14 @@ def process_receipt(original, settings, limits):
                 )
                 return result
             home = validator_home(configured=settings.get("KOSIT_HOME", ""))
+            backend = select_backend(settings, home)
             result.evidence.update(
-                validator=VALIDATOR_VERSION,
+                backend_evidence(backend),
                 rules=RULES_VERSION,
                 manifest_sha256=digest(home / "manifest.json"),
             )
-            url = settings.get("KOSIT_URL", "")
+            # Only KoSIT has a daemon; see validate_generated().
+            url = settings.get("KOSIT_URL", "") if backend == "kosit" else ""
             if url:
                 # The daemon holds its own configuration; see validate_generated().
                 result.evidence["transport"] = "daemon"
@@ -178,7 +182,8 @@ def process_receipt(original, settings, limits):
                 scenarios = scenario_repository(home, selected)
                 result.evidence.update(scenarios.evidence)
                 result.evidence["transport"] = "cli"
-                command = kosit_command(
+                command = validator_command(
+                    backend,
                     java=settings.get("JAVA_BIN", "java"),
                     home=home,
                     scenarios=scenarios.config,

@@ -12,7 +12,7 @@ The file is parsed once per change to its size or modification time; Django
 settings are re-read on every access, so ``override_settings`` takes effect at once.
 
 Invalid values raise ``ImproperlyConfigured``. ``manage.py check`` reports them as
-``django_xrechnung.E001``–``E004`` and ``E008`` so a mistake surfaces at startup
+``django_xrechnung.E001``–``E004``, ``E008`` and ``E009`` so a mistake surfaces at startup
 rather than when an invoice is finalized or a receipt admitted.
 
 .. list-table:: Settings
@@ -24,13 +24,20 @@ rather than when an invoice is finalized or a receipt admitted.
      - Meaning
    * - ``KOSIT_HOME``
      - ``""``
-     - Pinned validator installation directory; required for finalization.
+     - Pinned validator installation directory; required for finalization. It
+       may hold the rules alone, for the Java-free backend.
+   * - ``VALIDATOR_BACKEND``
+     - ``"auto"``
+     - What runs the pinned rules: ``"kosit"`` (Java), ``"python"`` (no Java,
+       needs the ``validator`` extra) or ``"auto"``. See
+       :ref:`validate-without-java`.
    * - ``KOSIT_URL``
      - ``""``
      - Base URL of a running KoSIT daemon. Empty starts a process per document.
+       Used by the ``kosit`` backend only.
    * - ``JAVA_BIN``
      - ``"java"``
-     - Java executable name or absolute path.
+     - Java executable name or absolute path, for KoSIT and veraPDF.
    * - ``VALIDATOR_TIMEOUT``
      - ``60``
      - Time budget for each XML validation or hybrid-checking stage, in seconds.

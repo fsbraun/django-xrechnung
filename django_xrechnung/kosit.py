@@ -1,4 +1,8 @@
-"""Install a pinned KoSIT distribution: python -m django_xrechnung.kosit DIRECTORY."""
+"""Install a pinned KoSIT distribution: python -m django_xrechnung.kosit DIRECTORY.
+
+With ``--rules-only`` the validator jar is left out. The installation then holds the
+pinned rules alone, which is all the Java-free backend needs.
+"""
 
 import argparse
 import hashlib
@@ -23,7 +27,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def install(destination, validator_archive=None, rules_archive=None):
+def install(destination, validator_archive=None, rules_archive=None, rules_only=False):
     destination = Path(destination).resolve()
     if destination.exists():
         raise ValueError(
@@ -34,10 +38,11 @@ def install(destination, validator_archive=None, rules_archive=None):
         work = Path(work)
         installation = work / "installation"
         installation.mkdir()
-        for url, checksum, local, filename in [
+        archives = [
             (JAR_URL, JAR_SHA256, validator_archive, JAR_NAME),
             (RULES_URL, RULES_SHA256, rules_archive, "rules.zip"),
-        ]:
+        ]
+        for url, checksum, local, filename in archives[1:] if rules_only else archives:
             archive = work / filename
             if local:
                 shutil.copyfile(local, archive)
@@ -75,9 +80,21 @@ def install(destination, validator_archive=None, rules_archive=None):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("directory", type=Path)
     parser.add_argument("--validator-archive", type=Path)
     parser.add_argument("--rules-archive", type=Path)
+    parser.add_argument(
+        "--rules-only",
+        action="store_true",
+        help="Leave out the validator jar; for the Java-free backend.",
+    )
     args = parser.parse_args()
-    print(install(args.directory, args.validator_archive, args.rules_archive))
+    print(
+        install(
+            args.directory,
+            args.validator_archive,
+            args.rules_archive,
+            rules_only=args.rules_only,
+        )
+    )

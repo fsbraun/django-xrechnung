@@ -81,6 +81,7 @@ def test_accepted_returns_report_and_pinned_evidence(
     # plus which scenario configuration actually validated the document.
     assert set(result.evidence) == {
         "limits",
+        "backend",
         "validator",
         "rules",
         "manifest_sha256",
@@ -92,6 +93,7 @@ def test_accepted_returns_report_and_pinned_evidence(
         "transport",
     }
     assert result.evidence["transport"] == "cli"
+    assert result.evidence["backend"] == "kosit"
     assert result.evidence["repository"] == "prepared"
     assert result.evidence["manifest_sha256"] == digest(home / "manifest.json")
     assert result.evidence["diagnostics"] == "validator diagnostics"
@@ -121,7 +123,7 @@ def test_rejection_is_an_outcome_not_an_exception(
         generated_ubl, syntax="ubl", profile=XRECHNUNG_PROFILE, settings=settings_for
     )
     assert result.validation_state == "rejected"
-    assert result.findings and "KoSIT rejected" in result.findings[0]
+    assert result.findings and "validator rejected" in result.findings[0]
 
     from django_xrechnung.validation import require_accepted
 

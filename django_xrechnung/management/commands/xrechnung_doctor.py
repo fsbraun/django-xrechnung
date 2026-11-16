@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -41,14 +42,17 @@ class Command(BaseCommand):
                 "The settings above cannot be read, so nothing else can be checked."
             ) from exc
         self.stdout.write(self.style.MIGRATE_HEADING("Required for issuing invoices"))
-        self.check_java(settings)
-        self.check_validator(settings)
+        backend = self.check_validator(settings)
+        if backend == "python" and not settings.get("VERAPDF_JAR"):
+            self.report(None, "Java", "not needed by the Java-free backend")
+        else:
+            self.check_java(settings)
         if options["skip_pdf"]:
             self.report(None, "PDF rendering", "skipped")
         else:
             self.check_pdf()
         self.stdout.write(self.style.MIGRATE_HEADING("Optional"))
-        self.check_daemon(settings)
+        self.check_daemon(settings, backend)
         self.check_extra("cii", ("drafthorse",))
         self.check_extra("inbound", ("drafthorse", "pypdf", "factur-x"))
         self.check_hybrid(settings)
@@ -97,8 +101,9 @@ class Command(BaseCommand):
         if not path:
             return self.report(
                 False, "Java", f"not found: {java}",
-                "The validator runs on Java. Install a runtime, or set "
-                "DJANGO_XRECHNUNG['JAVA_BIN'] to its absolute path.",
+                "The KoSIT validator and veraPDF run on Java. Install a runtime, "
+                "set DJANGO_XRECHNUNG['JAVA_BIN'] to its absolute path, or "
+                "validate without Java: see VALIDATOR_BACKEND.",
             )
         try:
             # Java reports its version on stderr.
@@ -113,13 +118,20 @@ class Command(BaseCommand):
             self.report(False, "Java", f"{path} did not run: {exc}")
 
     def check_validator(self, settings):
-        from django_xrechnung.kosit import VALIDATOR_LABEL
-        from django_xrechnung.kosit_runner import ValidatorUnavailable, validator_home
+        """Report the installation and its backend; return the backend, or None."""
+        from django_xrechnung.kosit import RULES_VERSION, VALIDATOR_LABEL
+        from django_xrechnung.kosit_runner import (
+            ValidatorUnavailable,
+            saxon_version,
+            select_backend,
+            validator_home,
+        )
 
         if not settings.get("KOSIT_HOME"):
             return self.report(
                 False, "KoSIT validator", "KOSIT_HOME is not configured",
-                "Run: python -m django_xrechnung.kosit /absolute/path, then set "
+                "Run: python -m django_xrechnung.kosit /absolute/path (add "
+                "--rules-only to validate without Java), then set "
                 "DJANGO_XRECHNUNG['KOSIT_HOME'].",
             )
         try:
@@ -129,7 +141,44 @@ class Command(BaseCommand):
                 False, "KoSIT validator", str(exc),
                 "Reinstall with python -m django_xrechnung.kosit into a new directory.",
             )
-        self.report(True, "KoSIT validator", f"{VALIDATOR_LABEL} at {home}")
+        try:
+            backend = select_backend(settings, home)
+        except ImproperlyConfigured:
+            return None  # reported under Configuration as E009
+        except ValidatorUnavailable as exc:
+            return self.report(False, "Validator backend", str(exc))
+        if backend == "python":
+            self.report(
+                True, "Validation rules", f"XRechnung {RULES_VERSION} at {home}"
+            )
+            self.check_saxon(saxon_version())
+        else:
+            self.report(True, "KoSIT validator", f"{VALIDATOR_LABEL} at {home}")
+        self.check_scenarios(home)
+        return backend
+
+    def check_saxon(self, installed):
+        """Load the library once, in a process of its own, as a validation does."""
+        try:
+            result = subprocess.run(
+                [sys.executable, "-c", "import saxonche"],
+                capture_output=True,
+                timeout=60,
+            )
+            problem = result.stderr.decode("utf-8", errors="replace").strip()
+            problem = problem.splitlines()[-1:] if result.returncode else None
+        except (OSError, subprocess.SubprocessError) as exc:
+            problem = [str(exc)]
+        if problem is None:
+            return self.report(
+                True, "Validator backend", f"Java-free, SaxonC-HE {installed}"
+            )
+        self.report(
+            False, "Validator backend", "SaxonC-HE does not load: " + "".join(problem),
+            "Reinstall with: pip install --force-reinstall 'django-xrechnung[validator]'",
+        )
+
+    def check_scenarios(self, home):
         try:
             from django_xrechnung.inbound_profiles import scenario_repository
 
@@ -150,8 +199,12 @@ class Command(BaseCommand):
                 "libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core",
             )
 
-    def check_daemon(self, settings):
+    def check_daemon(self, settings, backend=None):
         url = settings.get("KOSIT_URL", "")
+        if url and backend == "python":
+            return self.report(
+                None, "Validator daemon", "ignored by the Java-free backend"
+            )
         if not url:
             return self.report(
                 None, "Validator daemon", "not configured (a process per document)"

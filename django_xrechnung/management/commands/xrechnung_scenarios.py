@@ -45,6 +45,12 @@ class Command(BaseCommand):
             home = validator_home(configured=settings.get("KOSIT_HOME", ""))
         except ValidatorUnavailable as exc:
             raise CommandError(str(exc)) from exc
+        if not (home / JAR_NAME).is_file():
+            raise CommandError(
+                "KOSIT_HOME holds the rules without the KoSIT validator, so there is "
+                "no validator to start. The Java-free backend prepares its scenarios "
+                "itself and needs no directory."
+            )
 
         configs = build_repository(home, destination)
         merged = destination / MERGED_CONFIG
