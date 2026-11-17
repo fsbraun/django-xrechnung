@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +9,7 @@ from pathlib import Path
 from django.core.exceptions import ValidationError
 from lxml import etree
 
-from .bounded import ProcessingFailure, run_bounded
+from .bounded import ProcessingFailure, python_executable, run_bounded
 from .kosit_runner import ValidatorUnavailable
 from .verapdf import VERAPDF_SHA256, VERAPDF_VERSION  # noqa: F401  (re-exported)
 
@@ -224,7 +223,12 @@ def validate_hybrid(pdf, xml, settings, *, jar=None):
         )
         try:
             code, output, _ = run_bounded(
-                [sys.executable, "-m", "django_xrechnung.inbound_worker", str(task)],
+                [
+                    python_executable(),
+                    "-m",
+                    "django_xrechnung.inbound_worker",
+                    str(task),
+                ],
                 seconds=limits["seconds"],
                 output_bytes=limits["output_bytes"],
             )

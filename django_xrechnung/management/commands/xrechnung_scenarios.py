@@ -12,7 +12,11 @@ from django_xrechnung.inbound_profiles import (
     build_repository,
 )
 from django_xrechnung.kosit import JAR_NAME
-from django_xrechnung.kosit_runner import ValidatorUnavailable, validator_home
+from django_xrechnung.kosit_runner import (
+    ValidatorUnavailable,
+    has_validator,
+    validator_home,
+)
 
 
 class Command(BaseCommand):
@@ -45,7 +49,7 @@ class Command(BaseCommand):
             home = validator_home(configured=settings.get("KOSIT_HOME", ""))
         except ValidatorUnavailable as exc:
             raise CommandError(str(exc)) from exc
-        if not (home / JAR_NAME).is_file():
+        if not has_validator(home):
             raise CommandError(
                 "KOSIT_HOME holds the rules without the KoSIT validator, so there is "
                 "no validator to start. The Java-free backend prepares its scenarios "

@@ -216,6 +216,25 @@ def test_checks_do_not_ask_a_java_free_setup_for_java(settings, tmp_path, monkey
     assert "django_xrechnung.W002" in ids(check_environment(None))
 
 
+def test_checks_do_not_read_a_broken_path_as_a_java_free_setup(
+    settings, tmp_path, monkeypatch
+):
+    import importlib.util
+
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    settings.DJANGO_XRECHNUNG = {
+        "KOSIT_HOME": str(tmp_path / "mistyped"),
+        "JAVA_BIN": "java-that-is-not-installed",
+    }
+    found = ids(check_environment(None))
+    # The path is the problem. Nothing about it says the Java-free backend was
+    # chosen, so Java is still asked for and SaxonC-HE is not.
+    assert "django_xrechnung.E005" in found
+    assert "django_xrechnung.W002" in found
+    assert "django_xrechnung.W003" not in found
+
+
 def test_checks_report_a_missing_library_and_an_unknown_backend(
     settings, tmp_path, monkeypatch
 ):
@@ -286,6 +305,55 @@ def test_no_daemon_is_prepared_for_a_rules_only_installation(settings, tmp_path)
     with pytest.raises(CommandError, match="no validator to start"):
         call_command("xrechnung_scenarios", str(tmp_path / "scenarios"))
     assert not (tmp_path / "scenarios").exists()
+
+
+def test_a_jar_the_manifest_does_not_vouch_for_is_not_a_validator(
+    settings, tmp_path, with_saxon
+):
+    home = rules_only_home(tmp_path / "k")
+    (home / kosit.JAR_NAME).write_bytes(b"dropped in, never checked")
+    settings.DJANGO_XRECHNUNG = {"KOSIT_HOME": str(home)}
+    assert select_backend({}, validator_home(configured=str(home))) == "python"
+    with pytest.raises(CommandError, match="no validator to start"):
+        call_command("xrechnung_scenarios", str(tmp_path / "scenarios"))
+
+
+def test_child_processes_start_on_python_under_an_embedding_server(
+    tmp_path, monkeypatch
+):
+    import sys
+
+    from django_xrechnung.bounded import python_executable
+
+    assert python_executable() == sys.executable
+    (tmp_path / "bin").mkdir()
+    interpreter = tmp_path / "bin" / "python3"
+    interpreter.write_bytes(b"")
+    # uWSGI reports its own binary, which cannot run `-m`.
+    monkeypatch.setattr(sys, "executable", "/usr/bin/uwsgi")
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    assert python_executable() == str(interpreter)
+    assert schematron_command(
+        scenarios="s", repository="r", source="x", output="o"
+    )[0] == str(interpreter)
+
+
+@pytest.mark.saxon
+@pytest.mark.skipif(
+    not __import__("sys").platform.startswith("linux"),
+    reason="RLIMIT_DATA bounds private mappings on Linux only",
+)
+def test_the_java_free_validator_is_memory_bound_on_a_receipt(monkeypatch):
+    """The cap is applied, it leaves room for a real invoice, and it binds."""
+    from django_xrechnung import inbound_processing
+
+    valid = (Path(__file__).parent / "fixtures" / "valid_invoice.xml").read_bytes()
+    result = validate_document(valid, settings=backend_settings("python"))
+    assert result.validation_state == "accepted", result.findings
+    # Far too little for the engine to start: no verdict, never a rejection.
+    monkeypatch.setattr(inbound_processing, "VALIDATOR_MEMORY_BYTES", 16 * 1024 * 1024)
+    result = validate_document(valid, settings=backend_settings("python"))
+    assert result.validation_state == "unavailable", result.findings
 
 
 # --- the real engine ------------------------------------------------------------

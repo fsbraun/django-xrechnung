@@ -14,7 +14,6 @@ depends on neither. Configuration is passed in, never read from Django settings.
 """
 
 import json
-import sys
 import urllib.error
 import urllib.request
 from importlib.metadata import PackageNotFoundError, version
@@ -24,7 +23,7 @@ from urllib.parse import urlsplit
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from lxml import etree
 
-from .bounded import ProcessingFailure
+from .bounded import ProcessingFailure, python_executable
 from .kosit import (
     JAR_NAME,
     RULES_VERSION,
@@ -107,7 +106,7 @@ def saxon_version():
         return None
 
 
-def _has_validator(home):
+def has_validator(home):
     """Whether the installation's manifest vouches for the validator jar.
 
     The manifest decides, not the directory listing: a jar that was merely placed
@@ -143,7 +142,7 @@ def select_backend(settings, home):
     exchanged for the other, because the evidence records which one judged.
     """
     choice = configured_backend(settings)
-    has_jar = _has_validator(home)
+    has_jar = has_validator(home)
     if choice == "auto":
         choice = "kosit" if has_jar or settings.get("KOSIT_URL") else "python"
     if choice == "kosit" and not has_jar and not settings.get("KOSIT_URL"):
@@ -176,7 +175,7 @@ def validator_label(evidence):
 def schematron_command(*, scenarios, repository, source, output):
     """The Java-free counterpart of ``kosit_command``, with the same contract."""
     return [
-        sys.executable,
+        python_executable(),
         "-m",
         "django_xrechnung.schematron",
         "-s",

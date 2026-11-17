@@ -18,6 +18,8 @@ version numbers promise.
   exactly as before. Each verdict's evidence records the backend, and an
   invoice's `validator_version` names the engine that judged it. Factur-X hybrid
   output still needs Java, for veraPDF.
+  On Linux its process is limited to 1 GiB of memory when it validates a
+  received document, as the KoSIT JVM is limited by `-Xmx`.
 - Checks `django_xrechnung.E009` (unknown `VALIDATOR_BACKEND`) and `W003` (the
   Java-free backend is selected but SaxonC-HE is not installed).
 - `services.create_draft()` and `services.update_draft()`, each one complete
@@ -65,6 +67,10 @@ version numbers promise.
 
 ### Fixed
 
+- Child processes start on the environment's Python interpreter under an
+  embedding server such as uWSGI, which reports its own binary as
+  `sys.executable`. Receipt processing and hybrid checks failed there as
+  "unavailable".
 - A well-formed but impossible date, such as `2026-02-30`, caused a server error
   (500) instead of a field error (400): in the adjust endpoint's
   `invoice_date`, and in `expected_updated_at` on the update and line endpoints,

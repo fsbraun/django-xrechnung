@@ -116,13 +116,15 @@ def check_environment(app_configs, **kwargs):
         # A rules-only installation selects the Java-free backend. Reading the
         # manifest is too slow for every manage.py command, so the jar's presence
         # stands in for it; xrechnung_doctor verifies the installation properly.
-        backend = (
-            "kosit"
-            if not home
-            or settings.get("KOSIT_URL")
-            or (Path(home) / JAR_NAME).is_file()
-            else "python"
+        # A path that holds no installation at all is reported above and says
+        # nothing about the backend, so it keeps the default.
+        rules_only = (
+            home
+            and not settings.get("KOSIT_URL")
+            and (Path(home) / "manifest.json").is_file()
+            and not (Path(home) / JAR_NAME).is_file()
         )
+        backend = "python" if rules_only else "kosit"
 
     java = settings.get("JAVA_BIN", "java")
     needs_java = backend == "kosit" or settings.get("VERAPDF_JAR")

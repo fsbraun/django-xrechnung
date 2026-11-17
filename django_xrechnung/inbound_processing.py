@@ -7,7 +7,6 @@ shorter ``validation.validate_generated`` path instead.
 
 import json
 import os
-import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -16,7 +15,7 @@ from pathlib import Path
 from django.core.exceptions import ValidationError
 
 # run_bounded is re-exported: existing callers and tests patch it here.
-from .bounded import ProcessingFailure, run_bounded  # noqa: F401
+from .bounded import ProcessingFailure, python_executable, run_bounded  # noqa: F401
 from .inbound_profiles import route, scenario_repository
 from .kosit import RULES_VERSION, digest
 from .kosit_runner import (
@@ -31,6 +30,10 @@ from .kosit_runner import (
     validator_command,
     validator_home,
 )
+
+# Writable memory for the Java-free validator on an untrusted document, in place
+# of the -Xmx its JVM counterpart is started with. See inbound_worker.main().
+VALIDATOR_MEMORY_BYTES = 1024 * 1024 * 1024
 
 
 @dataclass
@@ -78,7 +81,7 @@ def process_receipt(original, settings, limits):
                 task_file.write_text(json.dumps({**task, "limits": limits}))
                 return run_bounded(
                     [
-                        sys.executable,
+                        python_executable(),
                         "-m",
                         "django_xrechnung.inbound_worker",
                         str(task_file),
@@ -192,7 +195,13 @@ def process_receipt(original, settings, limits):
                     output=work,
                 )
                 code, _, diagnostics = execute(
-                    {"mode": "validator", "command": command}
+                    {
+                        "mode": "validator",
+                        "command": command,
+                        "memory_bytes": (
+                            VALIDATOR_MEMORY_BYTES if backend == "python" else 0
+                        ),
+                    }
                 )
                 result.evidence["returncode"] = code
                 result.evidence["diagnostics"] = diagnostics.decode(

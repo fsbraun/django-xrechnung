@@ -8,12 +8,31 @@ import os
 import select
 import signal
 import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 
 class ProcessingFailure(Exception):
     """A bounded command hit a limit or could not be started."""
+
+
+def python_executable():
+    """The interpreter to start this package's own child processes with.
+
+    ``sys.executable`` is that interpreter under ``manage.py`` and gunicorn, but an
+    embedding server such as uWSGI reports its own binary there, which cannot run
+    ``-m``. The environment's interpreter is used instead where that happens.
+    """
+    executable = sys.executable or ""
+    if Path(executable).name.lower().startswith(("python", "pypy")):
+        return executable
+    for name in ("python3", "python"):
+        candidate = Path(sys.prefix) / "bin" / name
+        if candidate.is_file():
+            return str(candidate)
+    return executable or "python3"
 
 
 class _ExitWatch:

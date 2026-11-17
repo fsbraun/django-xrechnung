@@ -150,6 +150,9 @@ What differs, and what you should weigh:
 - SaxonC-HE is a native library of roughly 100 MB with binary wheels only. If your
   platform has no wheel, use KoSIT.
 - A document takes about a second, and there is no daemon mode.
+- On Linux, validating a received document limits the process to 1 GiB of
+  memory, where the KoSIT JVM is limited by ``-Xmx512m``. macOS applies no such
+  limit; the time, output and file-size bounds hold on both.
 
 Factur-X hybrid output checks PDF/A conformance with veraPDF, which needs Java on
 either backend.

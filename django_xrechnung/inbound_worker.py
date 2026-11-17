@@ -120,6 +120,13 @@ def main():
     )
     resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit, file_limit))
     if task["mode"] == "validator":
+        # The JVM is capped by -Xmx on its command line. The Java-free validator
+        # has no such flag, so its writable memory is capped here. Not its address
+        # space: SaxonC reserves far more than it uses and does not start under
+        # RLIMIT_AS. Linux only, where RLIMIT_DATA counts private mappings.
+        memory = task.get("memory_bytes")
+        if memory and sys.platform == "linux":
+            resource.setrlimit(resource.RLIMIT_DATA, (memory, memory))
         os.execvp(task["command"][0], task["command"])
     # macOS refuses an address-space limit below the size it already reserves for
     # any process, and would not enforce one anyway. The other bounds still apply
