@@ -414,6 +414,7 @@ def finalize_invoice(invoice, *, actor=None):
     from .models import XRechnungInvoice
     from .numbering import assign_number
     from .pdf import render_pdf
+    from .signing import get_signer, reference_name, sign_detached
     from .snapshot import freeze_invoice
     from .ubl import render_ubl
     from .validation import require_accepted, validate_generated, validator_label
@@ -465,6 +466,9 @@ def finalize_invoice(invoice, *, actor=None):
             require_cii()
         # Verify the checker before rendering anything, then reuse that one result.
         jar = checker(settings) if current.pdf_mode == "facturx" else None
+        # Likewise the signing key: a wrong password or an expired certificate
+        # should cost nothing, not a validator run.
+        signer = get_signer(settings)
         snapshot = freeze_invoice(current, lines, totals)
         xml = (
             render_cii(snapshot)
@@ -517,6 +521,16 @@ def finalize_invoice(invoice, *, actor=None):
                 ).hexdigest(),
                 "embedded_matches_validated": True,
             }
+        # Last, over the exact bytes validated and embedded above. Detached, so the
+        # XML and every hash of it stay as they are.
+        signature = None
+        if signer:
+            signature, evidence["signature"] = sign_detached(
+                xml,
+                signer=signer,
+                reference=reference_name(current),
+                description=f"Invoice {current.invoice_number}",
+            )
 
         now = timezone.now()
         # Written before the row is marked finalized, so a storage failure leaves a
@@ -527,6 +541,7 @@ def finalize_invoice(invoice, *, actor=None):
             pdf=pdf,
             validation_report=report.encode("utf-8"),
             hybrid_report=hybrid.report.encode("utf-8") if hybrid else None,
+            signature=signature,
         )
         models.QuerySet.update(
             XRechnungInvoice.objects.using(using).filter(pk=current.pk),
@@ -538,6 +553,8 @@ def finalize_invoice(invoice, *, actor=None):
             **hashes,
             evidence=evidence,
             hybrid_report=current.hybrid_report.name,
+            signature=current.signature.name,
+            signature_sha256=evidence["signature"]["sha256"] if signature else "",
             finalized_at=now,
             updated_at=now,
         )

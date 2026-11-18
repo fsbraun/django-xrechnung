@@ -28,12 +28,20 @@ def check_configuration(app_configs, **kwargs):
         ("django_xrechnung.E003", "INBOUND_LIMITS", inbound_limits),
         ("django_xrechnung.E004", "SELLER_DEFAULTS", lambda _: get_seller_defaults()),
         ("django_xrechnung.E008", "ARTIFACTS", lambda _: check_artifacts()),
+        ("django_xrechnung.E009", "SIGNING", check_signing),
     ]:
         try:
             probe(settings)
         except ImproperlyConfigured as exc:
             errors.append(Error(str(exc), obj=hint, id=identifier))
     return errors
+
+
+def check_signing(settings):
+    """Load the signer as finalization would: package, key, password, validity."""
+    from .signing import get_signer
+
+    get_signer(settings)
 
 
 def check_artifacts():

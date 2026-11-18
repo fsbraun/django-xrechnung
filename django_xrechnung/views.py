@@ -183,6 +183,7 @@ def serialize_invoice(invoice):
         "pdf_mode": invoice.pdf_mode,
         "xml_sha256": invoice.xml_sha256,
         "pdf_sha256": invoice.pdf_sha256,
+        "signature_sha256": invoice.signature_sha256,
         "adjustment_reason": invoice.adjustment_reason,
         "preceding_invoice": {
             "id": invoice.preceding_invoice_id,
@@ -326,6 +327,12 @@ class XRechnungInvoiceApiView:
     def invoice_pdf_export(request, pk):
         return download(request, pk, "pdf")
 
+    @staticmethod
+    @require_GET
+    @api_permission
+    def invoice_signature_export(request, pk):
+        return download(request, pk, "signature")
+
 
 def download(request, pk, extension):
     invoice = get_object_or_404(invoices_for(request.user), pk=pk)
@@ -334,7 +341,11 @@ def download(request, pk, extension):
             {"error": "Finalize and validate the invoice before downloading."},
             status=409,
         )
-    stored = invoice.xml if extension == "xml" else invoice.pdf
+    if extension == "signature" and not invoice.signature_sha256:
+        return JsonResponse({"error": "This invoice was issued unsigned."}, status=404)
+    stored = {"xml": invoice.xml, "pdf": invoice.pdf, "signature": invoice.signature}[
+        extension
+    ]
     gone = JsonResponse(
         {"error": "The issued document is no longer in storage."}, status=410
     )
@@ -351,9 +362,12 @@ def download(request, pk, extension):
     # storage may be remote, in which case buffering it here helps nobody.
     response = FileResponse(
         handle,
-        content_type="application/xml" if extension == "xml" else "application/pdf",
+        content_type="application/pdf" if extension == "pdf" else "application/xml",
         as_attachment=True,
-        filename=f"invoice_{invoice.pk}.{extension}",
+        # The signature refers to the XML by this name; keep the two in step with
+        # signing.reference_name().
+        filename=f"invoice_{invoice.pk}."
+        + ("signature.xml" if extension == "signature" else extension),
     )
     response["X-Content-Type-Options"] = "nosniff"
     return response

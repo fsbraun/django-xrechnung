@@ -66,6 +66,7 @@ dev = [
     "ruff>=0.1.0",
     "bandit>=1.7.0",
     "pre-commit>=3.0.0",
+    "signxml>=4.5,<5",
 ]
 test = [
     "pytest>=7.0.0",
@@ -77,7 +78,11 @@ test = [
     "pypdf==6.18.0",
     "factur-x==6.8",
     "drafthorse==2025.2.0",
+    "signxml>=4.5,<5",
     "saxonche>=13.1,<14",
+]
+signing = [
+    "signxml>=4.5,<5",
 ]
 filer = [
     "django-filer>=3.0",

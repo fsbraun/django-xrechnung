@@ -56,6 +56,7 @@ class Command(BaseCommand):
         self.check_extra("cii", ("drafthorse",))
         self.check_extra("inbound", ("drafthorse", "pypdf", "factur-x"))
         self.check_hybrid(settings)
+        self.check_signing(settings)
         self.stdout.write("")
         if self.failures:
             raise CommandError(
@@ -246,3 +247,31 @@ class Command(BaseCommand):
                 False, "veraPDF (Factur-X)", str(exc),
                 "Run: python -m django_xrechnung.verapdf /absolute/path",
             )
+
+    def check_signing(self, settings):
+        from datetime import datetime, timedelta, timezone
+
+        from django_xrechnung.signing import SignatureError, get_signer, sign_detached
+
+        try:
+            signer = get_signer(settings)
+            if signer is None:
+                return self.report(None, "Signing (XAdES)", "not configured")
+            # A real signature over a throwaway document: proves the key signs, not
+            # only that it loads, which matters most for an HSM or a remote signer.
+            _, evidence = sign_detached(
+                b"<probe/>", signer=signer, reference="probe.xml"
+            )
+        except (ImproperlyConfigured, SignatureError) as exc:
+            return self.report(False, "Signing (XAdES)", str(exc))
+        not_after = datetime.fromisoformat(evidence["certificate_not_after"])
+        if not_after - datetime.now(timezone.utc) < timedelta(days=30):
+            return self.report(
+                None, "Signing (XAdES)",
+                f"{evidence['certificate_subject']} expires {not_after:%Y-%m-%d}",
+                "Renew the signing certificate; issuance stops once it has expired.",
+            )
+        self.report(
+            True, "Signing (XAdES)",
+            f"{evidence['certificate_subject']}, valid to {not_after:%Y-%m-%d}",
+        )

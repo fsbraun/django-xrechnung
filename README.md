@@ -111,12 +111,16 @@ The XML is the easy part. These are the parts that take the time:
   SaxonC-HE instead.
 - **VAT arithmetic that matches the rules.** Mixed rates, exemptions, reverse charge,
   intra-community supply and export, line discounts and surcharges, prepaid and
-  rounding amounts. Totals are calculated with correct decimal rounding.
+  rounding amounts, and early-payment discounts (Skonto). Totals are calculated
+  with correct decimal rounding.
 - **Immutable issued documents.** Finalized invoices cannot be edited. XML, PDF,
   validation report and SHA-256 hashes are stored together. Corrections and credit
   notes refer back to the original invoice.
 - **Gap-free numbering.** Number series per seller are allocated inside the
   issuing transaction.
+- **Optional XML signing.** Detached XAdES-BES signatures with a PKCS#12 key or
+  a custom signing backend, stored alongside the issued documents. The validated
+  XML stays unchanged.
 - **All the formats.** XRechnung UBL, XRechnung CII, Factur-X EN 16931, and
   Factur-X PDF/A-3b hybrids that are checked with veraPDF.
 - **Incoming invoices too.** Receive XRechnung or Factur-X files, validate them
@@ -148,9 +152,30 @@ takes you from installation to your first downloaded XML and PDF. The
 [installation guide](https://django-xrechnung.readthedocs.io/en/stable/how-to/install.html)
 lists the system packages you need.
 
+## Sign issued XML
+
+Install `django-xrechnung[signing]` and add a signer to `DJANGO_XRECHNUNG`:
+
+```python
+DJANGO_XRECHNUNG["SIGNING"] = {
+    "BACKEND": "django_xrechnung.signing.PKCS12Signer",
+    "OPTIONS": {
+        "PATH": "/etc/xrechnung/signer.p12",
+        "PASSWORD_ENV": "XRECHNUNG_SIGNING_PASSWORD",
+    },
+}
+```
+
+Set the named environment variable to the key's password. Finalizing an invoice
+then creates a separate signature over its XML, available as `invoice.signature`
+and through `/api/invoices/<pk>/signature/`. A signing failure rolls back issuing,
+including number allocation. Signing works with UBL and CII; it is disabled by
+default. See the [signing guide](https://django-xrechnung.readthedocs.io/en/stable/how-to/signing.html)
+for custom backends and verification.
+
 ## Scope
 
-**Beta (0.4.0)**, tested against real KoSIT acceptance and rejection.
+**Beta (0.5.0)**, tested against real KoSIT acceptance and rejection.
 Outgoing invoices currently support German sellers and buyers and EUR. Electronic
 addresses can be an email address, a Leitweg-ID, a VAT ID or a GLN, and any UN/ECE
 unit code works. Payment can be by SEPA credit transfer, SEPA direct debit, or card.
@@ -168,6 +193,8 @@ list the exact limits.
 - [VAT exemptions and reverse charge](https://django-xrechnung.readthedocs.io/en/stable/how-to/vat-categories.html)
 - [Credit notes and corrections](https://django-xrechnung.readthedocs.io/en/stable/how-to/adjustments.html)
 - [Automatic numbering](https://django-xrechnung.readthedocs.io/en/stable/how-to/numbering.html)
+- [Early-payment discounts (Skonto)](https://django-xrechnung.readthedocs.io/en/stable/how-to/cash-discounts.html)
+- [Sign issued XML](https://django-xrechnung.readthedocs.io/en/stable/how-to/signing.html)
 - [Receive and review incoming invoices](https://django-xrechnung.readthedocs.io/en/stable/how-to/receive-documents.html)
 - [Python API](https://django-xrechnung.readthedocs.io/en/stable/reference/python-api.html) ·
   [HTTP API](https://django-xrechnung.readthedocs.io/en/stable/reference/http-api.html) ·

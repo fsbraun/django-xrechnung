@@ -236,6 +236,10 @@ def hybrid_report_path(instance, filename):
     return _artifact_path(instance, "hybrid-report", "xml")
 
 
+def invoice_signature_path(instance, filename):
+    return _artifact_path(instance, "signature", "xml")
+
+
 def receipt_original_path(instance, filename):
     return _artifact_path(instance, "receipt", "bin")
 

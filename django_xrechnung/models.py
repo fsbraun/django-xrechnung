@@ -17,6 +17,7 @@ from .artifacts import (
     attachment_path,
     hybrid_report_path,
     invoice_pdf_path,
+    invoice_signature_path,
     invoice_xml_path,
     read_artifact,
     validation_report_path,
@@ -598,6 +599,19 @@ class XRechnungInvoice(models.Model):
         max_length=500,
         editable=False,
     )
+    # A detached XAdES signature over the XML, when SIGNING is configured. The XML
+    # itself is left exactly as validated; see django_xrechnung.signing.
+    signature = models.FileField(
+        _("Signature"),
+        blank=True,
+        storage=artifact_storage,
+        upload_to=invoice_signature_path,
+        max_length=500,
+        editable=False,
+    )
+    signature_sha256 = models.CharField(
+        _("Signature SHA-256"), max_length=64, blank=True, editable=False
+    )
     finalized_at = models.DateTimeField(
         _("Finalized at"), null=True, blank=True, editable=False
     )
@@ -798,6 +812,8 @@ class XRechnungInvoice(models.Model):
                 "report_sha256",
                 "evidence",
                 "hybrid_report",
+                "signature",
+                "signature_sha256",
                 "finalized_at",
             )
             defaults = type(self)()

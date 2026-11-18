@@ -59,6 +59,10 @@ rather than when an invoice is finalized or a receipt admitted.
    * - ``ARTIFACTS``
      - ``{}``
      - Where issued documents and received originals are written; see below.
+   * - ``SIGNING``
+     - ``{}``
+     - ``BACKEND`` (dotted path to a ``Signer``) and its ``OPTIONS``. Empty issues
+       unsigned. See :doc:`../how-to/signing`.
 
 ``KOSIT_URL`` changes only how a document reaches the validator, not which rules
 apply or how a verdict is read: see :doc:`../how-to/install` for what to run and

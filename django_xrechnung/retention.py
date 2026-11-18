@@ -24,7 +24,13 @@ from django.db import models, router, transaction
 # Every field that holds a file, by model name so this module does not import the
 # models at load time.
 ARTIFACT_FIELDS = {
-    "XRechnungInvoice": ("xml", "pdf", "validation_report", "hybrid_report"),
+    "XRechnungInvoice": (
+        "xml",
+        "pdf",
+        "validation_report",
+        "hybrid_report",
+        "signature",
+    ),
     "ReceivedDocument": ("original",),
     "ValidationAttempt": ("report", "extracted_xml"),
 }

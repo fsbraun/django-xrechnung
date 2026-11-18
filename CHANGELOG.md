@@ -251,6 +251,16 @@ seller mapping, number lookups, document languages and rollback considerations.
 
 ### Added
 
+- Optional detached XAdES-BES signatures over issued XML (migration 0030 adds
+  `signature` and `signature_sha256`). Off until `SIGNING` names a backend.
+  `PKCS12Signer` is bundled, and a host can supply its own `Signer` for an HSM or
+  a remote service. The invoice XML is left exactly as validated, so UBL and CII
+  are signed the same way and `xml_sha256` keeps its meaning. The signature
+  downloads from `/api/invoices/<pk>/signature/`, is recorded in
+  `evidence["signature"]`, and is checked by `manage.py check` (E009),
+  `xrechnung_doctor` and `signing.verify_invoice()`. Needs the new `[signing]`
+  extra. See the new [how-to](docs/how-to/signing.rst).
+
 - `document_locale` on the invoice (migration 0029, default `de`): the PDF is
   rendered in the **document's** language, not the reader's. A reader whose
   browser asks for English still gets the document as issued, and re-rendering is

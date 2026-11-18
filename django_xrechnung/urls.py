@@ -48,4 +48,9 @@ urlpatterns = [
         XRechnungInvoiceApiView.invoice_pdf_export,
         name="api_invoice_pdf",
     ),
+    path(
+        "api/invoices/<int:pk>/signature/",
+        XRechnungInvoiceApiView.invoice_signature_export,
+        name="api_invoice_signature",
+    ),
 ]
