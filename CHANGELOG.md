@@ -4,7 +4,7 @@ Releases are recorded here. See the
 [compatibility and release policy](docs/reference/releases.rst) for what the
 version numbers promise.
 
-## Unreleased
+## 0.6.0 (2026-11-23)
 
 ### Added
 

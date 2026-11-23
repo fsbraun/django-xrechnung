@@ -2,7 +2,7 @@
 Django XRechnung - A Django app for handling XRechnung (German electronic invoicing standard)
 """
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __author__ = "Fabian Braun"
 __email__ = "fsbraun@gmx.de"
 
