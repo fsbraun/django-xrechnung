@@ -449,3 +449,62 @@ def test_outbound_subset_roundtrips_with_mixed_vat_and_references(
         next(t for t in snapshot["taxes"] if t["category"] == "E")["exemption_reason"]
         == invoice.tax_exemption_reason
     )
+
+
+@pytest.mark.parametrize("name", ["ubl.xml", "en16931.xml", "ubl-credit.xml"])
+def test_invoice_view_lays_out_the_asserted_values(inbox, receiver, client, name):
+    doc, _ = ingest_document(inbox.pk, (FIXTURES / name).read_bytes(), user=receiver)
+    values = doc.latest_attempt.parsed
+    client.force_login(receiver)
+    response = client.get(reverse("admin:xrechnung_invoice", args=[doc.pk]))
+    assert response.status_code == 200
+    page = response.content.decode()
+    for value in [
+        values["number"],
+        values["supplier"]["name"],
+        values["buyer"]["name"],
+        values["lines"][0]["net"],
+        values["amounts"]["due"] + " " + values["currency"],
+    ]:
+        assert value in page or value.replace("&", "&amp;") in page
+    # CII dates are YYYYMMDD; neither syntax leaks its lexical form into the page.
+    assert response.context["invoice"]["issue_date"].year > 2000
+    assert reverse("admin:xrechnung_invoice", args=[doc.pk]) in client.get(
+        reverse("admin:xrechnung_receipt", args=[doc.pk])
+    ).content.decode()
+
+
+def test_invoice_view_attempt_choice_scope_and_escaping(
+    inbox, receiver, django_user_model, client
+):
+    doc, _ = ingest_document(inbox.pk, (FIXTURES / "ubl.xml").read_bytes(), user=receiver)
+    read = doc.latest_attempt
+    failed = ValidationAttempt.objects.create(
+        document=doc, processing_state="failed", validation_state="unavailable"
+    )
+    hostile = ValidationAttempt.objects.create(
+        document=doc,
+        processing_state="completed",
+        validation_state="rejected",
+        reconciliation_state="rejected",
+        parsed={"number": "<script>alert(1)</script>", "type": "999", "lines": "x"},
+    )
+    client.force_login(receiver)
+    url = reverse("admin:xrechnung_invoice", args=[doc.pk])
+    # The newest attempt that read anything wins over a later one that read nothing.
+    assert client.get(url).context["attempt"] == hostile
+    page = client.get(url).content.decode()
+    assert "&lt;script&gt;" in page and "<script>alert" not in page
+    assert "do not add up" in page and "Document type code" in page
+    assert client.get(url, {"attempt": read.pk}).context["attempt"] == read
+    empty = client.get(url, {"attempt": failed.pk})
+    assert empty.status_code == 200 and b"No invoice values" in empty.content
+    assert client.get(url, {"attempt": "x"}).status_code == 404
+    assert client.get(url, {"attempt": 10**9}).status_code == 404
+
+    other_doc, _ = ingest_document(inbox.pk, b"<other/>", user=receiver)
+    assert client.get(url, {"attempt": other_doc.latest_attempt.pk}).status_code == 404
+    other = django_user_model.objects.create_user(username="other", is_staff=True)
+    other.user_permissions.set(receiver.user_permissions.all())
+    client.force_login(other)
+    assert client.get(url).status_code == 404

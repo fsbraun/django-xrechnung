@@ -17,6 +17,7 @@ from django.views.decorators.http import require_POST
 
 from .artifacts import read_artifact
 from .inbound import ingest_document, retry_document
+from .inbound_display import invoice_display
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt
 
 
@@ -59,7 +60,14 @@ class InboxAdmin(EvidenceAdmin):
 
 @admin.register(ReceivedDocument)
 class ReceivedDocumentAdmin(EvidenceAdmin):
-    list_display = ("filename", "inbox", "received_at", "size", "review_link")
+    list_display = (
+        "filename",
+        "inbox",
+        "received_at",
+        "size",
+        "review_link",
+        "invoice_link",
+    )
     change_list_template = "admin/django_xrechnung/receipts.html"
     fieldsets = (
         (
@@ -77,6 +85,14 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
             _("Review receipt"),
         )
 
+    @admin.display(description=_("Invoice"))
+    def invoice_link(self, obj):
+        return format_html(
+            '<a href="{}">{}</a>',
+            reverse("admin:xrechnung_invoice", args=[obj.pk]),
+            _("View invoice"),
+        )
+
     def get_urls(self):
         wrap = self.admin_site.admin_view
 
@@ -92,6 +108,7 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
                 name="xrechnung_upload",
             ),
             path("<int:pk>/review/", wrap(self.review), name="xrechnung_receipt"),
+            path("<int:pk>/invoice/", wrap(self.invoice), name="xrechnung_invoice"),
             path("<int:pk>/original/", wrap(self.original), name="xrechnung_original"),
             path(
                 "<int:pk>/retry/",
@@ -164,6 +181,42 @@ class ReceivedDocumentAdmin(EvidenceAdmin):
                 "can_retry": request.user.has_perm(
                     "django_xrechnung.add_validationattempt"
                 ),
+            },
+        )
+
+    def invoice(self, request, pk):
+        """One attempt's snapshot laid out as an invoice.
+
+        Without ``?attempt=`` this is the newest attempt that read any values, so
+        a later attempt that failed before parsing does not hide an earlier one.
+        """
+        document = get_object_or_404(self.get_queryset(request), pk=pk)
+        attempts = (
+            ValidationAttempt.objects.visible_to(request.user)
+            .filter(document=document)
+            .order_by("-pk")
+        )
+        chosen = request.GET.get("attempt")
+        if chosen is not None:
+            if not chosen.isdecimal():
+                raise Http404
+            attempt = get_object_or_404(attempts, pk=chosen)
+        else:
+            attempt = attempts.exclude(parsed={}).first() or attempts.first()
+        invoice = invoice_display(attempt.parsed if attempt else None)
+        return TemplateResponse(
+            request,
+            "admin/django_xrechnung/receipt_invoice.html",
+            {
+                **self.admin_site.each_context(request),
+                "title": _("Received invoice"),
+                "document": document,
+                "attempt": attempt,
+                "invoice": invoice,
+                "parties": [
+                    (_("Supplier"), invoice["supplier"]),
+                    (_("Buyer"), invoice["buyer"]),
+                ],
             },
         )
 

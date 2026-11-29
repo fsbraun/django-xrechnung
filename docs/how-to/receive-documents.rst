@@ -145,6 +145,16 @@ The receiving user also needs ``is_staff=True`` for Django admin access. Open
 and upload XML or PDF. Open **Review receipt** to read asserted fields,
 reconciliation comparisons, unsupported XML paths and the history of attempts.
 Original, report and extracted-XML downloads return stored bytes as attachments.
+
+**View invoice**, in the receipt list and beside each attempt in the review,
+lays the same asserted values out as an invoice: parties, dates, lines, the VAT
+breakdown, totals and payment details. It shows the newest attempt that read any
+values, or the one named by ``?attempt=<id>``. Amounts, quantities and rates
+appear exactly as the sender wrote them; only codes are labelled and dates
+formatted. Notices above the invoice state the validation and reconciliation
+outcome, how many XML values the layout does not show, and, for a PDF, that the
+values come from its embedded XML rather than its visible pages. The page prints
+without the admin navigation.
 **Append processing attempt** reruns processing using current configuration.
 
 Upload and retry require CSRF-protected POST requests and run outside

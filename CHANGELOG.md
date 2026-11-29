@@ -4,6 +4,15 @@ Releases are recorded here. See the
 [compatibility and release policy](docs/reference/releases.rst) for what the
 version numbers promise.
 
+## Unreleased
+
+### Added
+
+- An invoice view for received documents. **View invoice** in the admin's receipt
+  list and receipt review lays an attempt's parsed values out as a readable,
+  printable invoice, with notices for the validation and reconciliation outcome.
+  It shows the values exactly as asserted and calculates nothing.
+
 ## 0.6.0 (2026-11-23)
 
 ### Added

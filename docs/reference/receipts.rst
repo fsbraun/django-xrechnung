@@ -144,6 +144,14 @@ validator does not erase a parsed snapshot. An accepted reconciliation is a
 comparison of the supported arithmetic, not schema, tax-treatment or legal approval.
 Received documents cannot be passed to outbound ``finalize_invoice()``.
 
+The admin's invoice view (``admin:xrechnung_invoice``) is a presentation of one
+attempt's ``parsed`` snapshot built by
+``django_xrechnung.inbound_display.invoice_display(parsed)``. It adds labels for
+document type, VAT category, unit, payment means and tax-identifier scheme codes,
+and turns ISO and ``YYYYMMDD`` dates into dates; unrecognised codes and dates are
+shown as received. It calculates nothing, reads no XML and is not a legally
+binding rendering: the original file remains authoritative.
+
 These checks validate invoice XML, not PDF/A conformance or visible-PDF/XML
 consistency. Nested archives, page-level file attachments and OCR are unsupported.
 Unknown syntax/profile samples remain retrievable without conversion.

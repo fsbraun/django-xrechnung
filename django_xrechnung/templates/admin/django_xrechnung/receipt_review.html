@@ -12,6 +12,7 @@
 {% if row.attempt.extracted_xml %}<a href="{% url 'admin:xrechnung_evidence' row.attempt.pk 'extracted_xml' %}">{% translate "Extracted XML" %}</a>{% endif %}
 {% with invoice=row.attempt.parsed %}
 <h3>{% translate "Asserted invoice values" %}</h3>
+{% if invoice %}<p><a href="{% url 'admin:xrechnung_invoice' document.pk %}?attempt={{ row.attempt.pk }}">{% translate "View invoice" %}</a></p>{% endif %}
 <p>{% translate "Invoice" %} {{ invoice.number|default_if_none:"—" }} · {{ invoice.issue_date|default_if_none:"—" }} · {{ invoice.currency|default_if_none:"—" }}</p>
 <table>
 <caption>{% translate "Parties" %}</caption><thead><tr><th>{% translate "Role" %}</th><th>{% translate "Name" %}</th><th>{% translate "Address" %}</th></tr></thead>

@@ -1,0 +1,124 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.received-invoice { max-width: 60rem; padding: 2rem; border: 1px solid var(--hairline-color); background: var(--body-bg); color: var(--body-fg); }
+.received-invoice h2 { margin: 0 0 .25rem; padding: 0; background: none; color: inherit; font-size: 1.6rem; font-weight: 600; }
+.received-invoice h3 { margin: 0 0 .4rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--body-quiet-color); }
+.received-invoice .head, .received-invoice .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
+.received-invoice dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin: 0; }
+.received-invoice dt { color: var(--body-quiet-color); font-weight: normal; }
+.received-invoice dd { margin: 0; }
+.received-invoice p { margin: 0 0 .4rem; padding: 0; }
+.received-invoice table { width: 100%; margin-bottom: 1.5rem; }
+.received-invoice .number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.received-invoice .totals { width: auto; min-width: 22rem; margin-left: auto; }
+.received-invoice .totals .due th, .received-invoice .totals .due td { font-size: 1.1rem; font-weight: 600; border-top: 2px solid var(--body-fg); }
+.received-invoice .quiet { color: var(--body-quiet-color); }
+.received-invoice-notices { max-width: 60rem; }
+@media (max-width: 767px) { .received-invoice .head, .received-invoice .parties { grid-template-columns: 1fr; } }
+@media print {
+    #header, .breadcrumbs, #nav-sidebar, .toggle-nav-sidebar, .no-print, #footer { display: none !important; }
+    .received-invoice { border: 0; padding: 0; max-width: none; }
+}
+</style>
+{% endblock %}
+{% block content %}
+<p class="no-print">
+    <a href="{% url 'admin:xrechnung_receipt' document.pk %}">&larr; {% translate "Review receipt" %}</a>
+    · <a href="{% url 'admin:xrechnung_original' document.pk %}">{% translate "Download original" %}</a>
+    {% if attempt.extracted_xml %}· <a href="{% url 'admin:xrechnung_evidence' attempt.pk 'extracted_xml' %}">{% translate "Extracted XML" %}</a>{% endif %}
+</p>
+{% if not attempt %}
+<p>{% translate "No processing attempts are available to review." %}</p>
+{% elif not attempt.parsed %}
+<p>{% translate "No invoice values could be read from this document." %}</p>
+<ul>{% for finding in attempt.findings %}<li>{{ finding }}</li>{% endfor %}</ul>
+{% else %}
+<ul class="messagelist received-invoice-notices no-print">
+    <li class="info">{% blocktranslate with number=attempt.pk created=attempt.created_at %}Shown as the sender asserted it in the invoice XML (processing attempt {{ number }}, {{ created }}). Nothing here has been recalculated.{% endblocktranslate %}</li>
+    {% if attempt.extracted_xml %}<li class="info">{% translate "These values come from the XML embedded in the PDF. The visible PDF pages were not compared with it." %}</li>{% endif %}
+    {% if attempt.validation_state == "accepted" %}<li class="success">{% translate "The official validation rules accepted this document." %}</li>
+    {% else %}<li class="warning">{% blocktranslate with state=attempt.get_validation_state_display %}Validation against the official rules: {{ state }}.{% endblocktranslate %}</li>{% endif %}
+    {% if attempt.parsing_state == "rejected" %}<li class="warning">{% translate "Some fields occur more than once in the XML, so the values shown may not be the only ones asserted." %}</li>{% endif %}
+    {% if attempt.reconciliation_state == "rejected" %}<li class="error">{% translate "The asserted amounts do not add up. See the reconciliation checks in the receipt review." %}</li>
+    {% elif attempt.reconciliation_state != "accepted" %}<li class="warning">{% translate "The amounts were not fully checked for arithmetic consistency." %}</li>{% endif %}
+    {% if invoice.unmodeled_count %}<li class="info">{% blocktranslate count counter=invoice.unmodeled_count %}{{ counter }} further XML value is not shown here; it is listed in the receipt review.{% plural %}{{ counter }} further XML values are not shown here; they are listed in the receipt review.{% endblocktranslate %}</li>{% endif %}
+</ul>
+<article class="received-invoice">
+    <div class="head">
+        <div>
+            <h2>{{ invoice.type_label }} {{ invoice.number|default_if_none:"" }}</h2>
+            {% if invoice.type and not invoice.type_known %}<p class="quiet">{% translate "Document type code" %} {{ invoice.type }}</p>{% endif %}
+            {% if invoice.preceding_number %}<p>{% translate "Preceding invoice" %}: {{ invoice.preceding_number }}{% if invoice.preceding_date %} ({{ invoice.preceding_date }}){% endif %}</p>{% endif %}
+        </div>
+        <dl>
+            {% if invoice.issue_date %}<dt>{% translate "Invoice date" %}</dt><dd>{{ invoice.issue_date }}</dd>{% endif %}
+            {% if invoice.service_date %}<dt>{% translate "Delivery or service date" %}</dt><dd>{{ invoice.service_date }}</dd>{% endif %}
+            {% if invoice.due_date %}<dt>{% translate "Due date" %}</dt><dd>{{ invoice.due_date }}</dd>{% endif %}
+            {% if invoice.buyer_reference %}<dt>{% translate "Buyer reference" %}</dt><dd>{{ invoice.buyer_reference }}</dd>{% endif %}
+        </dl>
+    </div>
+    <div class="parties">
+        {% for role, party in parties %}
+        <section>
+            <h3>{{ role }}</h3>
+            <p><strong>{{ party.name|default_if_none:"—" }}</strong></p>
+            <p>{% if party.street %}{{ party.street }}<br>{% endif %}{{ party.postcode|default_if_none:"" }} {{ party.city|default_if_none:"" }}{% if party.country %}<br>{{ party.country }}{% endif %}</p>
+            {% for row in party.tax_identifiers %}<p>{% if row.label %}<span class="quiet">{{ row.label }}:</span> {% endif %}{{ row.value }}</p>{% endfor %}
+            {% if party.identifier %}<p><span class="quiet">{% translate "Identifier" %}:</span> {{ party.identifier }}</p>{% endif %}
+            {% if party.endpoint %}<p><span class="quiet">{% translate "Electronic address" %}:</span> {{ party.endpoint }}{% if party.endpoint_scheme %} ({{ party.endpoint_scheme }}){% endif %}</p>{% endif %}
+            {% if party.contact_name or party.contact_phone or party.contact_email %}<p class="quiet">{{ party.contact_name|default_if_none:"" }} {{ party.contact_phone|default_if_none:"" }} {{ party.contact_email|default_if_none:"" }}</p>{% endif %}
+        </section>
+        {% endfor %}
+    </div>
+    {% for note in invoice.notes %}<p>{{ note|linebreaksbr }}</p>{% endfor %}
+    <table>
+        <thead><tr>
+            <th>{% translate "Pos." %}</th><th>{% translate "Description" %}</th>
+            <th class="number">{% translate "Quantity" %}</th><th class="number">{% translate "Unit price" %}</th>
+            <th class="number">{% translate "VAT" %}</th><th class="number">{% translate "Net" %}</th>
+        </tr></thead>
+        <tbody>
+        {% for line in invoice.lines %}
+        <tr>
+            <td>{{ line.id|default_if_none:"" }}</td>
+            <td>{{ line.name|default_if_none:"" }}</td>
+            <td class="number">{{ line.quantity|default_if_none:"" }} {{ line.unit_label }}</td>
+            <td class="number">{{ line.price|default_if_none:"" }}{% if line.base_quantity %} / {{ line.base_quantity }}{% endif %}</td>
+            <td class="number">{% if line.category and line.category != "S" %}{{ line.category_label }}{% if line.rate %} · {% endif %}{% endif %}{% if line.rate %}{{ line.rate }}%{% endif %}</td>
+            <td class="number">{{ line.net|default_if_none:"" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6">{% translate "No line details provided." %}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <table class="totals">
+        <tbody>
+        {% for row in invoice.totals %}
+        {% if row.key == "tax" %}{% for tax in invoice.taxes %}
+        <tr class="quiet"><td>{{ tax.category_label|default_if_none:"" }}{% if tax.rate %} {{ tax.rate }}%{% endif %}{% if tax.net %} · {{ tax.net }}{% endif %}</td><td class="number">{{ tax.tax|default_if_none:"" }} {{ invoice.currency }}</td></tr>
+        {% endfor %}{% endif %}
+        <tr><th>{{ row.label }}</th><td class="number">{{ row.value }} {{ invoice.currency }}</td></tr>
+        {% endfor %}
+        {% if invoice.due is not None %}<tr class="due"><th>{% translate "Amount due" %}</th><td class="number">{{ invoice.due }} {{ invoice.currency }}</td></tr>{% endif %}
+        </tbody>
+    </table>
+    {% for tax in invoice.taxes %}{% if tax.exemption_reason or tax.exemption_reason_code %}<p>{{ tax.category_label }}: {{ tax.exemption_reason|default_if_none:"" }}{% if tax.exemption_reason_code %} ({{ tax.exemption_reason_code }}){% endif %}</p>{% endif %}{% endfor %}
+    {% with payment=invoice.payment %}
+    {% if payment.means or payment.account or payment.terms or payment.reference %}
+    <section>
+        <h3>{% translate "Payment" %}</h3>
+        <dl>
+            {% if payment.means %}<dt>{% translate "Payment means" %}</dt><dd>{{ payment.means_label }}</dd>{% endif %}
+            {% if payment.account %}<dt>{% translate "Account" %}</dt><dd>{{ payment.account }}{% if payment.account_name %} · {{ payment.account_name }}{% endif %}</dd>{% endif %}
+            {% if payment.reference %}<dt>{% translate "Payment reference" %}</dt><dd>{{ payment.reference }}</dd>{% endif %}
+            {% if payment.terms %}<dt>{% translate "Payment terms" %}</dt><dd>{{ payment.terms|linebreaksbr }}</dd>{% endif %}
+        </dl>
+    </section>
+    {% endif %}
+    {% endwith %}
+</article>
+{% endif %}
+{% endblock %}
