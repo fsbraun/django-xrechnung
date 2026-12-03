@@ -4,6 +4,7 @@
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/django-xrechnung)](https://pypi.org/project/django-xrechnung/)
 [![PyPI - Django Versions from Framework Classifiers](https://img.shields.io/pypi/frameworkversions/django/django-xrechnung)](https://www.djangoproject.com/)
 [![PyPI - License](https://img.shields.io/pypi/l/django-xrechnung)](https://codeberg.org/fsbraun/django-xrechnung/src/branch/main/LICENSE)
+[![Documentation Status](https://readthedocs.org/projects/django-xrechnung/badge/?version=stable)](https://django-xrechnung.readthedocs.io/en/stable/)
 [![Latest on Django Packages](https://img.shields.io/badge/Django%20Packages-django--xrechnung-8c3c26)](https://djangopackages.org/packages/p/django-xrechnung/)
 
 **Need XRechnung or Factur-X invoices inside an existing Django project?
