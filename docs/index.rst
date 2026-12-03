@@ -23,6 +23,9 @@ Ready to try it? The :doc:`tutorial <tutorials/first-invoice>` takes you from an
 empty project to a validated XML file and a PDF you can open — both of them real
 documents you could actually send.
 
+Want to see it in production first? `belegprobe.de <https://belegprobe.de>`_ runs
+on django-xrechnung.
+
 Choose your path
 ----------------
 

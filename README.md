@@ -17,6 +17,8 @@ the invoice. Everything runs on your own server.
 pip install django-xrechnung
 ```
 
+See it in production: [belegprobe.de](https://belegprobe.de) runs on django-xrechnung.
+
 ## From your order to a valid e-invoice
 
 ```python
