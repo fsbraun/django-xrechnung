@@ -6,6 +6,23 @@ version numbers promise.
 
 ## Unreleased
 
+### Changed
+
+- Factur-X (ZUGFeRD) hybrid invoices are issued without Java by default. The new
+  `PDFA_CHECK` setting selects what judges PDF/A-3b conformance: `"structural"`,
+  the Python checks of the attachment, embedded XML, XMP metadata and output
+  intent that every hybrid already got; `"verapdf"`, those plus veraPDF on every
+  PDF; or `"auto"`, the default, which uses veraPDF wherever `VERAPDF_JAR` is
+  configured. Projects that set `VERAPDF_JAR` are checked exactly as before;
+  projects that did not can now issue hybrids, where finalization used to fail.
+  Without veraPDF nothing at issuance verifies the whole of PDF/A-3b, so
+  `evidence["hybrid"]["pdfa_check"]` records which check applied and no
+  `hybrid_report` is stored. The bundled template's output is verified with
+  veraPDF in this project's CI; check a customized template yourself.
+- Checks `django_xrechnung.E010` (unknown `PDFA_CHECK`) and `E011` (`PDFA_CHECK`
+  is `"verapdf"` without `VERAPDF_JAR`). `W002` and `E006` no longer fire for a
+  veraPDF that `PDFA_CHECK` leaves unused.
+
 ### Added
 
 - An invoice view for received documents. **View invoice** in the admin's receipt

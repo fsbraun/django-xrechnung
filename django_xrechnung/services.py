@@ -410,7 +410,7 @@ def finalize_invoice(invoice, *, actor=None):
         send_after_commit,
         send_blocking,
     )
-    from .hybrid import checker, validate_hybrid
+    from .hybrid import preflight, validate_hybrid
     from .models import XRechnungInvoice
     from .numbering import assign_number
     from .pdf import render_pdf
@@ -465,7 +465,7 @@ def finalize_invoice(invoice, *, actor=None):
         if current.xml_syntax == "cii":
             require_cii()
         # Verify the checker before rendering anything, then reuse that one result.
-        jar = checker(settings) if current.pdf_mode == "facturx" else None
+        jar = preflight(settings) if current.pdf_mode == "facturx" else None
         # Likewise the signing key: a wrong password or an expired certificate
         # should cost nothing, not a validator run.
         signer = get_signer(settings)
@@ -516,11 +516,12 @@ def finalize_invoice(invoice, *, actor=None):
                 )
             evidence["hybrid"] = {
                 **hybrid.evidence,
-                "report_sha256": hashlib.sha256(
-                    hybrid.report.encode("utf-8")
-                ).hexdigest(),
                 "embedded_matches_validated": True,
             }
+            if hybrid.report is not None:
+                evidence["hybrid"]["report_sha256"] = hashlib.sha256(
+                    hybrid.report.encode("utf-8")
+                ).hexdigest()
         # Last, over the exact bytes validated and embedded above. Detached, so the
         # XML and every hash of it stay as they are.
         signature = None
@@ -540,7 +541,11 @@ def finalize_invoice(invoice, *, actor=None):
             xml=xml,
             pdf=pdf,
             validation_report=report.encode("utf-8"),
-            hybrid_report=hybrid.report.encode("utf-8") if hybrid else None,
+            hybrid_report=(
+                hybrid.report.encode("utf-8")
+                if hybrid and hybrid.report is not None
+                else None
+            ),
             signature=signature,
         )
         models.QuerySet.update(

@@ -12,7 +12,7 @@ The file is parsed once per change to its size or modification time; Django
 settings are re-read on every access, so ``override_settings`` takes effect at once.
 
 Invalid values raise ``ImproperlyConfigured``. ``manage.py check`` reports them as
-``django_xrechnung.E001``–``E004``, ``E008`` and ``E009`` so a mistake surfaces at startup
+``django_xrechnung.E001``–``E004`` and ``E008``–``E011`` so a mistake surfaces at startup
 rather than when an invoice is finalized or a receipt admitted.
 
 .. list-table:: Settings
@@ -37,7 +37,8 @@ rather than when an invoice is finalized or a receipt admitted.
        Used by the ``kosit`` backend only.
    * - ``JAVA_BIN``
      - ``"java"``
-     - Java executable name or absolute path, for KoSIT and veraPDF.
+     - Java executable name or absolute path, for KoSIT and veraPDF. Unused when
+       neither runs.
    * - ``VALIDATOR_TIMEOUT``
      - ``60``
      - Time budget for each XML validation or hybrid-checking stage, in seconds.
@@ -53,9 +54,16 @@ rather than when an invoice is finalized or a receipt admitted.
    * - ``VALIDATION_LIMITS``
      - ``{}``
      - Outbound validation limits; same keys/defaults as :doc:`receipts`, with ``seconds`` defaulting to ``VALIDATOR_TIMEOUT``.
+   * - ``PDFA_CHECK``
+     - ``"auto"``
+     - What judges a Factur-X hybrid's PDF/A-3b conformance: ``"structural"`` (no
+       Java), ``"verapdf"`` (every PDF, needs ``VERAPDF_JAR`` and Java) or
+       ``"auto"``, which uses veraPDF where ``VERAPDF_JAR`` is set. See
+       :ref:`pdfa-check`.
    * - ``VERAPDF_JAR``
      - ``""``
-     - Pinned veraPDF 1.30.2 CLI jar; required only for Factur-X hybrid issuance.
+     - Pinned veraPDF 1.30.2 CLI jar. Optional; setting it turns on the veraPDF
+       check for Factur-X hybrid issuance.
    * - ``ARTIFACTS``
      - ``{}``
      - Where issued documents and received originals are written; see below.

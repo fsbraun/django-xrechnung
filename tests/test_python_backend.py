@@ -209,11 +209,14 @@ def test_checks_do_not_ask_a_java_free_setup_for_java(settings, tmp_path, monkey
         "JAVA_BIN": "java-that-is-not-installed",
     }
     assert "django_xrechnung.W002" not in ids(check_environment(None))
-    # Hybrid output still runs veraPDF on Java, whatever validates the XML.
+    # A configured veraPDF runs on Java, whatever validates the XML...
     jar = tmp_path / "verapdf.jar"
     jar.write_bytes(b"jar")
     settings.DJANGO_XRECHNUNG["VERAPDF_JAR"] = str(jar)
     assert "django_xrechnung.W002" in ids(check_environment(None))
+    # ...unless hybrid output is told to do without it.
+    settings.DJANGO_XRECHNUNG["PDFA_CHECK"] = "structural"
+    assert "django_xrechnung.W002" not in ids(check_environment(None))
 
 
 def test_checks_do_not_read_a_broken_path_as_a_java_free_setup(

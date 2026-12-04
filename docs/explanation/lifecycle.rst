@@ -16,9 +16,10 @@ A failure leaves the invoice as a draft.
 The PDF and XML serve different readers. XML is the structured electronic invoice;
 the PDF is a human-readable rendering of the same data. The PDF is generated
 from the same frozen invoice values and calculated totals as the XML. In hybrid
-mode, the PDF embeds the validated XML as a Factur-X file. That mode
-checks PDF/A-3b with veraPDF, verifies the attachment and metadata, and validates
-the extracted XML before committing the issued artifacts.
+mode, the PDF embeds the validated XML as a Factur-X file. That mode verifies the
+attachment and metadata, confirms that the embedded XML is byte for byte the
+validated document, and, where veraPDF is configured, checks PDF/A-3b conformance
+before committing the issued artifacts.
 
 Finalized invoices are immutable through the supported model, admin, and view
 interfaces. Repeating finalization returns the stored artifacts. Downloads do

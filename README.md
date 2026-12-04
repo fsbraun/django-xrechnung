@@ -125,7 +125,8 @@ The XML is the easy part. These are the parts that take the time:
   a custom signing backend, stored alongside the issued documents. The validated
   XML stays unchanged.
 - **All the formats.** XRechnung UBL, XRechnung CII, Factur-X EN 16931, and
-  Factur-X PDF/A-3b hybrids that are checked with veraPDF.
+  Factur-X (ZUGFeRD) PDF/A-3b hybrids, issued without Java and optionally
+  checked with veraPDF.
 - **Incoming invoices too.** Receive XRechnung or Factur-X files, validate them
   safely, and review the parsed data in the admin.
 - **Django-native.** Admin screens, permissions, multiple sellers, JSON endpoints,

@@ -43,7 +43,13 @@ class Command(BaseCommand):
             ) from exc
         self.stdout.write(self.style.MIGRATE_HEADING("Required for issuing invoices"))
         backend = self.check_validator(settings)
-        if backend == "python" and not settings.get("VERAPDF_JAR"):
+        from django_xrechnung.hybrid import pdfa_check
+
+        try:
+            pdfa = pdfa_check(settings)
+        except ImproperlyConfigured:
+            pdfa = None  # reported with the settings, as E010
+        if backend == "python" and pdfa != "verapdf":
             self.report(None, "Java", "not needed by the Java-free backend")
         else:
             self.check_java(settings)
@@ -55,7 +61,7 @@ class Command(BaseCommand):
         self.check_daemon(settings, backend)
         self.check_extra("cii", ("drafthorse",))
         self.check_extra("inbound", ("drafthorse", "pypdf", "factur-x"))
-        self.check_hybrid(settings)
+        self.check_hybrid(settings, pdfa)
         self.check_signing(settings)
         self.stdout.write("")
         if self.failures:
@@ -232,10 +238,12 @@ class Command(BaseCommand):
         else:
             self.report(True, f"[{name}] extra", "installed")
 
-    def check_hybrid(self, settings):
-        if not settings.get("VERAPDF_JAR"):
+    def check_hybrid(self, settings, pdfa):
+        if pdfa != "verapdf":
             return self.report(
-                None, "veraPDF (Factur-X)", "not configured; hybrid output unavailable"
+                None,
+                "veraPDF (Factur-X)",
+                "not used; hybrid output is issued on the structural checks alone",
             )
         from django_xrechnung.hybrid import checker
         from django_xrechnung.kosit_runner import ValidatorUnavailable

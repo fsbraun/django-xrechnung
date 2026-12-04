@@ -1,4 +1,8 @@
-"""Factur-X EN 16931 / PDF/A-3b generation and fail-closed conformance checks."""
+"""Factur-X EN 16931 / PDF/A-3b generation and fail-closed conformance checks.
+
+Every hybrid gets the structural checks in ``check_structure``. Whether veraPDF,
+which needs Java, also judges PDF/A-3b conformance is the ``PDFA_CHECK`` setting.
+"""
 
 import hashlib
 import json
@@ -6,7 +10,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from lxml import etree
 
 from .bounded import ProcessingFailure, python_executable, run_bounded
@@ -31,6 +35,24 @@ EXT = "http://www.aiim.org/pdfa/ns/extension/"
 SCHEMA = "http://www.aiim.org/pdfa/ns/schema#"
 PROPERTY = "http://www.aiim.org/pdfa/ns/property#"
 PDFA = "http://www.aiim.org/pdfa/ns/id/"
+PDFA_CHECKS = ("auto", "structural", "verapdf")
+
+
+def pdfa_check(settings):
+    """``"structural"`` or ``"verapdf"``: what judges a hybrid's PDF/A conformance.
+
+    ``auto`` runs veraPDF wherever ``VERAPDF_JAR`` is configured, so a setup that
+    installed it keeps its independent check, and otherwise issues without Java on
+    the structural checks alone. The evidence records which one applied.
+    """
+    choice = settings.get("PDFA_CHECK") or "auto"
+    if choice not in PDFA_CHECKS:
+        raise ImproperlyConfigured(
+            "PDFA_CHECK must be one of: " + ", ".join(PDFA_CHECKS) + "."
+        )
+    if choice == "auto":
+        choice = "verapdf" if settings.get("VERAPDF_JAR") else "structural"
+    return choice
 
 
 def metadata():
@@ -191,9 +213,15 @@ def checker(settings):
     return path.resolve()
 
 
+def preflight(settings):
+    """The verified veraPDF jar, or ``None`` when the structural checks suffice."""
+    return checker(settings) if pdfa_check(settings) == "verapdf" else None
+
+
 @dataclass(frozen=True)
 class HybridEvidence:
-    report: str
+    # The veraPDF report; ``None`` when only the structural checks ran.
+    report: str | None
     evidence: dict
 
 
@@ -202,7 +230,9 @@ def validate_hybrid(pdf, xml, settings, *, jar=None):
     from .validation import validation_limits
 
     limits = validation_limits(settings)
-    jar = checker(settings) if jar is None else jar
+    mode = pdfa_check(settings)
+    if mode == "verapdf" and jar is None:
+        jar = checker(settings)
     if len(pdf) > limits["expanded_bytes"]:
         raise ValidationError("Generated PDF exceeds the configured size limit.")
     with tempfile.TemporaryDirectory(prefix="xrechnung-hybrid-") as directory:
@@ -241,6 +271,10 @@ def validate_hybrid(pdf, xml, settings, *, jar=None):
                 raise ValidatorUnavailable(inspected["unavailable"])
             if "error" in inspected:
                 raise ValidationError(inspected["error"])
+            if mode == "structural":
+                # WeasyPrint wrote the file as PDF/A-3b and check_structure confirmed
+                # the Factur-X parts of it; nothing independent judged the rest.
+                return HybridEvidence(None, {**inspected, "pdfa_check": mode})
             command = [
                 str(settings.get("JAVA_BIN", "java")),
                 "-Xmx512m",
@@ -308,6 +342,7 @@ def validate_hybrid(pdf, xml, settings, *, jar=None):
             report.decode("utf-8"),
             {
                 **inspected,
+                "pdfa_check": mode,
                 "verapdf": VERAPDF_VERSION,
                 "verapdf_sha256": VERAPDF_SHA256,
             },

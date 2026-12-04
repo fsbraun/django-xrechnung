@@ -43,7 +43,11 @@ to get the required coverage support. The combined line and branch coverage
 threshold is 91%.
 
 Pull request checks are configured in `.forgejo/workflows/tests.yml`.
-Use Java 21 for the pinned veraPDF checker. Hybrid checks must run with both
+Use Java 21 for the pinned veraPDF checker. Hybrid invoices are issued without
+veraPDF by default, so the `hybrid`-marked tests are what prove the bundled
+template's output is PDF/A-3b: keep
+`test_what_the_structural_check_issues_passes_verapdf` covering any change to the
+template or the WeasyPrint pin. Hybrid checks must run with both
 `--require-kosit` and `--require-hybrid`; missing tools fail collection.
 Required checks include real KoSIT and veraPDF validation, branch coverage, migrations,
 package installation, example smoke checks and Sphinx warnings as errors.

@@ -216,8 +216,9 @@ Invoice model
 * Stored artifacts: ``xml``, ``pdf``, ``validation_report`` and ``hybrid_report``
   are read-only ``FileField``\ s on the configured storage, plus
   ``validator_version``. New issuance also stores ``xml_sha256``, ``pdf_sha256``,
-  ``report_sha256``, and an ``evidence`` manifest. The hybrid report's hash and the
-  embedded invoice's ``attachment_sha256`` are in ``evidence["hybrid"]``.
+  ``report_sha256``, and an ``evidence`` manifest. ``evidence["hybrid"]`` holds the
+  embedded invoice's ``attachment_sha256`` and ``pdfa_check``, which names the check
+  that applied. ``hybrid_report`` and its hash exist only when that was veraPDF.
 
 Read a stored artifact with ``django_xrechnung.artifacts.read_artifact``, which
 reopens the file so repeated reads work:

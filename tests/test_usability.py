@@ -74,6 +74,8 @@ def test_environment_check_warns_when_nothing_is_configured(settings):
     [
         ({"KOSIT_HOME": "/definitely/not/installed"}, "django_xrechnung.E005"),
         ({"VERAPDF_JAR": "/definitely/not/a.jar"}, "django_xrechnung.E006"),
+        ({"PDFA_CHECK": "strict"}, "django_xrechnung.E010"),
+        ({"PDFA_CHECK": "verapdf"}, "django_xrechnung.E011"),
         ({"KOSIT_URL": "file:///etc/passwd"}, "django_xrechnung.E007"),
     ],
 )

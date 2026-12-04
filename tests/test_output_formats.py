@@ -137,6 +137,7 @@ def test_cii_and_hybrid_types_match_ubl(varied_invoice, kind, profile, mode):
         pdf = PdfReader(io.BytesIO(finished.pdf_content))
         assert pdf.attachments["factur-x.xml"] == [finished.xml_content.encode()]
         assert finished.evidence["hybrid"]["verapdf"] == "1.30.2"
+        assert finished.evidence["hybrid"]["pdfa_check"] == "verapdf"
         assert 'isCompliant="true"' in read_artifact(finished.hybrid_report).decode()
         # The embedded XML is confirmed by hash against the issued document rather
         # than validated a second time.
@@ -229,11 +230,62 @@ def test_missing_hybrid_checker_keeps_draft(invoice, settings):
         "facturx",
     )
     invoice.save()
-    settings.DJANGO_XRECHNUNG = {**settings.DJANGO_XRECHNUNG, "VERAPDF_JAR": ""}
+    settings.DJANGO_XRECHNUNG = {
+        **settings.DJANGO_XRECHNUNG,
+        "VERAPDF_JAR": "",
+        "PDFA_CHECK": "verapdf",
+    }
     with pytest.raises(ValidatorUnavailable, match="VERAPDF_JAR"):
         finalize_invoice(invoice)
     invoice.refresh_from_db()
     assert not invoice.xml_content and not invoice.pdf_content and not invoice.evidence
+
+
+def test_hybrid_is_issued_without_java_by_default(invoice, settings, monkeypatch):
+    """No veraPDF, no Java: the structural checks alone let a hybrid be issued."""
+    invoice.xml_syntax, invoice.xml_profile, invoice.pdf_mode = (
+        "cii",
+        "facturx_en16931",
+        "facturx",
+    )
+    invoice.save()
+    settings.DJANGO_XRECHNUNG = {"JAVA_BIN": "/nonexistent/java"}
+    monkeypatch.setattr(
+        "django_xrechnung.validation.validate_generated", accepted_validation
+    )
+    finished = finalize_invoice(invoice)
+    assert finished.status == "finalized" and finished.pdf_mode == "facturx"
+    pdf = PdfReader(io.BytesIO(finished.pdf_content))
+    assert pdf.attachments["factur-x.xml"] == [finished.xml_content.encode()]
+    hybrid = finished.evidence["hybrid"]
+    # The evidence says which check applied, and claims no veraPDF verdict.
+    assert hybrid["pdfa_check"] == "structural"
+    assert hybrid["embedded_matches_validated"] is True
+    assert hybrid["attachment_sha256"] == finished.xml_sha256
+    assert not {"verapdf", "verapdf_sha256", "report_sha256"} & set(hybrid)
+    assert not finished.hybrid_report
+
+
+@pytest.mark.kosit
+def test_validated_hybrid_is_issued_on_the_structural_check(invoice, settings):
+    """The real validator and the real worker, with veraPDF switched off.
+
+    Runs wherever XML validation does, including the CI job that has no Java.
+    """
+    invoice.xml_syntax, invoice.xml_profile, invoice.pdf_mode = (
+        "cii",
+        "facturx_en16931",
+        "facturx",
+    )
+    invoice.save()
+    settings.DJANGO_XRECHNUNG = {
+        **settings.DJANGO_XRECHNUNG,
+        "PDFA_CHECK": "structural",
+    }
+    finished = finalize_invoice(invoice)
+    assert finished.evidence["hybrid"]["pdfa_check"] == "structural"
+    assert finished.evidence["hybrid"]["attachment_sha256"] == finished.xml_sha256
+    assert not finished.hybrid_report
 
 
 def test_hybrid_failure_is_atomic_and_retry_can_succeed(invoice, monkeypatch):

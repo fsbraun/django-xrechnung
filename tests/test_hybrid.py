@@ -2,7 +2,7 @@ import io
 from pathlib import Path
 
 import pytest
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from lxml import etree
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import DecodedStreamObject, NameObject
@@ -12,6 +12,8 @@ from django_xrechnung.hybrid import (
     FX_NAMESPACE,
     check_structure,
     checker,
+    pdfa_check,
+    preflight,
     validate_hybrid,
 )
 from django_xrechnung.inbound import DEFAULT_LIMITS
@@ -266,4 +268,78 @@ def test_verapdf_report_must_prove_complete_acceptance(
         "django_xrechnung.hybrid.run_bounded", lambda *a, **k: next(results)
     )
     with pytest.raises((ValidationError, ValidatorUnavailable)):
-        validate_hybrid(*generated, {})
+        validate_hybrid(*generated, {"PDFA_CHECK": "verapdf"})
+
+
+def test_pdfa_check_keeps_verapdf_where_it_is_installed(tmp_path):
+    assert pdfa_check({}) == pdfa_check({"PDFA_CHECK": "auto"}) == "structural"
+    assert pdfa_check({"VERAPDF_JAR": "/some/cli.jar"}) == "verapdf"
+    # An explicit choice wins over what happens to be installed.
+    assert (
+        pdfa_check({"PDFA_CHECK": "structural", "VERAPDF_JAR": "/some/cli.jar"})
+        == "structural"
+    )
+    with pytest.raises(ImproperlyConfigured, match="PDFA_CHECK"):
+        pdfa_check({"PDFA_CHECK": "strict"})
+    assert preflight({}) is None
+    # Asking for veraPDF without it is refused rather than quietly downgraded.
+    with pytest.raises(ValidatorUnavailable, match="VERAPDF_JAR"):
+        preflight({"PDFA_CHECK": "verapdf"})
+    with pytest.raises(ValidatorUnavailable, match="VERAPDF_JAR"):
+        validate_hybrid(b"%PDF", b"<xml/>", {"PDFA_CHECK": "verapdf"})
+
+
+def test_structural_check_needs_no_java(generated):
+    """The default: the real worker inspects the file, and no JVM is started."""
+    pdf, xml = generated
+    result = validate_hybrid(pdf, xml, {"JAVA_BIN": "/nonexistent/java"})
+    assert result.report is None
+    assert result.evidence["pdfa_check"] == "structural"
+    assert result.evidence["pdfa"] == "3b"
+    assert "verapdf" not in result.evidence
+    # The structural checks still bite without veraPDF behind them.
+    with pytest.raises(ValidationError, match="differs"):
+        validate_hybrid(pdf, xml + b" ", {})
+
+
+@pytest.mark.hybrid
+@pytest.mark.parametrize("locale", ["de", "en"])
+@pytest.mark.parametrize("pages", ["one", "many"])
+def test_what_the_structural_check_issues_passes_verapdf(
+    invoice, settings, locale, pages
+):
+    """Without veraPDF at issuance, CI is what proves the PDF/A-3b claim.
+
+    This renders what an installation without Java issues, from the bundled
+    template, and puts exactly those bytes through the pinned veraPDF.
+    """
+    from django_xrechnung.models import XRechnungLineItem
+
+    invoice.xml_syntax, invoice.xml_profile, invoice.pdf_mode = (
+        "cii",
+        "facturx_en16931",
+        "facturx",
+    )
+    invoice.document_locale = locale
+    if pages == "many":
+        for position in range(2, 40):
+            XRechnungLineItem.objects.create(
+                invoice=invoice,
+                position=position,
+                description="Überprüfung für Müller & Söhne: Straße, Größe, Maß. " * 6,
+                quantity=1,
+                unit_price=10,
+                tax_rate=7 if position % 2 else 19,
+            )
+    invoice.save()
+    lines = list(invoice.line_items.all())
+    snapshot = freeze_invoice(invoice, lines, calculate_totals(lines))
+    xml = render_cii(snapshot)
+    pdf = render_pdf(snapshot, xml=xml)
+    configured = settings.DJANGO_XRECHNUNG
+    issued = validate_hybrid(pdf, xml, {**configured, "PDFA_CHECK": "structural"})
+    assert issued.report is None and issued.evidence["pdfa_check"] == "structural"
+    assert (issued.evidence["pages"] > 1) == (pages == "many")
+    checked = validate_hybrid(pdf, xml, {**configured, "PDFA_CHECK": "verapdf"})
+    assert checked.evidence["verapdf"] == "1.30.2"
+    assert 'isCompliant="true"' in checked.report

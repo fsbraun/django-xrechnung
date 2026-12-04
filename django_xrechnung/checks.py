@@ -78,6 +78,7 @@ def check_environment(app_configs, **kwargs):
     from urllib.parse import urlsplit
 
     from .config import config
+    from .hybrid import PDFA_CHECKS
     from .kosit import JAR_NAME
     from .kosit_runner import BACKENDS
 
@@ -134,8 +135,32 @@ def check_environment(app_configs, **kwargs):
         )
         backend = "python" if rules_only else "kosit"
 
+    jar = settings.get("VERAPDF_JAR", "")
+    pdfa = settings.get("PDFA_CHECK") or "auto"
+    if pdfa not in PDFA_CHECKS:
+        messages.append(
+            Error(
+                f"PDFA_CHECK names no PDF/A check: {pdfa}",
+                hint="Use one of: " + ", ".join(PDFA_CHECKS) + ".",
+                obj="PDFA_CHECK",
+                id="django_xrechnung.E010",
+            )
+        )
+    elif pdfa == "verapdf" and not jar:
+        messages.append(
+            Error(
+                "PDFA_CHECK is verapdf, but VERAPDF_JAR is not configured; "
+                "Factur-X hybrid invoices cannot be issued.",
+                hint="Install it with python -m django_xrechnung.verapdf DIRECTORY and "
+                "set DJANGO_XRECHNUNG['VERAPDF_JAR'], or set PDFA_CHECK to structural.",
+                obj="PDFA_CHECK",
+                id="django_xrechnung.E011",
+            )
+        )
+    uses_verapdf = pdfa == "verapdf" or (pdfa == "auto" and jar)
+
     java = settings.get("JAVA_BIN", "java")
-    needs_java = backend == "kosit" or settings.get("VERAPDF_JAR")
+    needs_java = backend == "kosit" or uses_verapdf
     if needs_java and not shutil.which(java) and not Path(java).is_file():
         messages.append(
             Warning(
@@ -158,13 +183,13 @@ def check_environment(app_configs, **kwargs):
             )
         )
 
-    jar = settings.get("VERAPDF_JAR", "")
-    if jar and not Path(jar).is_file():
+    if jar and uses_verapdf and not Path(jar).is_file():
         messages.append(
             Error(
                 f"VERAPDF_JAR is not a file: {jar}",
                 hint="Install it with python -m django_xrechnung.verapdf DIRECTORY. "
-                "Only Factur-X hybrid output needs it; leave it empty otherwise.",
+                "It is optional: leave it empty to issue Factur-X hybrid output on "
+                "the structural checks alone.",
                 obj="VERAPDF_JAR",
                 id="django_xrechnung.E006",
             )

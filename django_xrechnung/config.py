@@ -37,6 +37,7 @@ class XRechnungConfig:
         "SELLER_DEFAULTS": {},
         "INBOUND_LIMITS": {},
         "VALIDATION_LIMITS": {},
+        "PDFA_CHECK": "auto",
         "VERAPDF_JAR": "",
         "ARTIFACTS": {},
         "SIGNING": {},

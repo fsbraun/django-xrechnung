@@ -10,9 +10,9 @@ release compatibility. For a source installation, ``pyproject.toml`` declares
 the dependencies that pip resolves.
 
 The application host needs Linux or macOS, Java 11+ for KoSIT, and Pango 1.44+
-with fonts for WeasyPrint 70. Use Java 21 for hybrid output. Java is not needed
-when you :ref:`validate without it <validate-without-java>` and issue no hybrid
-PDFs. Windows is not
+with fonts for WeasyPrint 70. Java is not needed
+when you :ref:`validate without it <validate-without-java>`; hybrid PDFs need it
+(Java 21) only if you add the optional veraPDF check. Windows is not
 supported: validation runs in bounded child processes that rely on POSIX process
 groups. On Debian/Ubuntu, install the PDF dependencies:
 
@@ -154,8 +154,9 @@ What differs, and what you should weigh:
   memory, where the KoSIT JVM is limited by ``-Xmx512m``. macOS applies no such
   limit; the time, output and file-size bounds hold on both.
 
-Factur-X hybrid output checks PDF/A conformance with veraPDF, which needs Java on
-either backend.
+Factur-X hybrid output needs no Java either: by default it is issued on structural
+checks written in Python. Checking every PDF with veraPDF is optional and does need
+Java, on either backend; see :ref:`pdfa-check`.
 
 Verify the installation
 -----------------------

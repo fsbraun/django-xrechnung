@@ -43,7 +43,7 @@ def test_reports_everything_in_place(settings, tmp_path, java):
     assert "KoSIT 1.6.3" in report and "Scenario repository" in report
     # Optional tooling that is absent is reported, but is not a failure.
     assert "not configured (a process per document)" in report
-    assert "hybrid output unavailable" in report
+    assert "issued on the structural checks alone" in report
 
 
 def test_refuses_without_a_validator(settings, java):

@@ -23,8 +23,53 @@ The same local KoSIT/Java installation validates UBL and CII; see :doc:`install`
 Factur-X output uses the EN 16931 profile and the pinned Factur-X 1.09 rules.
 Other Factur-X profiles are available for receipt validation, not issuance.
 
-Install the PDF/A checker for hybrid output
--------------------------------------------
+Hybrid output is the format also known as ZUGFeRD: Factur-X 1.0 and ZUGFeRD 2.x are
+the same specification. It needs no Java. With the ``hybrid`` extra installed and a
+validator configured, a draft set to that format can be finalized.
+
+.. _pdfa-check:
+
+Choose how PDF/A conformance is checked
+---------------------------------------
+
+Every hybrid is inspected before it is issued: exactly one attachment named
+``factur-x.xml`` with the ``Alternative`` relationship, embedded bytes identical to
+the validated XML, the Factur-X XMP properties and extension schema, the PDF/A-3b
+identification, and the pinned sRGB output intent. These structural checks are
+Python and always run.
+
+They do not judge the rest of PDF/A-3b, such as font embedding, transparency or
+colour spaces. ``PDFA_CHECK`` decides whether something independent does:
+
+``"auto"`` (the default)
+    veraPDF where ``VERAPDF_JAR`` is configured, otherwise the structural checks
+    alone. A project that installed veraPDF keeps checking every PDF with it.
+
+``"structural"``
+    Never veraPDF, so no Java. WeasyPrint writes the file as PDF/A-3b and nothing
+    at issuance verifies that claim beyond the checks above.
+
+``"verapdf"``
+    Always veraPDF. A missing or changed jar prevents finalization.
+
+``evidence["hybrid"]["pdfa_check"]`` records which one applied to an invoice, so a
+document issued without veraPDF never looks as if it had passed it.
+
+What makes a PDF conformant is the template and the fonts on the host, not the
+invoice's data. The bundled template is put through the pinned veraPDF in this
+project's test suite, in German and English, on one page and on many. If you
+:doc:`customize the template <customize-pdf>` or change fonts and issue without
+veraPDF, run veraPDF over a sample of your own output whenever either changes, for
+example in your CI:
+
+.. code-block:: console
+
+   python -m django_xrechnung.verapdf /absolute/path/to/verapdf --java /path/to/java
+   java -cp /absolute/path/to/verapdf/cli-1.30.2.jar \
+       org.verapdf.apps.GreenfieldCliWrapper --flavour 3b invoice.pdf
+
+Optional: check every PDF with veraPDF
+--------------------------------------
 
 Use Java 21 and install the pinned veraPDF 1.30.2 CLI into a new directory:
 
@@ -46,9 +91,9 @@ Configure the resulting jar alongside your existing validator settings:
    }
 
 Keep both validator installations readable but not writable by the application
-user. The jar checksum is checked before each hybrid finalization. No checker is
-downloaded during issuance, and no invoice data is sent to an external service.
-UBL and ordinary printable PDFs do not require veraPDF or either output extra.
+user. The jar checksum is checked before each hybrid finalization that uses it. No
+checker is downloaded during issuance, and no invoice data is sent to an external
+service. UBL and ordinary printable PDFs do not require veraPDF or either output extra.
 
 Select the output on a draft
 ----------------------------
@@ -86,18 +131,19 @@ selected syntax; a hybrid PDF contains exactly the stored CII bytes in
 ``factur-x.xml``. The attachment relationship is ``Alternative``. WeasyPrint writes
 PDF/A-3b with embedded fonts, an sRGB output intent, and Factur-X XMP properties.
 
-Every hybrid issuance runs independent veraPDF conformance checking plus checks
-of the attachment, metadata, color profile and selected XML profile. The XML is
+Every hybrid issuance runs the checks of the attachment, metadata, color profile
+and selected XML profile, plus veraPDF conformance checking where
+:ref:`configured <pdfa-check>`. The XML is
 extracted from the finished PDF and compared byte for byte with the document the
 validator accepted, and finalization independently confirms that its SHA-256 equals
 the issued ``xml_sha256``. It is not validated a second time: the validator is
 deterministic, so re-running it on bytes already proven identical adds nothing. A
-missing checker, rejected PDF, wrong attachment, or mismatching embedded XML
-prevents finalization.
+rejected PDF, wrong attachment, mismatching embedded XML, or a veraPDF that was
+asked for and is missing prevents finalization.
 
 ``validation_report`` retains the XML report and ``hybrid_report`` the veraPDF
-report. ``evidence["hybrid"]`` records ``attachment_sha256`` and
-``embedded_matches_validated``. ``evidence``
+report, which is empty when veraPDF did not run. ``evidence["hybrid"]`` records
+``pdfa_check``, ``attachment_sha256`` and ``embedded_matches_validated``. ``evidence``
 records tool/profile identifiers and report/artifact hashes. ``xml_sha256`` and
 ``pdf_sha256`` identify the issued documents. No reports or bytes are replaced on
 repeat finalization. These safeguards are not digital signatures.

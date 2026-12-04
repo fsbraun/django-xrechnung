@@ -69,8 +69,8 @@ invoices, as UBL or CII, each one checked by the pinned KoSIT validator before a
 single byte is stored.
 
 **Hand people a PDF, not a puzzle.** Factur-X gives you one PDF/A-3b that a person
-can read and a machine can parse, with the CII invoice tucked inside it and veraPDF
-confirming the file is conformant.
+can read and a machine can parse, with the CII invoice tucked inside it. No Java is
+needed to issue one; veraPDF can confirm each file's conformance if you install it.
 
 **Receive as well as send.** Documents you are sent are admitted immutably,
 inspected under strict resource limits, validated and parsed into read-only

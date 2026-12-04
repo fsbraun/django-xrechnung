@@ -68,7 +68,7 @@ Supporting documents can be embedded or referenced by URL; see
 and card is supported; see :doc:`../how-to/payment-means`.
 
 PDFs default to separate printable documents. Optional Factur-X output embeds
-CII in a PDF/A-3b invoice and requires runtime veraPDF checks. Other hybrid
+CII in a PDF/A-3b invoice, checked structurally and optionally with veraPDF. Other hybrid
 profiles are not supported. See :doc:`../how-to/output-formats`.
 
 What is in which version

@@ -59,4 +59,6 @@ German characters, and mixed VAT rates when changing the template.
 
 Changes affect future finalizations. Stored PDFs remain unchanged. The default is a separate printable PDF. For validated PDF/A-3b with embedded
 CII, select the hybrid mode described in :doc:`output-formats`. Template changes
-are subject to the same runtime conformance checks.
+are subject to the same runtime checks. Those include veraPDF only where it is
+configured, so check a changed template's hybrid output with veraPDF yourself
+otherwise: see :ref:`pdfa-check`.
