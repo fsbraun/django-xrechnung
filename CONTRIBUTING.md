@@ -58,5 +58,15 @@ package version from, so a release is bumped in one place; uploads use the
 repository Actions `PYPI_TOKEN`
 secret. Build and inspect the release candidate before tagging.
 
+The sample invoice the README shows lives in `docs/_static/sample/`. Regenerate
+it whenever the PDF template or the XML output changes, and commit the result:
+
+```bash
+KOSIT_HOME=/path/to/kosit python docs/generate_sample.py
+```
+
+It needs `pdftoppm` (poppler-utils) for the image. The date, seller and numbers
+are fixed, so the files change only where the rendering did.
+
 Read the Docs uses `.readthedocs.yaml`; the hosted project and repository
 connection are configured separately in Read the Docs.
