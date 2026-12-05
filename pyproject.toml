@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "django-xrechnung"
 dynamic = ["version"]
-description = "A Django app for handling XRechnung (German electronic invoicing standard)"
+description = "Django app for European e-invoicing: XRechnung, Peppol BIS 3.0 and Factur-X/ZUGFeRD, validated locally against the official rules. Send and receive invoices from Django admin or Python."
 readme = "README.md"
 license = {text = "BSD-3-Clause"}
 authors = [
@@ -33,7 +33,21 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Office/Business :: Financial :: Accounting",
 ]
-keywords = ["django", "xrechnung", "invoice", "german", "electronic", "billing"]
+keywords = [
+    "django",
+    "e-invoicing",
+    "invoice",
+    "xrechnung",
+    "zugferd",
+    "factur-x",
+    "peppol",
+    "en16931",
+    "ubl",
+    "cii",
+    "billing",
+    "german",
+    "european",
+]
 requires-python = ">=3.10"
 dependencies = [
     "Django>=5.2,<6.2",
