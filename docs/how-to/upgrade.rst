@@ -1,6 +1,38 @@
 Upgrade an existing installation
 ================================
 
+From 0.6.0 to 0.7.0 (2026-12-05)
+--------------------------------
+
+Back up the database before applying migrations ``0033`` to ``0036``. They add
+fields and widen choices, change no stored values, and leave issued XML, PDFs and
+validation evidence untouched.
+
+1. Run ``python manage.py migrate``.
+2. If you override the PDF template, compare it with the bundled one. Numbers and
+   dates now arrive formatted for the document language (``1.234,50`` and
+   ``09.09.2026`` in German), so remove any formatting your copy applies, and
+   take the heading, the address lines and the dates from the new ``title``,
+   ``supplier_address``, ``buyer_address``, ``delivery_address`` and ``dates``;
+   see :doc:`customize-pdf`. Check direct debit and card invoices too: the
+   bundled template now shows their own payment details.
+3. Factur-X hybrids are now issued without Java unless ``VERAPDF_JAR`` is set.
+   Projects that set it are checked as before. To keep requiring veraPDF, set
+   ``PDFA_CHECK`` to ``"verapdf"``; see :ref:`pdfa-check`.
+4. To issue or receive Peppol invoices, rerun ``python -m django_xrechnung.kosit
+   DIRECTORY`` (add ``--rules-only`` for the Java-free backend) and point
+   ``KOSIT_HOME`` at the new installation. An installation from 0.6 keeps
+   validating XRechnung and Factur-X. See :doc:`peppol`.
+5. Review code that relied on German-only checks. VAT IDs, postcodes and IBANs
+   are now checked against their own country's format, and XRechnung's own rules
+   apply to XRechnung output only. A standard rate other than 7 or 19 percent is a
+   warning instead of an error.
+
+Reversing these migrations changes no data, but 0.6.0 refuses the new countries,
+currencies, schemes, categories, languages and the Peppol profile, so drafts using
+them cannot be issued after a downgrade. Restore a tested backup rather than
+downgrading after using the new features.
+
 From 0.3.0 to 0.4.0 (2026-10-03)
 --------------------------------
 

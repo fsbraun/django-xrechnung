@@ -4,26 +4,14 @@ Releases are recorded here. See the
 [compatibility and release policy](docs/reference/releases.rst) for what the
 version numbers promise.
 
-## Unreleased
+## 0.7.0 (2026-12-05)
 
-### Changed
-
-- Factur-X (ZUGFeRD) hybrid invoices are issued without Java by default. The new
-  `PDFA_CHECK` setting selects what judges PDF/A-3b conformance: `"structural"`,
-  the Python checks of the attachment, embedded XML, XMP metadata and output
-  intent that every hybrid already got; `"verapdf"`, those plus veraPDF on every
-  PDF; or `"auto"`, the default, which uses veraPDF wherever `VERAPDF_JAR` is
-  configured. Projects that set `VERAPDF_JAR` are checked exactly as before;
-  projects that did not can now issue hybrids, where finalization used to fail.
-  Without veraPDF nothing at issuance verifies the whole of PDF/A-3b, so
-  `evidence["hybrid"]["pdfa_check"]` records which check applied and no
-  `hybrid_report` is stored. The bundled template's output is verified with
-  veraPDF in this project's CI; check a customized template yourself.
-- Checks `django_xrechnung.E010` (unknown `PDFA_CHECK`) and `E011` (`PDFA_CHECK`
-  is `"verapdf"` without `VERAPDF_JAR`). `W002` and `E006` no longer fire for a
-  veraPDF that `PDFA_CHECK` leaves unused.
+This release opens the app to invoices between European countries. Upgrade
+steps, including what a copied PDF template needs, are in "Upgrade an existing
+installation".
 
 ### Added
+
 - **Document languages**: French, Dutch, Italian, Spanish and Polish join German
   and English (`document_locale`). The PDF, the VAT notices and the unit
   abbreviations are translated; the admin stays German and English.
@@ -108,9 +96,40 @@ version numbers promise.
 - `SourceLine.tax_rate` defaults to None: the standard rate of the seller's
   country for a standard-rated line (19 for a German seller, as before), and 0
   for any other category.
-- Migration `0034` adds `tax_exemption_code`, `tax_currency`,
-  `tax_exchange_rate` and `buyer_vat_check`, offers category O, and extends the
-  currency choices. It changes no stored values.
+- Factur-X (ZUGFeRD) hybrid invoices are issued without Java by default. The new
+  `PDFA_CHECK` setting selects what judges PDF/A-3b conformance: `"structural"`,
+  the Python checks of the attachment, embedded XML, XMP metadata and output
+  intent that every hybrid already got; `"verapdf"`, those plus veraPDF on every
+  PDF; or `"auto"`, the default, which uses veraPDF wherever `VERAPDF_JAR` is
+  configured. Projects that set `VERAPDF_JAR` are checked exactly as before;
+  projects that did not can now issue hybrids, where finalization used to fail.
+  Without veraPDF nothing at issuance verifies the whole of PDF/A-3b, so
+  `evidence["hybrid"]["pdfa_check"]` records which check applied and no
+  `hybrid_report` is stored. The bundled template's output is verified with
+  veraPDF in this project's CI; check a customized template yourself.
+- Checks `django_xrechnung.E010` (unknown `PDFA_CHECK`) and `E011` (`PDFA_CHECK`
+  is `"verapdf"` without `VERAPDF_JAR`). `W002` and `E006` no longer fire for a
+  veraPDF that `PDFA_CHECK` leaves unused.
+
+### Migrations
+
+All four are additive or widen choices; none changes stored values, and issued
+XML, PDFs and evidence stay untouched.
+
+- `0033` widens the country, currency and electronic address scheme choices on
+  invoices and seller profiles.
+- `0034` adds `tax_exemption_code`, `tax_currency`, `tax_exchange_rate` and
+  `buyer_vat_check`, offers category O, and extends the currency choices.
+- `0035` offers the `peppol_bis_3` profile.
+- `0036` offers the document languages fr, nl, it, es and pl.
+
+### Validator pins
+
+- KoSIT's Peppol configuration, validator-configuration-bis 3.0.21, joins the
+  pinned artefacts. An installation made with 0.6 keeps validating everything
+  else; rerun `python -m django_xrechnung.kosit DIRECTORY` (with
+  `--rules-only` for the Java-free backend) before issuing or receiving Peppol
+  invoices.
 
 ## 0.6.0 (2026-11-23)
 
