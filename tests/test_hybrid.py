@@ -343,3 +343,30 @@ def test_what_the_structural_check_issues_passes_verapdf(
     checked = validate_hybrid(pdf, xml, {**configured, "PDFA_CHECK": "verapdf"})
     assert checked.evidence["verapdf"] == "1.30.2"
     assert 'isCompliant="true"' in checked.report
+
+
+def test_the_worker_imports_without_any_django_settings():
+    """The hybrid check runs in a worker process that may have no settings at all:
+    a host that calls settings.configure() passes nothing to it. Nothing on the
+    worker's import path may translate, or read a setting, at import time."""
+    import os
+    import subprocess  # nosec B404
+    import sys
+
+    environment = {
+        key: value for key, value in os.environ.items() if key != "DJANGO_SETTINGS_MODULE"
+    }
+    completed = subprocess.run(  # nosec B603
+        [
+            sys.executable,
+            "-c",
+            "import django_xrechnung.inbound_worker, django_xrechnung.cii, "
+            "django_xrechnung.inbound_pdf",
+        ],
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr

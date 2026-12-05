@@ -1,15 +1,15 @@
-"""UBL 2.1 binding for the supported XRechnung 3.0 invoice scenario."""
+"""UBL 2.1 binding for XRechnung 3.0 and Peppol BIS Billing 3.0."""
 
 from base64 import b64encode
 
 from lxml import etree
 
+from .profiles import XRECHNUNG_ID, get_profile
 from .snapshot import freeze_invoice
 from .vat import exemption_details
 
-CUSTOMIZATION_ID = (
-    "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0"
-)
+# One definition for the identifier UBL emits and inbound routing matches.
+CUSTOMIZATION_ID = XRECHNUNG_ID
 PROFILE_ID = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
 NS = {
     None: "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2",
@@ -24,6 +24,13 @@ def element(parent, name, text=None, **attributes):
     if text is not None:
         child.text = str(text)
     return child
+
+
+def optional(parent, name, value):
+    """Emit ``name`` only with a value: Peppol refuses empty elements (R008)."""
+    if value is not None and str(value).strip():
+        return element(parent, name, value)
+    return None
 
 
 def allowance_charge(parent, row, currency):
@@ -70,11 +77,12 @@ def party(root, invoice, prefix, role):
             schemeID="SEPA",
         )
     address = element(party_node, "cac:PostalAddress")
-    element(address, "cbc:StreetName", value("street"))
-    element(address, "cbc:CityName", value("city"))
-    element(address, "cbc:PostalZone", value("postcode"))
+    optional(address, "cbc:StreetName", value("street"))
+    optional(address, "cbc:CityName", value("city"))
+    optional(address, "cbc:PostalZone", value("postcode"))
     element(element(address, "cac:Country"), "cbc:IdentificationCode", value("country"))
-    identifiers = [(value("vat_id"), "VAT")]
+    # Not subject to VAT means no VAT ID on either side (BR-O-02).
+    identifiers = [] if invoice.outside_scope else [(value("vat_id"), "VAT")]
     if prefix == "supplier":
         identifiers.append((value("tax_id"), "FC"))
     for identifier, scheme in identifiers:
@@ -88,16 +96,24 @@ def party(root, invoice, prefix, role):
         value("name"),
     )
     if prefix == "supplier":
-        contact = element(party_node, "cac:Contact")
-        element(contact, "cbc:Name", value("contact_name"))
-        element(contact, "cbc:Telephone", value("contact_phone"))
-        element(contact, "cbc:ElectronicMail", value("contact_email"))
+        # Only the seller has a contact (BG-6) in this app.
+        contact = [
+            ("cbc:Name", value("contact_name")),
+            ("cbc:Telephone", value("contact_phone")),
+            ("cbc:ElectronicMail", value("contact_email")),
+        ]
+        if any(text.strip() for _tag, text in contact):
+            node = element(party_node, "cac:Contact")
+            for tag, text in contact:
+                optional(node, tag, text)
 
 
 def tax_category(parent, name, category, rate, reasons=None):
     node = element(parent, name)
     element(node, "cbc:ID", category)
-    element(node, "cbc:Percent", f"{rate:.2f}")
+    # O has no rate at all, not a zero one (BR-O-05, BR-O-10).
+    if category != "O":
+        element(node, "cbc:Percent", f"{rate:.2f}")
     for key, tag in [
         ("exemption_reason_code", "TaxExemptionReasonCode"),
         ("exemption_reason", "TaxExemptionReason"),
@@ -117,7 +133,7 @@ def render_ubl(invoice, lines=None, totals=None):
         None: f"urn:oasis:names:specification:ubl:schema:xsd:{document}-2"
     }
     root = etree.Element(etree.QName(namespaces[None], document), nsmap=namespaces)
-    element(root, "cbc:CustomizationID", CUSTOMIZATION_ID)
+    element(root, "cbc:CustomizationID", get_profile(invoice.xml_profile).identifier)
     element(root, "cbc:ProfileID", PROFILE_ID)
     element(root, "cbc:ID", invoice.invoice_number)
     element(root, "cbc:IssueDate", invoice.invoice_date.isoformat())
@@ -131,14 +147,18 @@ def render_ubl(invoice, lines=None, totals=None):
     if invoice.adjustment_reason:
         element(root, "cbc:Note", invoice.adjustment_reason)
     element(root, "cbc:DocumentCurrencyCode", invoice.currency)
-    element(root, "cbc:BuyerReference", invoice.buyer_reference)
+    if invoice.tax_currency:
+        element(root, "cbc:TaxCurrencyCode", invoice.tax_currency)
+    optional(root, "cbc:BuyerReference", invoice.buyer_reference)
     # UBL fixes this order: OrderReference, BillingReference, then the despatch,
     # receipt, originator, contract and project references.
     if invoice.order_reference or invoice.sales_order_reference:
         order = element(root, "cac:OrderReference")
         # cbc:ID is mandatory in cac:OrderReference, so a sales order on its own
-        # still needs the element present; UBL uses a single space for "none".
-        element(order, "cbc:ID", invoice.order_reference or " ")
+        # still needs the element present. Peppol writes "NA" for "none" and
+        # refuses an empty element; XRechnung has always had a single space.
+        none = "NA" if invoice.xml_profile == "peppol_bis_3" else " "
+        element(order, "cbc:ID", invoice.order_reference or none)
         if invoice.sales_order_reference:
             element(order, "cbc:SalesOrderID", invoice.sales_order_reference)
     if invoice.preceding_invoice_id:
@@ -199,9 +219,9 @@ def render_ubl(invoice, lines=None, totals=None):
                 element(location, "cbc:ID", invoice.delivery_location_id)
             if invoice.has_delivery_address:
                 address = element(location, "cac:Address")
-                element(address, "cbc:StreetName", invoice.delivery_street)
-                element(address, "cbc:CityName", invoice.delivery_city)
-                element(address, "cbc:PostalZone", invoice.delivery_postcode)
+                optional(address, "cbc:StreetName", invoice.delivery_street)
+                optional(address, "cbc:CityName", invoice.delivery_city)
+                optional(address, "cbc:PostalZone", invoice.delivery_postcode)
                 # BR-57: an address that exists must say which country.
                 element(
                     element(address, "cac:Country"),
@@ -262,6 +282,15 @@ def render_ubl(invoice, lines=None, totals=None):
             category,
             rate,
             exemption_details(invoice, category),
+        )
+    if invoice.tax_currency:
+        # BT-111: a second TaxTotal with the amount alone, in the VAT accounting
+        # currency; the breakdown stays in the invoice currency.
+        element(
+            element(root, "cac:TaxTotal"),
+            "cbc:TaxAmount",
+            f"{invoice.tax_in_accounting_currency:.2f}",
+            currencyID=invoice.tax_currency,
         )
     monetary = element(root, "cac:LegalMonetaryTotal")
     # UBL fixes this order, and BT-112 is the tax-inclusive total before anything

@@ -71,6 +71,12 @@
             <p>{% translate "Every detail this app requires is present. Finalizing validates the invoice against the official rules and locks it." %}</p>
         </div>
         {% endif %}
+        {% if warnings %}
+        <div role="status" class="invoice-section readiness">
+            <h3>{% translate "Please check" %}</h3>
+            <ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}
     {% endif %}
     <p><strong>{% translate "Delivery or service date" %}:</strong> {{ invoice.service_date }}</p>
     <p><strong>{% translate "Buyer reference" %}:</strong> {{ invoice.buyer_reference }}</p>

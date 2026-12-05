@@ -20,9 +20,9 @@ unsupported XML paths; unsupported calculations are reported explicitly.
    * - Format
      - XRechnung 3.0.2 UBL 2.1 or CII; Factur-X 1.09 EN 16931 CII, optionally embedded in PDF/A-3b. Types 380, 381 and 384.
    * - Parties / currency
-     - German seller and buyer (DE); EUR
+     - Seller, buyer and delivery address in any country of the EN 16931 code list. The invoice is in the seller's VAT accounting currency, or in another offered currency with that one as BT-6 and an exchange rate (European currencies plus AUD, CAD, CNY, HKD, INR, NZD, SGD, TRY, USD and ZAR); see :doc:`../how-to/cross-border`
    * - VAT
-     - S at 7% and 19%; Z (zero rated), E (exempt), AE (reverse charge), K (intra-community) and G (export) at 0%; mixed categories supported; Kleinunternehmer (§ 19 UStG) use E, see :doc:`../how-to/small-business`. O (outside scope) cannot be expressed in XRechnung 3.0
+     - S at any rate above zero, with a warning when the rate is not one of the seller's country; Z (zero rated), E (exempt, with a reason or VATEX code), AE (reverse charge), K (intra-community) and G (export) at 0%; mixed categories supported; O (not subject to VAT) on its own, in every format except XRechnung, see :doc:`../how-to/vat-categories`. Kleinunternehmer (§ 19 UStG) use E, see :doc:`../how-to/small-business`
    * - Quantities / prices
      - Positive quantities (minimum 0.001), nonnegative unit prices
    * - Line allowances / charges
@@ -32,17 +32,20 @@ unsupported XML paths; unsupported calculations are reported explicitly.
    * - Units
      - Any UN/ECE Recommendation 20 or 21 code the pinned rules accept (BR-CL-23); common units print by name on the PDF
    * - Electronic addresses
-     - Email (EM), Leitweg-ID (0204), German VAT ID (9930) or GLN (0088) for seller and buyer, each format-checked; see :doc:`../how-to/electronic-addresses`
+     - Every scheme of the official list (BR-CL-25); email, Leitweg-ID, GLN, VAT IDs and the common national registers are format-checked; see :doc:`../how-to/electronic-addresses`
    * - Payment
      - SEPA credit transfer (58), SEPA direct debit (59), or card (48); see :doc:`../how-to/payment-means` for required fields
    * - Cash discount (Skonto)
      - Any number of graded discounts on invoices and corrections, written as XRechnung BR-DE-18 lines in BT-20; see :doc:`../how-to/cash-discounts`
 
-Finalization requires party names and street/postcode/city addresses, seller
-contact name/phone/email, buyer reference, actual service/delivery date, and due
-date or payment terms. German postcodes have five digits. Seller identification
-requires a VAT ID or national tax ID; without a VAT ID, ``supplier_identifier``
-is also required. German VAT IDs use DE followed by nine digits.
+Finalization requires party names and street/city addresses, with a postcode
+in the format of the address's country where it has one, the actual
+service/delivery date, and a due date or payment terms. XRechnung additionally
+requires the seller's contact name/phone/email, the buyer reference, both
+electronic addresses and every postcode. Seller identification requires a VAT
+ID or national tax ID; without a VAT ID, ``supplier_identifier`` is also
+required. VAT IDs start with the issuing country's code (BR-CO-09) and follow
+its national format where the app knows it.
 
 The recipient supplies the buyer reference (for example a Leitweg-ID) and its
 actual electronic address. Passing validation does not establish that a recipient
@@ -51,16 +54,17 @@ accepts a particular reference, payment instruction, or VAT treatment.
 Credit notes and corrected invoices reference an existing finalized invoice; see
 :doc:`../how-to/adjustments`. Credit amounts remain positive.
 
-Exempt lines require a reason; reverse-charge lines require the buyer VAT ID.
-See :doc:`../how-to/vat-categories` for the category rules.
+Exempt lines require a reason or an exemption code; reverse-charge and
+intra-community lines require the buyer VAT ID. See
+:doc:`../how-to/vat-categories` for the category rules.
 
 Lines carry discounts and surcharges; see :doc:`../how-to/allowances`. They are
 folded into the line net amount and take the line's VAT category and rate.
 Document-level allowances and charges, which carry a VAT category of their own,
 are not yet supported.
 
-Outside-scope (O) and other countries are not supported, and neither are
-transmission integrations. O is not a gap but a contradiction in the rules: see
+Transmission integrations are not supported. O cannot be issued as XRechnung,
+which is not a gap but a contradiction in the rules: see
 :doc:`../how-to/vat-categories`.
 
 Supporting documents can be embedded or referenced by URL; see

@@ -41,13 +41,17 @@ def test_groups_reconcile_after_edits(mixed_invoice, operation):
     assert len(totals.breakdown) == 1
 
 
-def test_unsupported_rate_still_rejected(mixed_invoice):
+def test_unusual_rate_is_warned_about(mixed_invoice):
+    from django_xrechnung.rules import invoice_warnings
+
     line = mixed_invoice.line_items.get(position=2)
     line.tax_rate = Decimal("8")
     line.save()
     mixed_invoice.refresh_from_db()
-    with pytest.raises(ValidationError, match="Only standard-rated"):
-        validate_invoice(mixed_invoice, list(mixed_invoice.line_items.all()))
+    lines = list(mixed_invoice.line_items.all())
+    validate_invoice(mixed_invoice, lines)
+    (warning,) = invoice_warnings(mixed_invoice, lines)
+    assert "Line 2: 8 percent" in str(warning)
 
 
 def test_mixed_breakdown_visible_in_html_and_json(client, accountant, mixed_invoice):
@@ -98,10 +102,10 @@ def test_mixed_invoice_validates_and_documents_agree(mixed_invoice):
     reader = PdfReader(BytesIO(bytes(finished.pdf_content)))
     text = " ".join(" ".join(page.extract_text() for page in reader.pages).split())
     for value in [
-        "Umsatzsteuer 7.00% auf 20.10 EUR",
-        "Umsatzsteuer 19.00% auf 100.00 EUR",
-        "1.41 EUR",
-        "140.51 EUR",
+        "Umsatzsteuer 7 % auf 20,10 EUR",
+        "Umsatzsteuer 19 % auf 100,00 EUR",
+        "1,41 EUR",
+        "140,51 EUR",
     ]:
         assert value in text
     # Total VAT is unchanged, but allocating taxable amounts to the wrong rate is invalid.

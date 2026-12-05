@@ -41,6 +41,15 @@ class XRechnungConfig:
         "VERAPDF_JAR": "",
         "ARTIFACTS": {},
         "SIGNING": {},
+        # Opt-in VAT ID check: a dotted path such as
+        # "django_xrechnung.vies.check_vat_id". Empty means no check is offered.
+        "VAT_ID_CHECK": "",
+        # Refuse reverse-charge and intra-community invoices until the buyer VAT
+        # ID has been checked.
+        "REQUIRE_VAT_ID_CHECK": False,
+        # The host's django_xrechnung.peppol.Transport, as a dotted path. The app
+        # never sends on its own; see docs/how-to/peppol.rst.
+        "PEPPOL_TRANSPORT": "",
     }
 
     def __init__(self):

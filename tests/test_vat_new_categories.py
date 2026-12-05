@@ -130,11 +130,15 @@ def test_intra_community_carries_its_vatex_code(invoice):
 # --- export (G) ------------------------------------------------------------
 
 
-def test_export_needs_a_reason(invoice):
+def test_export_without_a_reason_states_the_directive(invoice):
+    """K and G carry a code and a standard notice, so a reason is optional."""
     as_category(invoice, "G")
-    with pytest.raises(ValidationError) as exc:
-        validate_invoice(invoice, lines_of(invoice))
-    assert "tax_exemption_reason" in exc.value.message_dict
+    validate_invoice(invoice, lines_of(invoice))
+    category = ubl_of(invoice).find("cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory", NS)
+    assert category.find("cbc:TaxExemptionReasonCode", NS).text == "VATEX-EU-G"
+    assert category.find("cbc:TaxExemptionReason", NS).text == (
+        "Steuerfreie Ausfuhrlieferung (Art. 146 MwStSystRL)"
+    )
 
 
 def test_export_with_a_reason_is_accepted_and_coded(invoice):
@@ -159,19 +163,25 @@ def test_a_nonzero_rate_is_refused_for_every_untaxed_category(invoice, category)
         validate_invoice(invoice, lines_of(invoice))
 
 
-def test_outside_scope_is_not_an_offered_category():
-    """O is impossible in XRechnung, so it is not offered at all.
+def test_outside_scope_is_offered_but_refused_by_xrechnung(invoice):
+    """O is impossible in XRechnung, so its profile refuses it.
 
     BR-DE-14 requires BT-119 on every breakdown; BR-O-10 forbids it for O. The
-    validator rejects the document either way, so there is no O invoice to issue.
+    validator rejects the document either way, so there is no O XRechnung to
+    issue. Other profiles accept O; see tests/test_eu_vat.py.
     """
     from django_xrechnung.models import XRechnungLineItem
 
     codes = {
         value for value, _label in XRechnungLineItem._meta.get_field("tax_category").choices
     }
-    assert codes == {"S", "Z", "E", "AE", "K", "G"}
-    assert "O" not in codes
+    assert codes == {"S", "Z", "E", "AE", "K", "G", "O"}
+    as_category(invoice, "O")
+    invoice.supplier_identifier = "SELLER-1"
+    invoice.save()
+    with pytest.raises(ValidationError) as exc:
+        validate_invoice(invoice, lines_of(invoice))
+    assert "BR-DE-14" in str(exc.value.message_dict["line_items"])
 
 
 def test_every_supported_category_can_share_one_invoice(invoice):

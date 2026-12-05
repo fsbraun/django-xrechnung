@@ -152,7 +152,7 @@ def test_a_standard_rated_line_cannot_have_a_zero_rate(invoice):
     line.tax_rate = 0
     line.save()
     invoice.refresh_from_db()
-    with pytest.raises(ValidationError, match="Only standard-rated"):
+    with pytest.raises(ValidationError, match="Standard-rated lines carry a rate"):
         finalize_invoice(invoice)
 
 
@@ -274,9 +274,9 @@ def test_official_mixed_categories_xml_pdf_and_adjustment_copy(all_categories, k
         REASON,
         REVERSE_CHARGE_REASON,
         "Umsatzsteuerbefreit",
-        "180.55 EUR",
-        "19.00%",
-        "7.00%",
+        "180,55 EUR",
+        "19 %",
+        "7 %",
     ]:
         assert expected in text
     assert finalize_invoice(finished).xml_content == finished.xml_content

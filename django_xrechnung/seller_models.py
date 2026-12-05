@@ -18,6 +18,7 @@ from django.utils.translation import gettext_lazy as _
 
 from . import policy
 from .codelists import ENDPOINT_SCHEMES, endpoint_errors
+from .countries import COUNTRY_CHOICES
 
 # The seller values a draft inherits. Same list as SELLER_DEFAULT_FIELDS, which is
 # defined from this one so the two can never drift apart.
@@ -111,7 +112,7 @@ class SellerProfile(models.Model):
         _("Supplier country"),
         max_length=2,
         default="DE",
-        choices=[("DE", _("Germany"))],
+        choices=COUNTRY_CHOICES,
     )
     supplier_contact_name = models.CharField(
         _("Supplier contact name"), max_length=200, blank=True

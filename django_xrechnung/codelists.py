@@ -11,8 +11,11 @@ import re
 
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
+
+from .countries import country_name, iban_valid, vat_country, vat_id_error
 
 UNIT_CODES = frozenset(
     """
@@ -183,14 +186,52 @@ def validate_unit_code(value):
         )
 
 
-# The electronic address schemes the app checks before issuing. The rules accept
-# every code in EAS_CODES, but only these get a format check of their own, and an
-# address the recipient cannot be reached at is worse than a validation error.
-ENDPOINT_SCHEMES = [
-    ("EM", _("Email")),
-    ("0204", _("Leitweg-ID")),
-    ("9930", _("German VAT ID")),
-    ("0088", _("GLN (Global Location Number)")),
+# Every code in EAS_CODES is accepted, as the rules do. The schemes above get a
+# format check of their own, because an address the recipient cannot be reached
+# at is worse than a validation error; any other is checked for spaces only.
+# Names for the schemes a seller in Europe is likely to meet. Every other code in
+# EAS_CODES is offered too, under its code. The VAT ID schemes carry the VAT ID
+# with its country prefix, so they are checked like a VAT ID of that country.
+VAT_ID_SCHEMES = {
+    "9910": "HU", "9914": "AT", "9920": "ES", "9922": "AD", "9923": "AL",
+    "9924": "BA", "9925": "BE", "9926": "BG", "9927": "CH", "9928": "CY",
+    "9929": "CZ", "9930": "DE", "9931": "EE", "9932": "GB", "9933": "GR",
+    "9934": "HR", "9935": "IE", "9936": "LI", "9937": "LT", "9938": "LU",
+    "9939": "LV", "9940": "MC", "9941": "ME", "9942": "MK", "9943": "MT",
+    "9944": "NL", "9945": "PL", "9946": "PT", "9947": "RO", "9948": "RS",
+    "9949": "SI", "9950": "SK", "9951": "SM", "9952": "TR", "9953": "VA",
+    "9957": "FR",
+}
+_NAMED_SCHEMES = {
+    "EM": _("Email"),
+    "0204": _("Leitweg-ID"),
+    "0088": _("GLN (Global Location Number)"),
+    "0002": _("SIREN (France)"),
+    "0007": _("Organisation number (Sweden)"),
+    "0009": _("SIRET (France)"),
+    "0060": _("D-U-N-S number"),
+    "0106": _("KvK number (Netherlands)"),
+    "0190": _("OIN (Netherlands)"),
+    "0192": _("Organisation number (Norway)"),
+    "0208": _("Enterprise number (Belgium)"),
+    "9918": _("IBAN"),
+}
+# Digits-only identifiers whose length is fixed by the issuing register.
+_DIGIT_SCHEMES = {"0002": 9, "0007": 10, "0009": 14, "0106": 8, "0190": 20, "0192": 9}
+
+
+def _scheme_label(code):
+    if code in _NAMED_SCHEMES:
+        return _NAMED_SCHEMES[code]
+    if code in VAT_ID_SCHEMES:
+        return format_lazy("{} ({})", _("VAT ID"), country_name(VAT_ID_SCHEMES[code]))
+    return format_lazy("{} {}", _("Scheme"), code)
+
+
+# The first four keep the order the app has always offered them in.
+_FIRST = ["EM", "0204", "9930", "0088"]
+ENDPOINT_SCHEMES = [(code, _scheme_label(code)) for code in _FIRST] + [
+    (code, _scheme_label(code)) for code in sorted(EAS_CODES - set(_FIRST))
 ]
 
 LEITWEG_ID = re.compile(r"[0-9]{2,12}(-[0-9A-Z]{1,30})?-[0-9]{2}")
@@ -226,14 +267,38 @@ def endpoint_error(scheme, value):
                 "Enter a Leitweg-ID such as 991-33333TEST-33, with correct check "
                 "digits."
             )
-    elif scheme == "9930":
-        if not re.fullmatch(r"DE[0-9]{9}", value):
-            return _("Enter a German VAT ID: DE followed by nine digits.")
+    elif scheme in VAT_ID_SCHEMES:
+        country = VAT_ID_SCHEMES[scheme]
+        # Registers differ on whether the prefix is part of the address, so a
+        # VAT ID of the scheme's country is accepted with or without it.
+        prefix = "EL" if country == "GR" else country
+        candidate = value if vat_country(value) == country else prefix + value
+        if vat_country(value) not in (None, country) and not value.isdigit():
+            return _("The VAT ID does not belong to the country this scheme is for.")
+        message = vat_id_error(candidate)
+        if message:
+            return message
     elif scheme == "0088":
         if not gln_valid(value):
             return _("Enter a 13-digit GLN with a correct check digit.")
-    else:
+    elif scheme == "0208":
+        if not (
+            re.fullmatch(r"[01][0-9]{9}", value)
+            and 97 - int(value[:8]) % 97 == int(value[8:])
+        ):
+            return _("Enter the ten-digit Belgian enterprise number with its check digits.")
+    elif scheme == "9918":
+        if not iban_valid(value):
+            return _("Enter a valid IBAN without spaces.")
+    elif scheme in _DIGIT_SCHEMES:
+        if not re.fullmatch(rf"[0-9]{{{_DIGIT_SCHEMES[scheme]}}}", value):
+            return _("Enter the %(count)s-digit number without spaces.") % {
+                "count": _DIGIT_SCHEMES[scheme]
+            }
+    elif scheme not in EAS_CODES:
         return _("This electronic address scheme is not supported.")
+    elif re.search(r"\s", value):
+        return _("Enter the electronic address without spaces.")
     return None
 
 

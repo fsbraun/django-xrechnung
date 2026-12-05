@@ -86,6 +86,23 @@ calculations they build on are under `Rules`_.
    missing PDF rendering dependencies raise ``django_xrechnung.pdf.PDFUnavailable``.
    Failures roll back finalization.
 
+.. py:function:: django_xrechnung.services.check_buyer_vat_id(invoice, *, actor=None)
+
+   Check a draft's buyer VAT ID with the function named in ``VAT_ID_CHECK`` and
+   store the result in ``buyer_vat_check``. Returns the stored mapping:
+   ``vat_id``, ``valid``, ``checked_at``, ``service``, ``name``, ``address`` and
+   ``request_identifier``. Raises ``ImproperlyConfigured`` without the setting,
+   and ``ValidationError`` when there is no well-formed VAT ID, when the service
+   gives no answer, or when the VAT ID changed during the call. With ``actor``,
+   requires ``policy.EDIT`` on the invoice. The service is called outside any
+   transaction.
+
+   A check function takes ``(vat_id, *, requester_vat_id)`` and returns a mapping
+   with at least ``valid``, optionally ``name``, ``address`` and
+   ``request_identifier``. It raises
+   ``django_xrechnung.vies.VatCheckUnavailable`` when it cannot answer.
+   ``django_xrechnung.vies.check_vat_id`` is one, for VIES.
+
 .. py:function:: django_xrechnung.services.create_adjustment(source, *, invoice_number, invoice_date, invoice_type, adjustment_reason, actor=None)
 
    Create and return a saved draft referencing a persisted finalized invoice,
@@ -121,6 +138,23 @@ they lived before 0.5.0, and those imports keep working.
 
    Check the invoice, lines, supported scope, and stored totals. Return calculated
    totals or raise Django ``ValidationError``. Does not issue the invoice.
+
+.. py:function:: django_xrechnung.rules.invoice_warnings(invoice, lines)
+
+   Return a list of messages about what looks wrong but does not stop issuing:
+   currently a standard-rated line at a rate the seller's country did not have on
+   the invoice's service date. See :doc:`../how-to/vat-categories`.
+
+.. py:function:: django_xrechnung.vat.suggest_category(seller_country, buyer_country, *, supply, buyer_vat_id="", business=None)
+
+   Return a ``Suggestion`` with ``category`` and ``explanation`` under the general
+   EU rules, or None for a seller outside the EU. ``supply`` is ``"goods"`` or
+   ``"services"``. See :ref:`suggest-a-category`.
+
+.. py:function:: django_xrechnung.countries.vat_rates(country, on=None)
+
+   Return ``(standard, reduced)`` as Decimals for the rates in force on ``on``
+   (default: today), or None for a country without a table.
 
 Access policy
 -------------
@@ -184,6 +218,38 @@ Two entry points, for two kinds of input. Both end at the same pinned validator.
    ``ValidationError`` for a rejected one and ``ValidatorUnavailable`` when no
    verdict was reached.
 
+Peppol
+------
+
+See :doc:`../how-to/peppol` for how these fit together.
+
+.. py:function:: django_xrechnung.peppol.envelope(invoice)
+
+   Return an :py:class:`~django_xrechnung.peppol.Envelope` for an issued Peppol
+   invoice. Raises ``ValueError`` for a draft, for an invoice issued in another
+   format, and when the stored XML no longer matches the ``xml_sha256`` recorded at
+   issue.
+
+.. py:class:: django_xrechnung.peppol.Envelope
+
+   What an access point needs: ``invoice_number``; ``sender`` and ``receiver`` as
+   participant identifiers without their scheme (``0204:991-33333TEST-33``), and
+   ``sender_id`` and ``receiver_id`` with it; ``document_type`` and ``process``
+   identifiers; ``document``, the issued XML as bytes; and its ``sha256``.
+
+.. py:class:: django_xrechnung.peppol.Transport
+
+   The protocol a host's connection to its access point provider meets:
+   ``send(envelope)`` returns the provider's transmission identifier and raises
+   when the document was not taken; ``status(transmission_id)`` returns the
+   provider's answer as text.
+
+.. py:function:: django_xrechnung.peppol.get_transport(settings=None)
+
+   Return an instance of the class ``PEPPOL_TRANSPORT`` names. Raises
+   ``ImproperlyConfigured`` when the setting is empty or the class lacks
+   ``send()`` or ``status()``.
+
 Invoice model
 -------------
 
@@ -200,16 +266,21 @@ Invoice model
   ``buyer_postcode``, ``buyer_city``, ``buyer_country``, ``buyer_endpoint``, and
   ``buyer_endpoint_scheme``.
 * Electronic addresses: ``clean()`` checks each ``*_endpoint`` against its
-  ``*_endpoint_scheme`` (``EM``, ``0204``, ``9930`` or ``0088``); see
+  ``*_endpoint_scheme`` (any code of the official list, such as ``EM``,
+  ``0204``, ``9930`` or ``0088``); see
   :doc:`../how-to/electronic-addresses`.
 * Payment: ``currency``, ``payment_means_code``, ``payment_account``, and
-  ``payment_account_name``.
+  ``payment_account_name``. ``tax_currency`` (BT-6) and ``tax_exchange_rate``
+  (six decimals) state the VAT in the seller's accounting currency when the
+  invoice is in another one; see :doc:`../how-to/cross-border`.
 * Access and lifecycle: nullable ``owner`` (user foreign key), ``status``
   (``draft`` or ``finalized``), ``created_at``, ``updated_at``, ``finalized_at``.
 * Adjustment fields: nullable protected ``preceding_invoice`` (self foreign key,
   reverse relation ``adjustments``) and ``adjustment_reason`` (500 characters).
-* VAT exemption: ``tax_exemption_reason`` (500 characters), required when E lines
-  are present, and empty otherwise at finalization.
+* VAT exemption: ``tax_exemption_reason`` (500 characters) and
+  ``tax_exemption_code`` (a VATEX code for E lines). E lines need one of them;
+  K and G may give a reason; without E, K or G lines both stay empty.
+* ``buyer_vat_check``: the last result of ``check_buyer_vat_id``, read-only.
 * Output: ``xml_syntax`` (``ubl``/``cii``), ``xml_profile`` (``xrechnung_3``/
   ``facturx_en16931``), and ``pdf_mode`` (``plain``/``facturx``).
 * Calculated fields: ``net_amount``, ``tax_amount``, ``total_amount``.
@@ -247,7 +318,7 @@ Line model
 (reverse relation ``line_items``), unique per-invoice positive ``position``,
 ``description`` (500 characters), ``quantity`` (three decimals), ``unit_code``
 (any UN/ECE Recommendation 20 or 21 code, checked on save; default ``C62``),
-``unit_price`` (six decimals), ``tax_category`` (S, Z, E, AE, K, G — see
+``unit_price`` (six decimals), ``tax_category`` (S, Z, E, AE, K, G, O — see
 :doc:`../how-to/vat-categories`), ``tax_rate`` (two decimals), and
 calculated ``line_total`` (two decimals).
 

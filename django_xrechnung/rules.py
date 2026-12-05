@@ -14,6 +14,17 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
+from .countries import (
+    EU_MEMBER_STATES,
+    POSTCODE_FORMATS,
+    accounting_currency,
+    country_name,
+    iban_valid,
+    postcode_error,
+    vat_id_error,
+    vat_rates,
+)
+from .profiles import get_profile
 from .vat import REASON_CATEGORIES
 
 CENT = Decimal("0.01")
@@ -33,11 +44,12 @@ def money(value):
 
 
 def german_iban(value):
-    """Whether this is a well-formed German IBAN, checksum included."""
+    """Whether this is a well-formed German IBAN, checksum included.
+
+    Kept for hosts that import it; the rules themselves accept any IBAN.
+    """
     value = (value or "").strip()
-    if not re.fullmatch(r"DE[0-9]{20}", value):
-        return False
-    return int(value[4:] + "1314" + value[2:4]) % 97 == 1
+    return value.startswith("DE") and iban_valid(value)
 
 
 def line_adjustments(line):
@@ -125,6 +137,80 @@ def calculate_totals(lines, prepaid=Decimal("0"), rounding=Decimal("0")):
         )
 
 
+def accounting_tax(invoice, totals):
+    """BT-111: the VAT total in the VAT accounting currency, or None without one.
+
+    Converted from the total rather than per breakdown, which is what Article 230
+    of the VAT Directive asks for and the only amount EN 16931 carries.
+    """
+    if not invoice.tax_currency or invoice.tax_exchange_rate is None:
+        return None
+    with localcontext() as context:
+        context.prec = 40
+        return money(Decimal(totals.tax) * Decimal(invoice.tax_exchange_rate))
+
+
+def tax_point(invoice):
+    """The date that decides which VAT rates apply: the supply, else the invoice."""
+    value = invoice.service_date or invoice.invoice_date
+    return value if isinstance(value, date) else None
+
+
+def buyer_vat_check(invoice):
+    """The stored VAT ID check, if it is about the buyer VAT ID as it is now."""
+    check = getattr(invoice, "buyer_vat_check", None) or {}
+    if check and check.get("vat_id") == invoice.buyer_vat_id.strip():
+        return check
+    return None
+
+
+def invoice_warnings(invoice, lines):
+    """What looks wrong but must not stop issuing; a list of messages.
+
+    VAT rates live here rather than in ``validate_invoice``: rates change, and an
+    invoice at a new rate must not be blocked until the table catches up.
+    """
+    warnings = []
+    on = tax_point(invoice)
+    seller = invoice.supplier_country
+    known = vat_rates(seller, on)
+    if known is None:
+        return warnings
+    allowed = {known[0], *known[1]}
+    # A consumer in another member state may be charged their own country's rate
+    # under the One-Stop Shop; the app cannot tell whether the threshold applies.
+    buyer = invoice.buyer_country
+    if (
+        seller in EU_MEMBER_STATES
+        and buyer in EU_MEMBER_STATES
+        and buyer != seller
+        and not invoice.buyer_vat_id.strip()
+    ):
+        rates = vat_rates(buyer, on)
+        if rates:
+            allowed |= {rates[0], *rates[1]}
+    for line in lines:
+        if line.tax_category == "S" and line.tax_rate > 0 and (
+            Decimal(line.tax_rate) not in allowed
+        ):
+            warnings.append(
+                _(
+                    "Line %(position)s: %(rate)s percent is not a VAT rate of "
+                    "%(country)s on %(date)s (%(rates)s). Check the rate."
+                )
+                % {
+                    "position": line.position,
+                    "rate": f"{Decimal(line.tax_rate).normalize():f}",
+                    "country": country_name(seller),
+                    "date": on.isoformat(),
+                    "rates": ", ".join(
+                        f"{rate.normalize():f}" for rate in sorted(allowed)
+                    ),
+                }
+            )
+    return warnings
+
+
 def apply_totals(invoice, totals):
     invoice.net_amount = totals.net
     invoice.tax_amount = totals.tax
@@ -165,40 +251,69 @@ def validate_invoice(invoice, lines):
                 errors[field.name] = (
                     _("Remove characters that cannot be represented in XML.")
                 )
+    # What every invoice needs, whatever it is issued as: the parties' names and
+    # addresses (Article 226(5) of the VAT Directive), with a postcode wherever the
+    # country has a postcode system. A profile adds its own requirements below.
     required = [
-        "buyer_reference",
         "supplier_name",
         "supplier_street",
         "supplier_city",
-        "supplier_postcode",
-        "supplier_contact_name",
-        "supplier_contact_phone",
-        "supplier_contact_email",
-        "supplier_endpoint",
         "buyer_name",
         "buyer_street",
         "buyer_city",
-        "buyer_postcode",
-        "buyer_endpoint",
     ]
+    for party in ("supplier", "buyer"):
+        if getattr(invoice, f"{party}_country") in POSTCODE_FORMATS:
+            required.append(f"{party}_postcode")
     # The transfer account is required only when the invoice asks to be paid by
     # transfer; a direct debit or card payment names different details below.
     if invoice.payment_means_code == "58":
         required.append("payment_account")
     for field in required:
         if not getattr(invoice, field).strip():
-            errors[field] = _("Required to finalize an XRechnung invoice.")
+            errors[field] = _("Required to finalize the invoice.")
     if not (invoice.supplier_vat_id.strip() or invoice.supplier_tax_id.strip()):
         errors["supplier_vat_id"] = (
             _("Supply a seller VAT ID or national tax registration number.")
         )
     for field in ("supplier_vat_id", "buyer_vat_id"):
         value = getattr(invoice, field)
-        if value and not re.fullmatch(r"DE[0-9]{9}", value):
-            errors[field] = _("Enter a German VAT ID: DE followed by nine digits.")
-    for field in ("supplier_postcode", "buyer_postcode"):
-        if not re.fullmatch(r"[0-9]{5}", getattr(invoice, field)):
-            errors[field] = _("Enter a five-digit German postal code.")
+        message = value and vat_id_error(value)
+        if message:
+            errors[field] = message
+    for party in ("supplier", "buyer", "delivery"):
+        name = f"{party}_postcode"
+        value = getattr(invoice, name)
+        # A missing postcode is already reported above; a delivery address may
+        # leave it out unless the profile requires it.
+        if name in errors or (party == "delivery" and not value):
+            continue
+        message = postcode_error(getattr(invoice, f"{party}_country"), value)
+        if message:
+            errors[name] = message
+    # Article 230 of the VAT Directive wants the VAT amount in the currency the
+    # seller accounts for VAT in. An invoice in another currency names that one
+    # as BT-6 and converts the VAT total into it (BT-111, BR-53).
+    tax_currency = invoice.tax_currency
+    if tax_currency and tax_currency == invoice.currency:
+        errors["tax_currency"] = _(
+            "Leave the VAT accounting currency empty when it is the invoice currency."
+        )
+    elif tax_currency and invoice.tax_exchange_rate is None:
+        errors["tax_exchange_rate"] = _(
+            "Give the exchange rate into the VAT accounting currency."
+        )
+    elif not tax_currency and invoice.tax_exchange_rate is not None:
+        errors["tax_exchange_rate"] = _(
+            "An exchange rate needs a VAT accounting currency."
+        )
+    expected = accounting_currency(invoice.supplier_country)
+    if expected and (tax_currency or invoice.currency) != expected:
+        errors["tax_currency" if tax_currency else "currency"] = _(
+            "A seller in %(country)s accounts for VAT in %(currency)s. Invoice in "
+            "%(currency)s, or give it as the VAT accounting currency with an "
+            "exchange rate."
+        ) % {"country": country_name(invoice.supplier_country), "currency": expected}
     if not invoice.due_date and not invoice.payment_terms.strip():
         errors["due_date"] = _("Supply a due date or payment terms.")
     if invoice.due_date and invoice.due_date < invoice.invoice_date:
@@ -207,9 +322,8 @@ def validate_invoice(invoice, lines):
     # invoice cannot promise a direct debit and then supply a transfer account.
     means = invoice.payment_means_code
     if means == "58":
-        # First release supports domestic SEPA payments with German IBANs.
-        if not german_iban(invoice.payment_account):
-            errors["payment_account"] = _("Enter a valid German IBAN without spaces.")
+        if not iban_valid(invoice.payment_account):
+            errors["payment_account"] = _("Enter a valid IBAN without spaces.")
     elif means == "59":
         if not invoice.mandate_reference.strip():
             errors["mandate_reference"] = _(
@@ -219,9 +333,9 @@ def validate_invoice(invoice, lines):
             errors["creditor_identifier"] = _(
                 "A direct debit needs the creditor identifier (BT-90)."
             )
-        if not german_iban(invoice.debited_account):
+        if not iban_valid(invoice.debited_account):
             errors["debited_account"] = _(
-                "Enter the German IBAN to be debited, without spaces (BT-91)."
+                "Enter the IBAN to be debited, without spaces (BT-91)."
             )
     elif means == "48":
         if not invoice.card_account_number.strip():
@@ -233,17 +347,53 @@ def validate_invoice(invoice, lines):
     categories = {line.tax_category for line in lines}
     # Which categories need the seller to state a reason, established against the
     # official validator; see django_xrechnung.vat for the table and rule IDs.
-    if categories & set(REASON_CATEGORIES):
-        if not invoice.tax_exemption_reason.strip():
+    # Intra-community supplies and exports carry a code and a standard notice of
+    # their own, so only exempt lines need the seller to say why.
+    if "E" in categories:
+        if not (
+            invoice.tax_exemption_reason.strip() or invoice.tax_exemption_code
+        ):
             errors["tax_exemption_reason"] = _(
-                "Supply a reason for the exempt, intra-community or export lines "
-                "(BR-E-10, BR-IC-10, BR-G-10)."
+                "Supply a reason or an exemption code for the exempt lines "
+                "(BR-E-10)."
             )
-    elif invoice.tax_exemption_reason.strip():
+    elif invoice.tax_exemption_code:
+        errors["tax_exemption_code"] = _(
+            "Remove the exemption code: there are no exempt (E) lines."
+        )
+    if not categories & set(REASON_CATEGORIES) and invoice.tax_exemption_reason.strip():
         errors["tax_exemption_reason"] = _(
             "Remove the exemption reason: there are no exempt, intra-community or "
             "export lines. Zero-rated (Z) lines must not carry one (BR-Z-10)."
         )
+    if "O" in categories:
+        if categories != {"O"}:
+            errors["line_items"] = _(
+                "An invoice not subject to VAT (O) cannot contain lines of another "
+                "category (BR-O-11, BR-O-12). Issue those separately."
+            )
+        if not invoice.supplier_identifier.strip():
+            # The VAT IDs are left out of such an invoice (BR-O-02), so the seller
+            # has to be identified otherwise (BR-CO-26).
+            errors["supplier_identifier"] = _(
+                "An invoice not subject to VAT leaves out the VAT IDs (BR-O-02), "
+                "so it needs a seller identifier (BR-CO-26)."
+            )
+    if categories & {"AE", "K"} and invoice.buyer_vat_id.strip():
+        # Opt-in: only a host that configured a check service gets here with a
+        # result, and only a result for the ID as it is now counts.
+        from .config import config
+
+        check = buyer_vat_check(invoice)
+        if check is not None and not check.get("valid"):
+            errors["buyer_vat_id"] = _(
+                "The VAT ID check of %(date)s found this buyer VAT ID invalid."
+            ) % {"date": str(check.get("checked_at", ""))[:10]}
+        elif check is None and config.get("REQUIRE_VAT_ID_CHECK"):
+            errors["buyer_vat_id"] = _(
+                "Check the buyer VAT ID before issuing a reverse-charge or "
+                "intra-community invoice."
+            )
     if "AE" in categories and not invoice.buyer_vat_id.strip():
         errors["buyer_vat_id"] = (
             _("A buyer VAT ID is required for reverse charge (BR-AE-02).")
@@ -263,12 +413,11 @@ def validate_invoice(invoice, lines):
             line.full_clean()
         except ValidationError as exc:
             errors[f"line_{line.position}"] = exc.messages
-        if line.tax_category == "S" and line.tax_rate not in {
-            Decimal("7"),
-            Decimal("19"),
-        }:
-            errors[f"line_{line.position}_tax"] = (
-                _("Only standard-rated German VAT at 7 or 19 percent is supported.")
+        # Whether the rate is one of the seller's country is a warning, not an
+        # error; see invoice_warnings().
+        if line.tax_category == "S" and line.tax_rate <= 0:
+            errors[f"line_{line.position}_tax"] = _(
+                "Standard-rated lines carry a rate above zero."
             )
         elif line.tax_category != "S" and line.tax_rate != Decimal("0"):
             errors[f"line_{line.position}_tax"] = _(
@@ -342,17 +491,12 @@ def validate_invoice(invoice, lines):
                 errors[label] = _(
                     "The discount period of %(days)s days ends after the due date."
                 ) % {"days": row.days}
-    if invoice.xml_profile == "xrechnung_3":
-        # BR-DE-18 reads every line that starts with #, and everything between two
-        # #s, as cash discount syntax, wherever it appears in the payment terms.
-        texts = [invoice.payment_terms, *(row.note for row in instalments)]
-        if any(
-            re.search(r"(^|\n)\s*#|#.*#", text or "", re.MULTILINE) for text in texts
-        ):
-            errors["payment_terms"] = _(
-                "XRechnung reserves # in the payment terms for cash discounts "
-                "(BR-DE-18). Remove it, and record a discount as a cash discount."
-            )
+    # What the output profile adds on top; a core error on the same field wins,
+    # because it is the more specific of the two.
+    for name, message in get_profile(invoice.xml_profile).errors(
+        invoice, lines, instalments
+    ).items():
+        errors.setdefault(name, message)
     if totals.prepaid > totals.tax_inclusive:
         # Said plainly, because "payable must be positive" above does not explain
         # which of the two amounts the sender should look at.

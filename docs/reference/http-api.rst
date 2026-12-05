@@ -47,6 +47,9 @@ reads and the HTML finalization action.
      - ``api/invoices/<pk>/adjust/``
      - ``api_invoice_adjust`` — create a credit note or corrected invoice
    * - POST
+     - ``api/invoices/<pk>/check-vat-id/``
+     - ``api_invoice_check_vat_id`` — check the buyer VAT ID (opt-in)
+   * - POST
      - ``api/invoices/<pk>/finalize/``
      - ``api_invoice_finalize`` — finalize and return JSON
 
@@ -70,10 +73,17 @@ JSON list and detail include ``xml_syntax``, ``xml_profile``, ``pdf_mode``,
 ``xml_sha256`` and ``pdf_sha256``. Downloads return the selected stored format;
 a hybrid PDF contains the same CII bytes as its XML download.
 
-E groups additionally include ``exemption_reason``. AE, K and G groups include
+E groups additionally include ``exemption_reason``, and ``exemption_reason_code``
+when the invoice has a ``tax_exemption_code``. AE, K, G and O groups include
 ``exemption_reason`` and ``exemption_reason_code``. S and Z groups have no
 exemption fields. Rates and tax amounts are zero for every category except S;
 see :doc:`../how-to/vat-categories` for the rules and codes.
+
+JSON detail also includes ``tax_exemption_code``, ``tax_currency``,
+``tax_exchange_rate`` (a string or null), ``buyer_vat_check`` (the last check, or
+null), ``warnings`` (messages that do not block issuing, such as an unusual VAT
+rate; empty once issued) and ``suggested_tax_category``, an object with the
+category the EU rules suggest for ``goods`` and for ``services``, or null.
 
 Authentication and permissions
 --------------------------------
@@ -120,7 +130,8 @@ Accepted invoice fields are:
 
 * Identity: ``seller``, ``series``, ``invoice_number``, ``invoice_date``,
   ``service_date``, ``due_date``, ``invoice_type``, ``preceding_invoice``,
-  ``adjustment_reason``, ``tax_exemption_reason`` and ``output_format``.
+  ``adjustment_reason``, ``tax_exemption_reason``, ``tax_exemption_code`` and
+  ``output_format``.
 * References: ``buyer_reference``, ``order_reference``, ``sales_order_reference``,
   ``contract_reference``, ``project_reference``, ``despatch_advice_reference``,
   ``receiving_advice_reference`` and ``tender_reference``.
@@ -137,7 +148,8 @@ Accepted invoice fields are:
 * Payment: ``payment_terms``, ``payment_means_code``, ``payment_account``,
   ``payment_account_name``, ``mandate_reference``, ``creditor_identifier``,
   ``debited_account``, ``card_account_number``, ``card_holder_name``, ``currency``,
-  ``prepaid_amount`` and ``rounding_amount``.
+  ``tax_currency``, ``tax_exchange_rate``, ``prepaid_amount`` and
+  ``rounding_amount``.
 
 Unknown invoice fields and calculated or issuance fields, including totals,
 status, artifacts, hashes and evidence, are rejected with ``400``. The current
@@ -200,8 +212,10 @@ PUT a nonempty ``lines`` array to ``api/invoices/<pk>/lines/``. All existing
 lines and their allowances are replaced in one transaction; a failed replacement
 leaves the existing lines intact. Each line requires ``description`` and
 ``unit_price``. Optional fields are ``quantity`` (default ``1``), ``unit_code``
-(``C62``), ``tax_category`` (``S``), ``tax_rate`` (``19``), ``source_id`` and
-``source_version``. Array order sets positions starting at 1; any supplied
+(``C62``), ``tax_category`` (``S``), ``tax_rate`` (the standard rate of the
+seller's country for S, else ``0``), ``supply`` (``goods`` or ``services``; with
+an empty ``tax_category``, the category is suggested from the parties' countries,
+see :doc:`../how-to/line-sources`), ``source_id`` and ``source_version``. Array order sets positions starting at 1; any supplied
 ``position`` is ignored. Provenance is stored with ``source_type="api"``.
 
 .. code-block:: json
@@ -218,6 +232,15 @@ leaves the existing lines intact. Each line requires ``description`` and
        }
      ]
    }
+
+Checking the buyer VAT ID
+-------------------------
+
+POST to ``api/invoices/<pk>/check-vat-id/`` to check the draft's buyer VAT ID
+with the service configured in ``VAT_ID_CHECK``; no request body is required. It
+needs the invoice change permission and returns ``200`` with the stored result,
+``400`` when there is no VAT ID or the service gave no answer, and ``501`` when no
+check is configured. See :doc:`../how-to/cross-border`.
 
 POST to ``api/invoices/<pk>/finalize/`` to issue the invoice; no request body is
 required. This runs the same finalization service as the admin and returns

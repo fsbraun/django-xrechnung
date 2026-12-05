@@ -46,6 +46,33 @@ For anything recurring, an adapter on your own model reads better. Anything with
 
    materialize_lines(invoice, order, source_type="shop.Order")
 
+VAT category and rate
+---------------------
+
+A line is standard rated unless it says otherwise. Without a ``tax_rate``, a
+standard-rated line takes the standard rate of the seller's country on the
+invoice's service date, and any other category takes 0. A line can also leave
+its category to :ref:`the EU rules <suggest-a-category>`, if it says whether it
+is goods or services:
+
+.. code-block:: python
+
+   SourceLine(
+       description="Wartung",
+       unit_price=Decimal("50"),
+       tax_category="",       # suggest one for these parties
+       supply="services",     # or "goods"
+   )
+
+For a German seller and a French company with a VAT ID, that line becomes
+reverse charge (AE) at 0. When no category can be suggested, for a seller
+outside the EU, or no standard rate is known, the whole source is refused.
+
+.. versionchanged:: 0.7.0
+
+   ``tax_rate`` used to default to 19. It now defaults to None, which still
+   means 19 for a German seller.
+
 Lines are copied, not referenced
 --------------------------------
 

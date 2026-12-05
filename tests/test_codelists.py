@@ -105,7 +105,7 @@ def test_addresses_that_do_not_fit_their_scheme_are_refused(invoice, scheme, val
 
 
 def test_unsupported_scheme_is_refused(invoice):
-    invoice.buyer_endpoint_scheme = "0060"
+    invoice.buyer_endpoint_scheme = "0001"
     with pytest.raises(ValidationError) as error:
         validate_invoice(invoice, lines_of(invoice))
     assert "buyer_endpoint_scheme" in error.value.message_dict

@@ -17,7 +17,7 @@ SEPA direct debit
    invoice.save()
 
 All three are required at finalization, and the debited account must be a valid
-German IBAN. No account to pay *into* is needed — you are collecting, not being
+IBAN. No account to pay *into* is needed — you are collecting, not being
 paid — so ``payment_account`` is not required for a direct debit.
 
 BT-90 has no element of its own in EN 16931: the creditor identifier travels as a

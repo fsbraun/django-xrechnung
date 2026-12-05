@@ -149,7 +149,7 @@ def test_defaults_from_pyproject_with_django_override(settings, tmp_path):
         {"xml_content": "<Invoice/>"},
         {"supplier_name": 42},
         {"supplier_endpoint": "not-email"},
-        {"supplier_country": "FR"},
+        {"supplier_country": "ZZ"},
         {"supplier_name": "x" * 201},
     ],
 )

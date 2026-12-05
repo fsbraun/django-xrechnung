@@ -99,7 +99,7 @@ Select the output on a draft
 ----------------------------
 
 In Django admin, pick one **Output format**. The three stored fields follow from it,
-because only four of their eight combinations can be issued and the admin should not
+because only five of their combinations can be issued and the admin should not
 ask you to work that out. For Python integrations, set the fields directly, or assign
 the same choice through ``invoice.output_format``:
 
@@ -114,7 +114,8 @@ the same choice through ``invoice.output_format``:
    issued = finalize_invoice(invoice)
 
 ``invoice.output_format`` reads and writes the same selection by name
-(``xrechnung_ubl``, ``xrechnung_cii``, ``facturx_cii``, ``facturx_hybrid``).
+(``xrechnung_ubl``, ``xrechnung_cii``, ``facturx_cii``, ``peppol_ubl``,
+``facturx_hybrid``). Peppol BIS Billing 3.0 is UBL only; see :doc:`peppol`.
 
 For standalone XRechnung CII, use ``xml_profile="xrechnung_3"`` and
 ``pdf_mode="plain"``. For standalone Factur-X CII with a separate printable PDF,

@@ -261,9 +261,9 @@ def test_official_adjustment_xml_pdf_and_reference(mixed_invoice, kind):
         source.invoice_number,
         "09.09.2026",
         "Correction & review <details>",
-        "140.51 EUR",
-        "7.00%",
-        "19.00%",
+        "140,51 EUR",
+        "7 %",
+        "19 %",
     ]:
         assert expected in text
     if credit:

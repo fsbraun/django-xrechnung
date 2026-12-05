@@ -1,14 +1,14 @@
-<!doctype html>
+{% load i18n %}<!doctype html>
 <html lang="{{ invoice.document_locale|default:"de" }}">
 <head>
     <meta charset="utf-8">
-    <title>{{ invoice.document_title }} {{ invoice.invoice_number }}</title>
+    <title>{{ title }} {{ invoice.invoice_number }}</title>
     <meta name="author" content="{{ invoice.supplier_name }}">
     <style>
         @page {
             size: A4;
             margin: 18mm 18mm 20mm;
-            @bottom-right { content: "Seite " counter(page) " / " counter(pages); font-size: 8pt; }
+            @bottom-right { content: "{% translate "Page" context "invoice PDF" %} " counter(page) " / " counter(pages); font-size: 8pt; }
         }
         body { font-family: "DejaVu Sans", sans-serif; font-size: 9pt; line-height: 1.45; color: #17212c; }
         h1 { font-size: 20pt; line-height: 1.2; margin: 0 0 8mm; overflow-wrap: anywhere; }
@@ -33,40 +33,40 @@
     </style>
 </head>
 <body>
-    <h1>{{ invoice.document_title }} {{ invoice.invoice_number }}</h1>
+    <h1>{{ title }} {{ invoice.invoice_number }}</h1>
     <div class="parties">
         <section class="party">
-            <h2>Rechnungssteller</h2>
-            <p>{{ invoice.supplier_name }}<br>{{ invoice.supplier_street }}<br>{{ invoice.supplier_postcode }} {{ invoice.supplier_city }}<br>Deutschland</p>
-            {% if invoice.supplier_vat_id %}<p>USt-IdNr.: {{ invoice.supplier_vat_id }}</p>{% endif %}
-            {% if invoice.supplier_identifier %}<p>Verkäuferkennung: {{ invoice.supplier_identifier }}</p>{% endif %}
-            {% if invoice.supplier_tax_id %}<p>Steuernummer: {{ invoice.supplier_tax_id }}</p>{% endif %}
+            <h2>{% translate "Seller" context "invoice PDF" %}</h2>
+            <p>{{ invoice.supplier_name }}{% for line in supplier_address %}<br>{{ line }}{% endfor %}</p>
+            {% if invoice.supplier_vat_id %}<p>{% translate "VAT ID" context "invoice PDF" %}: {{ invoice.supplier_vat_id }}</p>{% endif %}
+            {% if invoice.supplier_identifier %}<p>{% translate "Seller identifier" context "invoice PDF" %}: {{ invoice.supplier_identifier }}</p>{% endif %}
+            {% if invoice.supplier_tax_id %}<p>{% translate "Tax number" context "invoice PDF" %}: {{ invoice.supplier_tax_id }}</p>{% endif %}
         </section>
         <section class="party">
-            <h2>Rechnungsempfänger</h2>
-            <p>{{ invoice.buyer_name }}<br>{{ invoice.buyer_street }}<br>{{ invoice.buyer_postcode }} {{ invoice.buyer_city }}<br>Deutschland</p>
-            {% if invoice.buyer_vat_id %}<p>USt-IdNr.: {{ invoice.buyer_vat_id }}</p>{% endif %}
+            <h2>{% translate "Buyer" context "invoice PDF" %}</h2>
+            <p>{{ invoice.buyer_name }}{% for line in buyer_address %}<br>{{ line }}{% endfor %}</p>
+            {% if invoice.buyer_vat_id %}<p>{% translate "VAT ID" context "invoice PDF" %}: {{ invoice.buyer_vat_id }}</p>{% endif %}
         </section>
     </div>
     <div class="details">
         {% if invoice.preceding_invoice_id %}
-        <p>Bezug: Rechnung {{ invoice.preceding_invoice.invoice_number }} vom {{ invoice.preceding_invoice.invoice_date|date:"d.m.Y" }}</p>
-        <p>Grund: {{ invoice.adjustment_reason }}</p>
+        <p>{% blocktranslate with number=invoice.preceding_invoice.invoice_number date=dates.preceding context "invoice PDF" %}Relates to invoice {{ number }} of {{ date }}{% endblocktranslate %}</p>
+        <p>{% translate "Reason" context "invoice PDF" %}: {{ invoice.adjustment_reason }}</p>
         {% endif %}
-        <p>Liefer-/Leistungsdatum: {{ invoice.service_date|date:"d.m.Y" }}</p>
-        {% if invoice.delivery_name or invoice.has_delivery_address %}
-        <p>Lieferadresse: {% if invoice.delivery_name %}{{ invoice.delivery_name }}{% if invoice.has_delivery_address %}, {% endif %}{% endif %}{% if invoice.has_delivery_address %}{{ invoice.delivery_street }}, {{ invoice.delivery_postcode }} {{ invoice.delivery_city }}{% endif %}</p>
+        <p>{% translate "Date of supply" context "invoice PDF" %}: {{ dates.service }}</p>
+        {% if invoice.delivery_name or delivery_address %}
+        <p>{% translate "Delivery address" context "invoice PDF" %}: {% if invoice.delivery_name %}{{ invoice.delivery_name }}{% if delivery_address %}, {% endif %}{% endif %}{{ delivery_address|join:", " }}</p>
         {% endif %}
-        {% if invoice.order_reference %}<p>Bestellnummer: {{ invoice.order_reference }}</p>{% endif %}
-        {% if invoice.contract_reference %}<p>Vertrag: {{ invoice.contract_reference }}</p>{% endif %}
-        {% if invoice.project_reference %}<p>Projekt: {{ invoice.project_reference }}</p>{% endif %}
-        {% if invoice.despatch_advice_reference %}<p>Lieferschein: {{ invoice.despatch_advice_reference }}</p>{% endif %}
-        {% if invoice.tender_reference %}<p>Vergabe-/Losnummer: {{ invoice.tender_reference }}</p>{% endif %}
-        <p>Rechnungsdatum: {{ invoice.invoice_date|date:"d.m.Y" }}</p>
-        <p>Käuferreferenz / Leitweg-ID: {{ invoice.buyer_reference }}</p>
-        <p>Kontakt: {{ invoice.supplier_contact_name }} · {{ invoice.supplier_contact_phone }} · {{ invoice.supplier_contact_email }}</p>
-        <p>Elektronische Adresse Rechnungssteller: {{ invoice.supplier_endpoint }}{% if invoice.supplier_endpoint_scheme != "EM" %} ({{ invoice.get_supplier_endpoint_scheme_display }}){% endif %}</p>
-        <p>Elektronische Adresse Empfänger: {{ invoice.buyer_endpoint }}{% if invoice.buyer_endpoint_scheme != "EM" %} ({{ invoice.get_buyer_endpoint_scheme_display }}){% endif %}</p>
+        {% if invoice.order_reference %}<p>{% translate "Order number" context "invoice PDF" %}: {{ invoice.order_reference }}</p>{% endif %}
+        {% if invoice.contract_reference %}<p>{% translate "Contract" context "invoice PDF" %}: {{ invoice.contract_reference }}</p>{% endif %}
+        {% if invoice.project_reference %}<p>{% translate "Project" context "invoice PDF" %}: {{ invoice.project_reference }}</p>{% endif %}
+        {% if invoice.despatch_advice_reference %}<p>{% translate "Despatch advice" context "invoice PDF" %}: {{ invoice.despatch_advice_reference }}</p>{% endif %}
+        {% if invoice.tender_reference %}<p>{% translate "Tender or lot" context "invoice PDF" %}: {{ invoice.tender_reference }}</p>{% endif %}
+        <p>{% translate "Invoice date" context "invoice PDF" %}: {{ dates.invoice }}</p>
+        {% if invoice.buyer_reference %}<p>{% translate "Buyer reference" context "invoice PDF" %}: {{ invoice.buyer_reference }}</p>{% endif %}
+        {% if invoice.supplier_contact_name or invoice.supplier_contact_phone or invoice.supplier_contact_email %}<p>{% translate "Contact" context "invoice PDF" %}: {{ invoice.supplier_contact_name }} · {{ invoice.supplier_contact_phone }} · {{ invoice.supplier_contact_email }}</p>{% endif %}
+        {% if invoice.supplier_endpoint %}<p>{% translate "Seller's electronic address" context "invoice PDF" %}: {{ invoice.supplier_endpoint }}{% if invoice.supplier_endpoint_scheme != "EM" %} ({{ invoice.get_supplier_endpoint_scheme_display }}){% endif %}</p>{% endif %}
+        {% if invoice.buyer_endpoint %}<p>{% translate "Buyer's electronic address" context "invoice PDF" %}: {{ invoice.buyer_endpoint }}{% if invoice.buyer_endpoint_scheme != "EM" %} ({{ invoice.get_buyer_endpoint_scheme_display }}){% endif %}</p>{% endif %}
     </div>
     <table>
         <colgroup>
@@ -74,21 +74,21 @@
             <col style="width: 17%"><col style="width: 11%"><col style="width: 16%">
         </colgroup>
         <thead><tr>
-            <th>Pos.</th><th>Leistung</th><th class="numeric">Menge</th>
-            <th class="numeric">Einzelpreis EUR</th><th class="numeric">USt.</th><th class="numeric">Netto EUR</th>
+            <th>{% translate "No." context "invoice PDF" %}</th><th>{% translate "Item" context "invoice PDF" %}</th><th class="numeric">{% translate "Quantity" context "invoice PDF" %}</th>
+            <th class="numeric">{% translate "Unit price" context "invoice PDF" %} {{ invoice.currency }}</th><th class="numeric">{% translate "VAT" context "invoice PDF" %}</th><th class="numeric">{% translate "Net" context "invoice PDF" %} {{ invoice.currency }}</th>
         </tr></thead>
         <tbody>
             {% for line in lines %}
             <tr>
                 <td>{{ line.position }}</td><td>{{ line.description }}</td>
                 <td class="numeric">{{ line.quantity }}<br>{{ line.unit_label }}</td>
-                <td class="numeric">{{ line.unit_price }}</td><td class="numeric">{% if line.tax_category != "S" %}{{ line.tax_label }}<br>{% endif %}{{ line.tax_rate }}%</td>
+                <td class="numeric">{{ line.unit_price }}</td><td class="numeric">{% if line.tax_category == "O" %}{{ line.tax_label }}{% else %}{% if line.tax_category != "S" %}{{ line.tax_label }}<br>{% endif %}{{ line.tax_rate }}{% endif %}</td>
                 <td class="numeric">{{ line.net }}</td>
             </tr>
             {% for row in line.allowance_charges %}
             <tr class="adjustment">
                 <td></td>
-                <td>{% if row.is_charge %}Zuschlag{% else %}Abschlag{% endif %}: {{ row.label }} (im Positionsbetrag enthalten)</td>
+                <td>{% if row.is_charge %}{% translate "Charge" context "invoice PDF" %}{% else %}{% translate "Allowance" context "invoice PDF" %}{% endif %}: {{ row.label }} {% translate "(included in the line amount)" context "invoice PDF" %}</td>
                 <td colspan="3"></td>
                 <td class="numeric">{{ row.amount }}</td>
             </tr>
@@ -98,29 +98,43 @@
     </table>
     <table class="summary">
         <colgroup><col style="width: 72%"><col style="width: 28%"></colgroup>
-        <tr><td>Nettobetrag</td><td class="numeric">{{ net }} EUR</td></tr>
+        <tr><td>{% translate "Net amount" context "invoice PDF" %}</td><td class="numeric">{{ net }} {{ invoice.currency }}</td></tr>
         {% for tax in taxes %}
-        <tr><td>{{ tax.label }} {{ tax.rate }}% auf {{ tax.taxable }} EUR</td><td class="numeric">{{ tax.amount }} EUR</td></tr>
+        <tr><td>{{ tax.label }}{% if tax.category != "O" %} {{ tax.rate }}{% endif %} {% translate "on" context "invoice PDF: VAT on an amount" %} {{ tax.taxable }} {{ invoice.currency }}</td><td class="numeric">{{ tax.amount }} {{ invoice.currency }}</td></tr>
         {% if tax.exemption_reason %}<tr><td colspan="2">{{ tax.exemption_reason }}</td></tr>{% endif %}
         {% endfor %}
+        {% if tax_accounting %}
+        <tr><td>{% blocktranslate with currency=invoice.tax_currency context "invoice PDF" %}VAT in {{ currency }}{% endblocktranslate %} (1 {{ invoice.currency }} = {{ exchange_rate }} {{ invoice.tax_currency }})</td><td class="numeric">{{ tax_accounting }} {{ invoice.tax_currency }}</td></tr>
+        {% endif %}
         {% if prepaid or rounding %}
-        <tr><td>Bruttobetrag</td><td class="numeric">{{ tax_inclusive }} EUR</td></tr>
+        <tr><td>{% translate "Total including VAT" context "invoice PDF" %}</td><td class="numeric">{{ tax_inclusive }} {{ invoice.currency }}</td></tr>
         {% endif %}
         {% if prepaid %}
-        <tr><td>Bereits gezahlt</td><td class="numeric">-{{ prepaid }} EUR</td></tr>
+        <tr><td>{% translate "Already paid" context "invoice PDF" %}</td><td class="numeric">-{{ prepaid }} {{ invoice.currency }}</td></tr>
         {% endif %}
         {% if rounding %}
-        <tr><td>Rundung</td><td class="numeric">{{ rounding }} EUR</td></tr>
+        <tr><td>{% translate "Rounding" context "invoice PDF" %}</td><td class="numeric">{{ rounding }} {{ invoice.currency }}</td></tr>
         {% endif %}
-        <tr class="payable"><td>{% if invoice.is_credit_note %}Gutschriftbetrag{% else %}Zahlbetrag{% endif %}</td><td class="numeric">{{ payable }} EUR</td></tr>
+        <tr class="payable"><td>{% if invoice.is_credit_note %}{% translate "Amount credited" context "invoice PDF" %}{% else %}{% translate "Amount due" context "invoice PDF" %}{% endif %}</td><td class="numeric">{{ payable }} {{ invoice.currency }}</td></tr>
     </table>
     <section class="payment">
-        <h2>{% if invoice.is_credit_note %}Erstattung per SEPA-Überweisung{% else %}Zahlung per SEPA-Überweisung{% endif %}</h2>
+        {% if invoice.payment_means_code == "59" %}
+        <h2>{% if invoice.is_credit_note %}{% translate "Refund by SEPA direct debit" context "invoice PDF" %}{% else %}{% translate "Payment by SEPA direct debit" context "invoice PDF" %}{% endif %}</h2>
+        <p>{% translate "Mandate reference" context "invoice PDF" %}: {{ invoice.mandate_reference }}</p>
+        {% if invoice.creditor_identifier %}<p>{% translate "Creditor identifier" context "invoice PDF" %}: {{ invoice.creditor_identifier }}</p>{% endif %}
+        <p>{% translate "Debited account" context "invoice PDF" %}: {{ invoice.debited_account }}</p>
+        {% elif invoice.payment_means_code == "48" %}
+        <h2>{% if invoice.is_credit_note %}{% translate "Refund by card" context "invoice PDF" %}{% else %}{% translate "Payment by card" context "invoice PDF" %}{% endif %}</h2>
+        <p>{% translate "Card" context "invoice PDF" %}: {{ invoice.card_account_number }}</p>
+        {% if invoice.card_holder_name %}<p>{% translate "Cardholder" context "invoice PDF" %}: {{ invoice.card_holder_name }}</p>{% endif %}
+        {% else %}
+        <h2>{% if invoice.is_credit_note %}{% translate "Refund by SEPA credit transfer" context "invoice PDF" %}{% else %}{% translate "Payment by SEPA credit transfer" context "invoice PDF" %}{% endif %}</h2>
         <p>IBAN: {{ invoice.payment_account }}</p>
-        {% if invoice.payment_account_name %}<p>Kontoinhaber: {{ invoice.payment_account_name }}</p>{% endif %}
-        <p>Verwendungszweck: {{ invoice.invoice_number }}</p>
-        {% if invoice.due_date %}<p>Fällig am: {{ invoice.due_date|date:"d.m.Y" }}</p>{% endif %}
-        {% for discount in discounts %}<p>Bei Zahlung bis {{ discount.pay_by|date:"d.m.Y" }}: {{ discount.percentage }} % Skonto{% if discount.base %} auf {{ discount.base }} EUR{% endif %} ({{ discount.amount }} EUR), Zahlbetrag {{ discount.payable }} EUR</p>{% endfor %}
+        {% if invoice.payment_account_name %}<p>{% translate "Account holder" context "invoice PDF" %}: {{ invoice.payment_account_name }}</p>{% endif %}
+        {% endif %}
+        <p>{% translate "Payment reference" context "invoice PDF" %}: {{ invoice.invoice_number }}</p>
+        {% if dates.due %}<p>{% translate "Due on" context "invoice PDF" %}: {{ dates.due }}</p>{% endif %}
+        {% for discount in discounts %}<p>{% if discount.base %}{% blocktranslate with date=discount.pay_by percentage=discount.percentage base=discount.base amount=discount.amount payable=discount.payable currency=invoice.currency context "invoice PDF" %}If paid by {{ date }}: {{ percentage }} cash discount on {{ base }} {{ currency }} ({{ amount }} {{ currency }}), amount due {{ payable }} {{ currency }}{% endblocktranslate %}{% else %}{% blocktranslate with date=discount.pay_by percentage=discount.percentage amount=discount.amount payable=discount.payable currency=invoice.currency context "invoice PDF" %}If paid by {{ date }}: {{ percentage }} cash discount ({{ amount }} {{ currency }}), amount due {{ payable }} {{ currency }}{% endblocktranslate %}{% endif %}</p>{% endfor %}
         {% if invoice.payment_terms %}<p class="terms">{{ invoice.payment_terms }}</p>{% endif %}
     </section>
 </body>

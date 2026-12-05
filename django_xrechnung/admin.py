@@ -28,7 +28,7 @@ from .models import (
     XRechnungLineItem,
 )
 from .pdf import PDFUnavailable
-from .services import create_adjustment, finalize_invoice
+from .services import check_buyer_vat_id, create_adjustment, finalize_invoice
 from .validation import ValidatorUnavailable
 
 
@@ -101,6 +101,28 @@ class XRechnungLineItemInline(UnitCodeWidgetMixin, admin.TabularInline):
         "tax_rate",
     ]
     readonly_fields = ["line_total"]
+
+    def get_formset(self, request, obj=None, **kwargs):
+        formset = super().get_formset(request, obj, **kwargs)
+        field = formset.form.base_fields.get("tax_rate")
+        if field is not None and obj is not None:
+            # Which rates are usual depends on the seller's country and the date.
+            from .countries import country_name, vat_rates
+            from .rules import tax_point
+
+            rates = vat_rates(obj.supplier_country, tax_point(obj))
+            if rates:
+                field.help_text = _(
+                    "Standard-rated lines in %(country)s use %(rates)s; every "
+                    "other category uses 0."
+                ) % {
+                    "country": country_name(obj.supplier_country),
+                    "rates": ", ".join(
+                        f"{rate.normalize():f}"
+                        for rate in sorted({rates[0], *rates[1]})
+                    ),
+                }
+        return formset
 
     # Lines are part of the invoice: the invoice's own permissions decide, as in
     # the JSON API and the services, not separate line-item permissions.
@@ -255,6 +277,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
         "downloads",
+        "vat_hints",
     ]
     fieldsets = (
         (
@@ -372,6 +395,8 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "currency",
+                    "tax_currency",
+                    "tax_exchange_rate",
                     "due_date",
                     "payment_terms",
                     "payment_means_code",
@@ -389,6 +414,8 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             _("Tax and totals"),
             {
                 "fields": (
+                    "vat_hints",
+                    "tax_exemption_code",
                     "tax_exemption_reason",
                     "net_amount",
                     "tax_amount",
@@ -422,7 +449,7 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
         XRechnungCashDiscountInline,
         XRechnungAttachmentInline,
     ]
-    actions = ["finalize_selected", "adjust_selected"]
+    actions = ["finalize_selected", "adjust_selected", "check_vat_ids"]
 
     def get_urls(self):
         return [
@@ -580,7 +607,85 @@ class XRechnungInvoiceAdmin(admin.ModelAdmin):
             actions.pop("adjust_selected", None)
         if not policy.allowed(request.user, policy.FINALIZE):
             actions.pop("finalize_selected", None)
+        from .config import config
+
+        if not config.get("VAT_ID_CHECK") or not policy.allowed(
+            request.user, policy.EDIT
+        ):
+            actions.pop("check_vat_ids", None)
         return actions
+
+    @admin.display(description=_("VAT hints"))
+    def vat_hints(self, obj):
+        """The category the EU rules suggest, rate warnings, and the ID check."""
+        if not obj or not obj.pk:
+            return "-"
+        from .rules import buyer_vat_check, invoice_warnings
+        from .vat import suggest_category
+
+        rows = []
+        for supply, label in (("goods", _("Goods")), ("services", _("Services"))):
+            suggestion = suggest_category(
+                obj.supplier_country,
+                obj.buyer_country,
+                supply=supply,
+                buyer_vat_id=obj.buyer_vat_id,
+            )
+            if suggestion:
+                rows.append(
+                    (
+                        label,
+                        f"{suggestion.category}: {suggestion.explanation}",
+                    )
+                )
+        if editable(obj):
+            lines = list(obj.line_items.all())
+            rows.extend((_("Check"), message) for message in invoice_warnings(obj, lines))
+        check = buyer_vat_check(obj)
+        if check:
+            rows.append(
+                (
+                    _("Buyer VAT ID"),
+                    (_("valid, checked %(date)s") if check["valid"] else _(
+                        "invalid, checked %(date)s"
+                    ))
+                    % {"date": check["checked_at"][:10]},
+                )
+            )
+        if not rows:
+            return "-"
+        return format_html_join(
+            "", "<p><strong>{}:</strong> {}</p>", ((str(a), str(b)) for a, b in rows)
+        )
+
+    @admin.action(description=_("Check buyer VAT IDs"), permissions=["change"])
+    def check_vat_ids(self, request, queryset):
+        for invoice in queryset.visible_to(request.user).filter(status="draft")[
+            :FINALIZE_LIMIT
+        ]:
+            label = invoice.invoice_number or invoice.buyer_name
+            try:
+                result = check_buyer_vat_id(invoice, actor=request.user)
+            except PermissionDenied:
+                self.message_user(
+                    request, _("Edit permission required."), messages.ERROR
+                )
+                return
+            except ValidationError as exc:
+                self.message_user(
+                    request, f"{label}: {'; '.join(exc.messages)}", messages.ERROR
+                )
+                continue
+            self.message_user(
+                request,
+                (
+                    _("%(invoice)s: %(vat_id)s is valid.")
+                    if result["valid"]
+                    else _("%(invoice)s: %(vat_id)s is not valid.")
+                )
+                % {"invoice": label, "vat_id": result["vat_id"]},
+                messages.SUCCESS if result["valid"] else messages.WARNING,
+            )
 
     @admin.display(description=_("Documents"))
     def downloads(self, obj):

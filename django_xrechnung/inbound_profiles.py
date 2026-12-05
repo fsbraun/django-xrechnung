@@ -13,8 +13,9 @@ from pathlib import Path
 
 from lxml import etree
 
-from .kosit import digest
+from .kosit import PEPPOL_DIRECTORY, PEPPOL_VERSION, digest
 from .kosit_runner import ValidatorUnavailable
+from .profiles import PEPPOL_ID as PEPPOL_PROFILE
 
 # One definition for the identifier UBL emits and inbound routing matches.
 from .ubl import CUSTOMIZATION_ID as XRECHNUNG_PROFILE
@@ -35,6 +36,10 @@ def route(syntax, profile):
         and profile == XRECHNUNG_PROFILE
     ):
         return "xrechnung"
+    # Peppol BIS Billing is UBL only. Its CIUS identifier is matched exactly: an
+    # extension that merely starts with it has rules the pinned set does not hold.
+    if syntax in {"ubl_invoice", "ubl_credit_note"} and profile == PEPPOL_PROFILE:
+        return "peppol"
     if syntax == "cii":
         return FACTURX_PROFILES.get(profile)
     return None
@@ -43,6 +48,7 @@ def route(syntax, profile):
 NS = {"s": "http://www.xoev.de/de/validator/framework/1/scenarios"}
 MERGED_CONFIG = "scenarios-all.xml"
 XRECHNUNG_CONFIG = "scenarios-xrechnung.xml"
+PEPPOL_CONFIG = "scenarios-peppol.xml"
 XRECHNUNG_LITERAL = "'" + XRECHNUNG_PROFILE + "'"
 _REPOSITORIES = {}
 _LOCK = threading.Lock()
@@ -158,6 +164,58 @@ def _write_config(home, destination, profiles, *, keep=None):
     return destination
 
 
+def has_peppol(home):
+    """Whether the verified installation holds the Peppol configuration.
+
+    An installation made before Peppol was pinned holds none; its manifest, which
+    ``validator_home`` has checked, is what says so.
+    """
+    try:
+        manifest = json.loads((home / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return manifest.get("peppol") == PEPPOL_VERSION and (
+        f"{PEPPOL_DIRECTORY}/scenarios.xml" in manifest.get("files", {})
+    )
+
+
+def peppol_scenarios(home):
+    """The Peppol scenarios, their resources relocated into ``PEPPOL_DIRECTORY``.
+
+    KoSIT's Peppol configuration names its resources relative to its own root,
+    which is ``peppol/`` inside the installation and the repository alike.
+    """
+    tree = etree.parse(
+        str(home / PEPPOL_DIRECTORY / "scenarios.xml"),
+        etree.XMLParser(resolve_entities=False, no_network=True),
+    )
+    for location in tree.getroot().iter(f"{{{NS['s']}}}location"):
+        location.text = f"{PEPPOL_DIRECTORY}/{location.text.strip()}"
+    return tree
+
+
+def _write_peppol_config(home, destination):
+    tree = peppol_scenarios(home)
+    destination.unlink(missing_ok=True)
+    tree.write(str(destination), encoding="utf-8", xml_declaration=True)
+    return destination
+
+
+def _add_peppol(home, config):
+    """Insert the Peppol scenarios into a written configuration, before its default."""
+    tree = etree.parse(
+        str(config), etree.XMLParser(resolve_entities=False, no_network=True)
+    )
+    root = tree.getroot()
+    position = list(root).index(root.find("s:noScenarioReport", NS))
+    for scenario in peppol_scenarios(home).getroot().findall("s:scenario", NS):
+        root.insert(position, scenario)
+        position += 1
+    config.unlink()
+    tree.write(str(config), encoding="utf-8", xml_declaration=True)
+    return config
+
+
 def build_repository(home, destination, rules=None):
     """Write the mirror and every route's configuration into ``destination``.
 
@@ -182,7 +240,19 @@ def build_repository(home, destination, rules=None):
             )
         )
     }
+    peppol = has_peppol(home)
+    if peppol:
+        configs["peppol"] = digest(
+            _write_peppol_config(home, destination / PEPPOL_CONFIG)
+        )
     if rules is None:
+        if peppol:
+            # Without Factur-X there is no merged configuration to extend, so the
+            # one a long-lived validator loads is XRechnung's plus Peppol's.
+            merged = _write_config(
+                home, destination / MERGED_CONFIG, {}, keep=selects_xrechnung
+            )
+            configs["all"] = digest(_add_peppol(home, merged))
         return configs
     for level in FACTURX_PROFILES.values():
         target = destination / f"facturx-{level}"
@@ -194,14 +264,13 @@ def build_repository(home, destination, rules=None):
                 home, destination / f"scenarios-{level}.xml", {profile: level}
             )
         )
-    configs["all"] = digest(
-        _write_config(
-            home,
-            destination / MERGED_CONFIG,
-            FACTURX_PROFILES,
-            keep=lambda scenario: True,
-        )
+    merged = _write_config(
+        home,
+        destination / MERGED_CONFIG,
+        FACTURX_PROFILES,
+        keep=lambda scenario: True,
     )
+    configs["all"] = digest(_add_peppol(home, merged) if peppol else merged)
     return configs
 
 
@@ -246,8 +315,15 @@ def scenario_repository(home, selected):
     from verified assets instead of copying rule sets on every validation, and the
     installation itself is never modified.
     """
-    if selected != "xrechnung":
-        # Fail with the actionable message before preparing any files.
+    # Fail with the actionable message before preparing any files.
+    if selected == "peppol":
+        if not has_peppol(home):
+            raise ValidatorUnavailable(
+                "The validator installation in KOSIT_HOME has no Peppol rules; it "
+                "predates them. Install a new one with python -m "
+                "django_xrechnung.kosit and point KOSIT_HOME at it."
+            )
+    elif selected != "xrechnung":
         facturx_rules()
     repository, configs, manifest_sha256 = _repository(home)
     if selected == "xrechnung":
@@ -255,6 +331,16 @@ def scenario_repository(home, selected):
             repository / XRECHNUNG_CONFIG,
             repository,
             {"repository": "prepared", "scenario_sha256": configs["xrechnung"]},
+        )
+    if selected == "peppol":
+        return Scenarios(
+            repository / PEPPOL_CONFIG,
+            repository,
+            {
+                "repository": "prepared",
+                "profile_rules": f"Peppol BIS Billing {PEPPOL_VERSION}",
+                "scenario_sha256": configs["peppol"],
+            },
         )
     return Scenarios(
         repository / f"scenarios-{selected}.xml",
@@ -283,6 +369,7 @@ def merged_scenarios(home):
         {
             "repository": "merged",
             "facturx_version": FACTURX_VERSION,
+            "peppol_version": PEPPOL_VERSION if "peppol" in configs else "",
             "profile_manifest_sha256": manifest_sha256,
             "scenario_sha256": configs["all"],
         },

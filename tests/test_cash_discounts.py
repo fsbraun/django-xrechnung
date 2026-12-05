@@ -209,8 +209,8 @@ def test_kosit_accepts_graded_discounts(invoice, output_format):
     assert "#SKONTO#TAGE=14#PROZENT=2.00#BASISBETRAG=100.00#\n" in finished.xml_content
     pdf = PdfReader(BytesIO(bytes(finished.pdf_content)))
     text = " ".join(" ".join(page.extract_text() for page in pdf.pages).split())
-    assert "Bei Zahlung bis 16.09.2026: 3.00 % Skonto (3.57 EUR), Zahlbetrag 115.43 EUR" in text
-    assert "auf 100.00 EUR (2.00 EUR), Zahlbetrag 117.00 EUR" in text
+    assert "Bei Zahlung bis 16.09.2026: 3 % Skonto (3,57 EUR), Zahlbetrag 115,43 EUR" in text
+    assert "auf 100,00 EUR (2,00 EUR), Zahlbetrag 117,00 EUR" in text
     assert "#SKONTO" not in text
 
 

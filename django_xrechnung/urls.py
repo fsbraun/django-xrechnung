@@ -23,6 +23,11 @@ urlpatterns = [
     path("api/invoices/<int:pk>/lines/", api.replace_lines, name="api_invoice_lines"),
     path("api/invoices/<int:pk>/adjust/", api.adjust, name="api_invoice_adjust"),
     path(
+        "api/invoices/<int:pk>/check-vat-id/",
+        api.check_vat_id,
+        name="api_invoice_check_vat_id",
+    ),
+    path(
         "api/invoices/<int:pk>/finalize/",
         api.finalize,
         name="api_invoice_finalize",

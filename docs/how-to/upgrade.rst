@@ -67,9 +67,11 @@ validation evidence.
    creating drafts with blank numbers. Manually supplied numbers remain
    supported. Use PostgreSQL for concurrent issuance; see :doc:`numbering`.
 5. Review PDF overrides and document languages. Migration ``0029`` sets
-   ``document_locale`` to ``de`` on existing invoices. New drafts can use ``de``
-   or ``en``; see :doc:`customize-pdf` for translated labels and the parts of the
-   template that remain German. Stored PDFs keep their original bytes.
+   ``document_locale`` to ``de`` on existing invoices. New drafts can use any
+   document language; see :doc:`customize-pdf`. Since the document languages
+   were added, numbers and dates reach the template already formatted for the
+   document language, so a copied template must not format them again. Stored
+   PDFs keep their original bytes.
 6. If using the new :doc:`JSON write endpoints <../reference/http-api>`, grant
    the required invoice permissions and retain session authentication and CSRF
    protection. Apply migration ``0028`` before using creation idempotency keys.

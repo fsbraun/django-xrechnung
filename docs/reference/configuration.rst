@@ -71,6 +71,19 @@ rather than when an invoice is finalized or a receipt admitted.
      - ``{}``
      - ``BACKEND`` (dotted path to a ``Signer``) and its ``OPTIONS``. Empty issues
        unsigned. See :doc:`../how-to/signing`.
+   * - ``VAT_ID_CHECK``
+     - ``""``
+     - Dotted path to a VAT ID check function, such as
+       ``"django_xrechnung.vies.check_vat_id"``. Empty offers no check; nothing
+       contacts an outside service. See :doc:`../how-to/cross-border`.
+   * - ``REQUIRE_VAT_ID_CHECK``
+     - ``False``
+     - Refuse reverse-charge (AE) and intra-community (K) invoices until the buyer
+       VAT ID they name has been checked.
+   * - ``PEPPOL_TRANSPORT``
+     - ``""``
+     - Dotted path to the host's ``Transport`` class for its Peppol access point
+       provider. The app never sends on its own. See :doc:`../how-to/peppol`.
 
 ``KOSIT_URL`` changes only how a document reaches the validator, not which rules
 apply or how a verdict is read: see :doc:`../how-to/install` for what to run and

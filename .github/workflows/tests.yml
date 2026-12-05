@@ -92,17 +92,21 @@ jobs:
         run: python -m pytest tests/test_multiple_databases.py -q
         env:
           DJANGO_SETTINGS_MODULE: tests.settings_two_databases
-      # tests/test_translations.py checks the catalogue is complete and compiled;
-      # this checks it still covers the strings the code marks today, which needs
-      # xgettext and so cannot live in the test suite.
-      - name: Translation catalogue is current
+      # tests/test_translations.py and tests/test_document_languages.py check the
+      # catalogues are complete and compiled; this checks they still cover the
+      # strings the code marks today, which needs xgettext and so cannot live in
+      # the test suite.
+      - name: Translation catalogues are current
         run: |
           apt-get install -y --no-install-recommends gettext
-          python -m django makemessages -l de --no-obsolete \
-            -i tests -i example -i docs --settings=tests.settings
+          python -m django makemessages -l de -l fr -l nl -l it -l es -l pl \
+            --no-obsolete -i tests -i example -i docs --settings=tests.settings
+          # checkout@v4 trusts the workspace only for its own steps; the container
+          # runs as root on a runner-owned tree, so git would refuse it here.
+          git config --global --add safe.directory "$PWD"
           git diff --exit-code -I '^#' -I '^\"POT-Creation-Date' \
-            django_xrechnung/locale/de/LC_MESSAGES/django.po \
-            || { echo 'Run makemessages and commit the catalogue.'; exit 1; }
+            django_xrechnung/locale/*/LC_MESSAGES/django.po \
+            || { echo 'Run makemessages and commit the catalogues.'; exit 1; }
 
   java-free:
     # The Java-free backend on a host without Java: every validating test runs on

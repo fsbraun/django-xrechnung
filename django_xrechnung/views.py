@@ -17,10 +17,10 @@ from . import policy
 from .config import config
 from .models import XRechnungInvoice
 from .pdf import PDFUnavailable
-from .rules import calculate_totals, validate_invoice
+from .rules import calculate_totals, invoice_warnings, validate_invoice
 from .services import finalize_invoice
 from .validation import ValidatorUnavailable
-from .vat import exemption_details
+from .vat import exemption_details, suggest_category
 
 
 def api_permission(view):
@@ -134,12 +134,34 @@ def blocking_issues(invoice, lines):
     return []
 
 
+def suggested_categories(invoice):
+    """What the general EU rules suggest for goods and for services, as codes."""
+    return {
+        supply: getattr(
+            suggest_category(
+                invoice.supplier_country,
+                invoice.buyer_country,
+                supply=supply,
+                buyer_vat_id=invoice.buyer_vat_id,
+            ),
+            "category",
+            None,
+        )
+        for supply in ("goods", "services")
+    }
+
+
 def detail_context(invoice, user, errors=None):
     lines = list(invoice.line_items.prefetch_related("allowance_charges").all())
     return {
         "invoice": invoice,
         "line_items": lines,
         "blocking_issues": blocking_issues(invoice, lines),
+        "warnings": (
+            invoice_warnings(invoice, lines)
+            if invoice.status != XRechnungInvoice.Status.FINALIZED
+            else []
+        ),
         "totals": calculate_totals(
             lines, invoice.prepaid_amount, invoice.rounding_amount
         ),
@@ -147,7 +169,7 @@ def detail_context(invoice, user, errors=None):
         "tax_notes": [
             exemption_details(invoice, category)
             for category in sorted({line.tax_category for line in lines})
-            if category in {"E", "AE"}
+            if category in {"E", "AE", "K", "G", "O"}
         ],
         "can_finalize": policy.allowed(user, policy.FINALIZE),
         "errors": errors,
@@ -267,6 +289,20 @@ class XRechnungInvoiceApiView:
                 "supplier_tax_id": invoice.supplier_tax_id,
                 "buyer_tax_id": invoice.buyer_tax_id,
                 "buyer_reference": invoice.buyer_reference,
+                "tax_exemption_code": invoice.tax_exemption_code,
+                "tax_currency": invoice.tax_currency,
+                "tax_exchange_rate": (
+                    None
+                    if invoice.tax_exchange_rate is None
+                    else str(invoice.tax_exchange_rate)
+                ),
+                "buyer_vat_check": invoice.buyer_vat_check,
+                "warnings": [
+                    str(message) for message in invoice_warnings(invoice, lines)
+                ]
+                if invoice.status != XRechnungInvoice.Status.FINALIZED
+                else [],
+                "suggested_tax_category": suggested_categories(invoice),
                 "vat_breakdown": [
                     {
                         "category": category,

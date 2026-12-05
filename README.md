@@ -183,8 +183,9 @@ for custom backends and verification.
 Outgoing invoices currently support German sellers and buyers and EUR. Electronic
 addresses can be an email address, a Leitweg-ID, a VAT ID or a GLN, and any UN/ECE
 unit code works. Payment can be by SEPA credit transfer, SEPA direct debit, or card.
-Document-level allowances and charges, other countries and currencies, and
-sending (Peppol, e-mail) are not supported yet. The
+Peppol BIS Billing 3.0 is issued and received; sending it goes through an access
+point provider the host connects. Document-level allowances and charges and
+sending by e-mail are not supported yet. The
 [supported invoice scenarios](https://django-xrechnung.readthedocs.io/en/stable/reference/supported-invoices.html)
 list the exact limits.
 

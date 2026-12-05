@@ -38,9 +38,10 @@ def test_xml_and_pdf_share_data_and_escape_text(invoice):
         invoice.buyer_reference,
         invoice.payment_account,
         lines[0].description,
-        "100.00 EUR",
-        "19.00 EUR",
-        "119.00 EUR",
+        # German, as the document language is: decimal commas.
+        "100,00 EUR",
+        "19,00 EUR",
+        "119,00 EUR",
         "09.10.2026",
     ]:
         assert value in text
@@ -63,8 +64,8 @@ def test_pdf_spans_pages_and_repeats_table_header(invoice):
     assert len(reader.pages) > 2
     text = "\n".join(page.extract_text() for page in reader.pages)
     assert "Position 74:" in text
-    assert "1.234567" in text
-    assert f"{totals.payable:.2f} EUR" in text
+    assert "1,234567" in text
+    assert f"{totals.payable:.2f} EUR".replace(".", ",") in text
     assert "Leistung" in reader.pages[1].extract_text()
     for index, page in enumerate(reader.pages, 1):
         assert f"Seite {index}" in page.extract_text()

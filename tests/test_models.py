@@ -55,7 +55,7 @@ def test_zero_tax_draft_has_net_total(invoice):
     line.save()
     invoice.refresh_from_db()
     assert invoice.net_amount == invoice.total_amount == Decimal("100")
-    with pytest.raises(ValidationError, match="Only standard-rated"):
+    with pytest.raises(ValidationError, match="Standard-rated lines carry a rate"):
         validate_invoice(invoice, list(invoice.line_items.all()))
 
 
@@ -130,9 +130,9 @@ def test_unique_line_position(invoice):
         ("payment_account", "DE00370400440532013000"),
         ("supplier_vat_id", "DE123"),
         ("currency", "USD"),
-        ("supplier_country", "FR"),
+        ("supplier_country", "ZZ"),
         ("invoice_type", "381"),
-        ("buyer_endpoint_scheme", "0060"),
+        ("buyer_endpoint_scheme", "0001"),
     ],
 )
 def test_missing_or_unsupported_fields_rejected(invoice, field, value):

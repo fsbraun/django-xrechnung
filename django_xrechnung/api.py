@@ -52,6 +52,7 @@ WRITABLE_FIELDS = frozenset(
         "preceding_invoice",
         "adjustment_reason",
         "tax_exemption_reason",
+        "tax_exemption_code",
         "buyer_reference",
         "order_reference",
         "sales_order_reference",
@@ -97,6 +98,8 @@ WRITABLE_FIELDS = frozenset(
         "card_account_number",
         "card_holder_name",
         "currency",
+        "tax_currency",
+        "tax_exchange_rate",
         "prepaid_amount",
         "rounding_amount",
         "output_format",
@@ -113,6 +116,7 @@ WRITABLE_LINE_FIELDS = frozenset(
         "unit_price",
         "tax_category",
         "tax_rate",
+        "supply",
         "source_id",
         "source_version",
     }
@@ -389,6 +393,21 @@ def replace_lines(request, pk):
     except StaleDraft as stale:
         return _stale(stale)
     return JsonResponse(_serialize(invoice), status=200)
+
+
+@require_POST
+@api(policy.EDIT)
+def check_vat_id(request, pk):
+    """Check the draft's buyer VAT ID with the configured service (opt-in)."""
+    from django.core.exceptions import ImproperlyConfigured
+
+    from .services import check_buyer_vat_id
+
+    try:
+        result = check_buyer_vat_id(pk, actor=request.user)
+    except ImproperlyConfigured:
+        return _error(_("No VAT ID check is configured."), 501)
+    return JsonResponse(result, status=200)
 
 
 @require_POST

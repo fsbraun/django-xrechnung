@@ -176,9 +176,13 @@ def freeze_invoice(invoice, lines=None, totals=None):
     )
     for field in invoice._meta.fields:
         if field.choices:
-            values["get_" + field.name + "_display"] = getattr(
-                invoice, "get_" + field.name + "_display"
-            )()
+            # The label itself, still lazy: get_FOO_display() would resolve it in
+            # whatever language is active now, but the PDF has to show it in the
+            # document's language, which is only set while the PDF is rendered.
+            value = getattr(invoice, field.attname)
+            values["get_" + field.name + "_display"] = dict(field.flatchoices).get(
+                value, value
+            )
     values.update(
         document_title=invoice.document_title,
         is_credit_note=invoice.is_credit_note,
@@ -213,6 +217,17 @@ def freeze_invoice(invoice, lines=None, totals=None):
         )
         if reference
         else None
+    )
+    # An invoice not subject to VAT must not state any VAT ID (BR-O-02); the
+    # adapters leave them out on this flag rather than each deciding again.
+    values["outside_scope"] = any(line.tax_category == "O" for line in lines)
+    # BT-111, converted once here so the XML and the PDF show the same amount.
+    from .rules import accounting_tax
+
+    values.setdefault("tax_currency", "")
+    values.setdefault("tax_exchange_rate", None)
+    values["tax_in_accounting_currency"] = accounting_tax(
+        Values(MappingProxyType(values)), totals
     )
     frozen_lines = tuple(
         Values(

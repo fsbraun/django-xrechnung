@@ -91,8 +91,10 @@ checksums, and writes an installation manifest. Configure their location in sett
 
 For deployment, make the installation readable but not writable by the application
 user. Validation runs locally; invoice data is not sent to the download servers.
-To install from previously downloaded archives, pass ``--validator-archive PATH``
-and ``--rules-archive PATH`` to the same command. The same checksums apply.
+To install from previously downloaded archives, pass ``--validator-archive PATH``,
+``--rules-archive PATH`` and ``--peppol-archive PATH`` to the same command. The
+same checksums apply. The Peppol archive is KoSIT's configuration for Peppol BIS
+Billing 3.0, installed into ``peppol/``; see :doc:`peppol`.
 
 .. _validate-without-java:
 

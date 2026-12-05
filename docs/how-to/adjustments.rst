@@ -28,7 +28,7 @@ Create and review in admin
    quantities, prices, and VAT rates on the new draft.
 4. Supply current payment instructions. The helper clears the due date for both
    types. For credit notes it also clears the account, account name, and terms:
-   enter the refund recipient's German IBAN and a refund due date or terms.
+   enter the refund recipient's IBAN and a refund due date or terms.
 5. Use the ordinary review and finalization workflow, then download the XML and PDF.
 
 This action is the only way to create a credit note or corrected invoice in the

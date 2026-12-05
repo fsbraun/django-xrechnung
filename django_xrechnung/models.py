@@ -23,7 +23,10 @@ from .artifacts import (
     validation_report_path,
 )
 from .codelists import ENDPOINT_SCHEMES, endpoint_errors, validate_unit_code
+from .countries import COUNTRY_CHOICES, CURRENCY_CHOICES
 from .inbound_models import Inbox, ReceivedDocument, ValidationAttempt  # noqa: F401
+from .languages import DOCUMENT_LANGUAGES
+from .profiles import PROFILE_CHOICES, PROFILES
 from .rules import apply_totals, calculate_totals, line_amount, money
 from .seller_models import (  # noqa: F401
     ApiRequestKey,
@@ -32,6 +35,7 @@ from .seller_models import (  # noqa: F401
     SellerMembership,
     SellerProfile,
 )
+from .vat import EXEMPTION_CODE_CHOICES
 
 # Characters that XML 1.0 forbids outright: the C0 controls except tab, newline
 # and carriage return. SQLite stores them and PostgreSQL rejects NUL at the
@@ -147,6 +151,12 @@ OUTPUT_FORMATS = {
         "plain",
         _("Factur-X (CII) + printable PDF"),
     ),
+    "peppol_ubl": (
+        "ubl",
+        "peppol_bis_3",
+        "plain",
+        _("Peppol BIS Billing 3.0 (UBL) + printable PDF"),
+    ),
     "facturx_hybrid": (
         "cii",
         "facturx_en16931",
@@ -172,10 +182,7 @@ class XRechnungInvoice(models.Model):
         _("XML profile"),
         max_length=30,
         default="xrechnung_3",
-        choices=[
-            ("xrechnung_3", _("XRechnung 3.0")),
-            ("facturx_en16931", _("Factur-X EN 16931")),
-        ],
+        choices=PROFILE_CHOICES,
     )
     pdf_mode = models.CharField(
         _("PDF mode"),
@@ -266,7 +273,20 @@ class XRechnungInvoice(models.Model):
         max_length=500,
         blank=True,
         help_text=_(
-            "Reason/legal basis for all VAT-exempt (E) lines; required at finalization."
+            "Reason or legal basis for the exempt (E) lines. Exempt lines need "
+            "this or an exemption code. Intra-community supplies and exports "
+            "may give their own wording here; otherwise they carry the standard "
+            "notice in the document language."
+        ),
+    )
+    tax_exemption_code = models.CharField(
+        _("VAT exemption code"),
+        max_length=30,
+        blank=True,
+        choices=EXEMPTION_CODE_CHOICES,
+        help_text=_(
+            "BT-121. The VATEX code for the exempt (E) lines. Without a reason, "
+            "the invoice states the article it cites."
         ),
     )
     buyer_reference = models.CharField(
@@ -347,7 +367,7 @@ class XRechnungInvoice(models.Model):
         _("Deliver to country"),
         max_length=2,
         default="DE",
-        choices=[("DE", _("Germany"))],
+        choices=COUNTRY_CHOICES,
         help_text=_("BT-80. Required whenever a delivery address is given (BR-57)."),
     )
 
@@ -376,7 +396,7 @@ class XRechnungInvoice(models.Model):
         _("Supplier country"),
         max_length=2,
         default="DE",
-        choices=[("DE", _("Germany"))],
+        choices=COUNTRY_CHOICES,
     )
     supplier_contact_name = models.CharField(
         _("Supplier contact name"), max_length=200, blank=True
@@ -415,7 +435,7 @@ class XRechnungInvoice(models.Model):
         _("Buyer country"),
         max_length=2,
         default="DE",
-        choices=[("DE", _("Germany"))],
+        choices=COUNTRY_CHOICES,
     )
     buyer_endpoint = models.CharField(
         _("Buyer electronic address"),
@@ -483,13 +503,35 @@ class XRechnungInvoice(models.Model):
         _("Payment account name"), max_length=200, blank=True
     )
     currency = models.CharField(
-        _("Currency"), max_length=3, default="EUR", choices=[("EUR", _("Euro"))]
+        _("Currency"), max_length=3, default="EUR", choices=CURRENCY_CHOICES
+    )
+    tax_currency = models.CharField(
+        _("VAT accounting currency"),
+        max_length=3,
+        blank=True,
+        choices=CURRENCY_CHOICES,
+        help_text=_(
+            "BT-6. The currency the seller accounts for VAT in, when the invoice "
+            "is in another one. Leave empty otherwise."
+        ),
+    )
+    tax_exchange_rate = models.DecimalField(
+        _("VAT exchange rate"),
+        max_digits=18,
+        decimal_places=6,
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(Decimal("0.000001"))],
+        help_text=_(
+            "Units of the VAT accounting currency for one unit of the invoice "
+            "currency, at the rate the seller's VAT law prescribes."
+        ),
     )
     document_locale = models.CharField(
         _("Document language"),
         max_length=10,
         default="de",
-        choices=[("de", _("German")), ("en", _("English"))],
+        choices=DOCUMENT_LANGUAGES,
         help_text=_(
             "The language the PDF is written in. A property of the document, not "
             "of whoever is looking at it, so re-rendering is reproducible."
@@ -598,6 +640,12 @@ class XRechnungInvoice(models.Model):
         upload_to=hybrid_report_path,
         max_length=500,
         editable=False,
+    )
+    # The last check of the buyer VAT ID through the configured VAT_ID_CHECK
+    # service, kept as evidence for an exempt or reverse-charge supply. It names
+    # the ID it checked, so a later change of the ID leaves it unused.
+    buyer_vat_check = models.JSONField(
+        _("Buyer VAT ID check"), null=True, blank=True, editable=False
     )
     # A detached XAdES signature over the XML, when SIGNING is configured. The XML
     # itself is left exactly as validated; see django_xrechnung.signing.
@@ -727,15 +775,18 @@ class XRechnungInvoice(models.Model):
         if self.series_id and self.series.seller_id is not None:
             if self.series.seller_id != self.seller_id:
                 errors["series"] = _("This number series belongs to another seller.")
-        if self.xml_syntax == "ubl" and self.xml_profile != "xrechnung_3":
-            errors["xml_profile"] = _("UBL output requires the XRechnung profile.")
-        if self.pdf_mode == "facturx" and (self.xml_syntax, self.xml_profile) != (
-            "cii",
-            "facturx_en16931",
-        ):
-            errors["pdf_mode"] = (
-                _("Hybrid output requires CII and the Factur-X EN 16931 profile.")
-            )
+        profile = PROFILES.get(self.xml_profile)
+        if profile is not None:
+            if self.xml_syntax not in profile.syntaxes:
+                errors["xml_profile"] = _(
+                    "%(profile)s cannot be issued in this XML syntax."
+                ) % {"profile": profile.label}
+            if self.pdf_mode == "facturx" and not (
+                profile.hybrid and self.xml_syntax == "cii"
+            ):
+                errors["pdf_mode"] = (
+                    _("Hybrid output requires CII and the Factur-X EN 16931 profile.")
+                )
         if self.invoice_type in {"381", "384"}:
             if not self.preceding_invoice_id:
                 errors["preceding_invoice"] = (
@@ -906,13 +957,14 @@ class XRechnungLineItem(models.Model):
             ("AE", _("Reverse charge")),
             ("K", _("Intra-community supply")),
             ("G", _("Export, VAT not charged")),
-            # "O" (outside the scope of VAT) is deliberately absent: XRechnung's
-            # BR-DE-14 requires BT-119 on every breakdown, while EN 16931's
-            # BR-O-10 forbids it for O. Both directions are rejected by the
-            # official validator, so no O invoice can be issued as XRechnung 3.0.
+            # O cannot be issued as XRechnung 3.0: its BR-DE-14 requires BT-119
+            # on every breakdown, while EN 16931's BR-O-10 forbids it for O. The
+            # XRechnung profile refuses it; other profiles accept it.
+            ("O", _("Not subject to VAT")),
         ],
         help_text=_(
-            "Standard-rated lines use 7 or 19; every other category uses rate 0."
+            "Standard-rated lines use a rate of the seller's country; every other "
+            "category uses rate 0."
         ),
     )
     tax_rate = models.DecimalField(

@@ -411,7 +411,7 @@ def test_the_writable_field_list_names_only_real_editable_fields():
 
     line_editable = {
         f.name for f in XRechnungLineItem._meta.get_fields() if getattr(f, "editable", False)
-    }
+    } | {"supply"}  # goods or services, read only to suggest a category
     assert WRITABLE_LINE_FIELDS <= line_editable, WRITABLE_LINE_FIELDS - line_editable
 
 

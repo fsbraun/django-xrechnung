@@ -24,11 +24,93 @@ version numbers promise.
   veraPDF that `PDFA_CHECK` leaves unused.
 
 ### Added
+- **Document languages**: French, Dutch, Italian, Spanish and Polish join German
+  and English (`document_locale`). The PDF, the VAT notices and the unit
+  abbreviations are translated; the admin stays German and English.
+- **Peppol BIS Billing 3.0** as an output format (`peppol_ubl`), with the checks
+  Peppol adds: addresses in a scheme Peppol routes by, a buyer reference or
+  purchase order, and its German rules between German parties. The installer now
+  also pins KoSIT's Peppol configuration (BIS 3.0.21), which both backends run and
+  which validates received Peppol invoices. `django_xrechnung.peppol` builds what
+  an access point provider needs, and `PEPPOL_TRANSPORT` names the host's
+  connection to one; the app itself never sends.
+- Invoices between countries. Seller, buyer and delivery address take any
+  country of the EN 16931 code list, and the invoice currency any of EUR, CHF,
+  CZK, DKK, GBP, HUF, ISK, NOK, PLN, RON and SEK, as long as it is the seller's
+  VAT accounting currency. VAT IDs, postcodes and IBANs are checked against the
+  format of their own country instead of Germany's. Every electronic address
+  scheme of the official list is accepted; VAT IDs, the Belgian enterprise
+  number and the common national registers get a format check. See the new
+  how-to "Invoice across borders".
+- `django_xrechnung.profiles`: each output profile states its identifier, its
+  syntaxes and what it requires beyond EN 16931.
+- EU VAT rules for cross-border invoices:
+  - **Notices in the document language.** Reverse charge, intra-community
+    supplies, exports and "not subject to VAT" carry their VATEX code and a
+    notice in the invoice's `document_locale`, in the XML and on the PDF.
+    German invoices read as before.
+  - **Exemption codes.** `tax_exemption_code` takes a VATEX code (BT-121) for
+    exempt lines, in place of or beside the reason.
+  - **Category O** (not subject to VAT) can be issued as Factur-X. The VAT IDs
+    are left out, as EN 16931 demands, so it needs `supplier_identifier`.
+    XRechnung still refuses O, because its BR-DE-14 contradicts EN 16931.
+  - **A VAT accounting currency.** `tax_currency` and `tax_exchange_rate`
+    (BT-6, BT-111) let an invoice be in another currency than the one the
+    seller accounts for VAT in. Ten non-European currencies were added, USD
+    among them.
+  - **VAT rates by country and date** for the EU, Norway, Switzerland and the
+    United Kingdom. An unusual rate gives a warning instead of an error. The
+    new `xrechnung_vat_rates` command compares the table with the European
+    Commission's TEDB.
+  - **Category suggestions.** `vat.suggest_category()` applies the general EU
+    place-of-supply rules. It is shown in the admin and the JSON detail, and a
+    line source can leave the category to it.
+  - **VAT ID check, opt-in.** `VAT_ID_CHECK` names a check function, for
+    example the VIES client in `django_xrechnung.vies`. Its result is kept
+    with the draft and in the evidence, and `REQUIRE_VAT_ID_CHECK` makes it
+    mandatory for reverse charge and intra-community supplies.
 
 - An invoice view for received documents. **View invoice** in the admin's receipt
   list and receipt review lays an attempt's parsed values out as a readable,
   printable invoice, with notices for the validation and reconciliation outcome.
   It shows the values exactly as asserted and calculates nothing.
+
+### Changed
+
+- The PDF is written entirely in the document language. Before, only the VAT
+  labels and notices followed it and the rest was German. Numbers and dates are
+  formatted for that language (`1.234,50` and `09.09.2026` in German), quantities
+  and prices drop trailing zeros, and the postcode goes where the address's
+  country puts it. A copied PDF template receives the values already formatted,
+  plus `title`, the address lines and `dates`; see "Customize the PDF".
+- The PDF shows the mandate and debited account for a SEPA direct debit and the
+  card for a card payment. Before, it always printed credit-transfer details,
+  with an empty IBAN for those two.
+- XRechnung's own requirements (BR-DE) now apply to XRechnung output only. A
+  Factur-X invoice no longer needs a buyer reference, a seller contact or
+  electronic addresses, and a postcode only where the country has postcodes.
+  XRechnung additionally checks that a delivery address has a city and postcode
+  (BR-DE-10, BR-DE-11) before issuing.
+- Messages that named German formats now name the country in question, and a
+  missing core field reads "Required to finalize the invoice."
+- The PDF prints the parties' countries and the invoice currency instead of a
+  fixed "Deutschland" and "EUR", and choice labels such as the electronic
+  address scheme now follow the document's language.
+- A standard-rated line at a rate other than 7 or 19 percent no longer stops a
+  German invoice; it gets a warning on the review page, in the admin and in the
+  JSON detail (`warnings`). A rate of zero under S is still refused.
+- Intra-community supplies (K) and exports (G) no longer require
+  `tax_exemption_reason`: without one they carry the standard notice, which now
+  names the article of the VAT Directive. Exempt lines (E) need a reason or an
+  exemption code.
+- Invoices with `document_locale = "en"` now state the reverse-charge notice in
+  English ("Reverse charge") instead of German.
+- `SourceLine.tax_rate` defaults to None: the standard rate of the seller's
+  country for a standard-rated line (19 for a German seller, as before), and 0
+  for any other category.
+- Migration `0034` adds `tax_exemption_code`, `tax_currency`,
+  `tax_exchange_rate` and `buyer_vat_check`, offers category O, and extends the
+  currency choices. It changes no stored values.
 
 ## 0.6.0 (2026-11-23)
 

@@ -3,14 +3,16 @@
 from base64 import b64encode
 from importlib.metadata import version
 
-from .inbound_profiles import XRECHNUNG_PROFILE
 from .kosit_runner import ValidatorUnavailable
+from .profiles import EN16931_ID
+from .profiles import PROFILES as REGISTRY
 from .snapshot import freeze_invoice
 from .ubl import PROFILE_ID
 from .vat import exemption_details
 
-FACTURX_PROFILE = "urn:cen.eu:en16931:2017"
-PROFILES = {"xrechnung_3": XRECHNUNG_PROFILE, "facturx_en16931": FACTURX_PROFILE}
+FACTURX_PROFILE = EN16931_ID
+#: BT-24 by profile key. Derived from the registry, kept for existing importers.
+PROFILES = {key: profile.identifier for key, profile in REGISTRY.items()}
 
 
 class CIIUnavailable(ValidatorUnavailable):
@@ -81,6 +83,8 @@ def render_cii(invoice, lines=None, totals=None):
         )
         for key, scheme in [("vat_id", "VA"), ("tax_id", "FC")]:
             value = getattr(invoice, prefix + "_" + key)
+            if key == "vat_id" and invoice.outside_scope:
+                continue  # BR-O-02: no VAT ID on an invoice not subject to VAT
             if value and (key == "vat_id" or prefix == "supplier"):
                 registration = TaxRegistration()
                 registration.id = (scheme, value)
@@ -139,6 +143,8 @@ def render_cii(invoice, lines=None, totals=None):
             ship_to.address.country_id = invoice.delivery_country
     document.trade.delivery.event.occurrence = invoice.service_date
     settlement = document.trade.settlement
+    if invoice.tax_currency:
+        settlement.tax_currency_code = invoice.tax_currency
     settlement.currency_code = invoice.currency
     settlement.payment_reference = invoice.invoice_number
     payment = PaymentMeans()
@@ -173,7 +179,8 @@ def render_cii(invoice, lines=None, totals=None):
         tax.type_code = "VAT"
         tax.basis_amount = taxable
         tax.category_code = category
-        tax.rate_applicable_percent = rate
+        if category != "O":  # O has no rate at all (BR-O-10)
+            tax.rate_applicable_percent = rate
         for name, value in exemption_details(invoice, category).items():
             setattr(tax, name, value)
         settlement.trade_tax.add(tax)
@@ -183,6 +190,11 @@ def render_cii(invoice, lines=None, totals=None):
     amounts.allowance_total = 0
     amounts.tax_basis_total = invoice.totals.net
     amounts.tax_total = (invoice.totals.tax, invoice.currency)
+    if invoice.tax_currency:
+        # BT-111, the same element again in the VAT accounting currency.
+        amounts.tax_total_other_currency.add(
+            (invoice.tax_in_accounting_currency, invoice.tax_currency)
+        )
     # BT-112 is the total including VAT; BT-115 is what is left to pay after
     # anything already paid and the rounding adjustment.
     amounts.grand_total = invoice.totals.tax_inclusive
@@ -201,7 +213,8 @@ def render_cii(invoice, lines=None, totals=None):
         tax = line.settlement.trade_tax
         tax.type_code = "VAT"
         tax.category_code = source.tax_category
-        tax.rate_applicable_percent = source.tax_rate
+        if source.tax_category != "O":  # BR-O-05
+            tax.rate_applicable_percent = source.tax_rate
         for row in source.allowance_charges:
             line.settlement.allowance_charge.add(line_allowance_charge(row))
         line.settlement.monetary_summation.total_amount = source.line_total

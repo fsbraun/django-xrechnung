@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from django_xrechnung.config import config
 from django_xrechnung.inbound_profiles import (
+    FACTURX_PROFILES,
     MERGED_CONFIG,
     XRECHNUNG_CONFIG,
     build_repository,
@@ -58,18 +59,25 @@ class Command(BaseCommand):
 
         configs = build_repository(home, destination)
         merged = destination / MERGED_CONFIG
-        # Without the Factur-X rules only the XRechnung route exists, so there is no
-        # all-routes configuration to serve.
+        # With neither the Factur-X nor the Peppol rules only the XRechnung route
+        # exists, so there is no all-routes configuration to serve.
         config_path = merged if "all" in configs else destination / XRECHNUNG_CONFIG
         self.stdout.write(
             self.style.SUCCESS(f"Prepared {len(configs)} route(s) in {destination}")
         )
         for route in sorted(configs):
             self.stdout.write(f"  {route}")
-        if "all" not in configs:
+        if not set(FACTURX_PROFILES.values()) & set(configs):
             self.stdout.write(
                 self.style.WARNING(
                     "  Install django-xrechnung[inbound] for the Factur-X routes."
+                )
+            )
+        if "peppol" not in configs:
+            self.stdout.write(
+                self.style.WARNING(
+                    "  This installation predates the Peppol rules; install a new "
+                    "one with python -m django_xrechnung.kosit for the Peppol route."
                 )
             )
         self.stdout.write("")

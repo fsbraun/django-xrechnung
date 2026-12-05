@@ -61,6 +61,7 @@ class Command(BaseCommand):
         self.check_daemon(settings, backend)
         self.check_extra("cii", ("drafthorse",))
         self.check_extra("inbound", ("drafthorse", "pypdf", "factur-x"))
+        self.check_peppol(settings)
         self.check_hybrid(settings, pdfa)
         self.check_signing(settings)
         self.stdout.write("")
@@ -193,6 +194,24 @@ class Command(BaseCommand):
             self.report(True, "Scenario repository", f"prepared at {scenarios.repository}")
         except Exception as exc:  # noqa: BLE001  (report anything, never crash here)
             self.report(False, "Scenario repository", str(exc))
+
+    def check_peppol(self, settings):
+        """Optional: an installation from before Peppol still issues XRechnung."""
+        from django_xrechnung.inbound_profiles import has_peppol
+        from django_xrechnung.kosit import PEPPOL_VERSION
+        from django_xrechnung.kosit_runner import ValidatorUnavailable, validator_home
+
+        try:
+            home = validator_home(configured=settings.get("KOSIT_HOME", ""))
+        except ValidatorUnavailable:
+            return self.report(None, "Peppol rules", "no verified installation")
+        if has_peppol(home):
+            return self.report(True, "Peppol rules", f"Peppol BIS Billing {PEPPOL_VERSION}")
+        self.report(
+            None, "Peppol rules", "not in this installation; Peppol output unavailable",
+            "Install a new one with python -m django_xrechnung.kosit and point "
+            "KOSIT_HOME at it.",
+        )
 
     def check_pdf(self):
         try:

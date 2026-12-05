@@ -107,6 +107,9 @@ jobs:
           apt-get install -y --no-install-recommends gettext
           python -m django makemessages -l de --no-obsolete \
             -i tests -i example -i docs --settings=tests.settings
+          # checkout@v4 trusts the workspace only for its own steps; the container
+          # runs as root on a runner-owned tree, so git would refuse it here.
+          git config --global --add safe.directory "$PWD"
           git diff --exit-code -I '^#' -I '^\"POT-Creation-Date' \
             django_xrechnung/locale/de/LC_MESSAGES/django.po \
             || { echo 'Run makemessages and commit the catalogue.'; exit 1; }

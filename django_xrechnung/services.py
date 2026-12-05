@@ -20,6 +20,7 @@ from .rules import (  # noqa: F401  (re-exported: public before the split)
     MAX_AMOUNT,
     Totals,
     apply_totals,
+    buyer_vat_check,
     calculate_totals,
     german_iban,
     line_adjustments,
@@ -281,6 +282,73 @@ def _locked_draft(invoice, using, actor, expected_updated_at):
     return current
 
 
+def check_buyer_vat_id(invoice, *, actor=None):
+    """Check the draft's buyer VAT ID with the configured service and store the result.
+
+    Opt-in: without the ``VAT_ID_CHECK`` setting this raises ImproperlyConfigured,
+    because a check sends the VAT IDs to a service outside this application. The
+    call happens outside any transaction, so a slow service holds no lock. The
+    result is stored only if the buyer VAT ID did not change meanwhile, and it is
+    copied into the evidence when the invoice is issued.
+    """
+    from django.core.exceptions import ImproperlyConfigured
+    from django.utils.module_loading import import_string
+
+    from .config import config
+    from .countries import vat_id_error
+    from .models import XRechnungInvoice
+    from .vies import VatCheckUnavailable
+
+    path = config.get("VAT_ID_CHECK")
+    if not path:
+        raise ImproperlyConfigured(
+            "Set VAT_ID_CHECK to a check function, for example "
+            "'django_xrechnung.vies.check_vat_id', to check VAT IDs."
+        )
+    check = import_string(path) if isinstance(path, str) else path
+    using = _draft_database(invoice)
+    with transaction.atomic(using=using):
+        current = _locked_draft(invoice, using, actor, None)
+    vat_id = current.buyer_vat_id.strip()
+    if not vat_id:
+        raise ValidationError({"buyer_vat_id": _("There is no buyer VAT ID to check.")})
+    message = vat_id_error(vat_id)
+    if message:
+        raise ValidationError({"buyer_vat_id": message})
+    try:
+        result = check(vat_id, requester_vat_id=current.supplier_vat_id.strip())
+    except VatCheckUnavailable as exc:
+        raise ValidationError(
+            _("The VAT ID could not be checked now: %(reason)s")
+            % {"reason": exc}
+        ) from exc
+    record = {
+        "vat_id": vat_id,
+        "valid": bool(result["valid"]),
+        "checked_at": timezone.now().isoformat(),
+        "service": path if isinstance(path, str) else getattr(path, "__qualname__", ""),
+        **{
+            key: str(result.get(key) or "")
+            for key in ("name", "address", "request_identifier")
+        },
+    }
+    with transaction.atomic(using=using):
+        current = _locked_draft(invoice, using, actor, None)
+        if current.buyer_vat_id.strip() != vat_id:
+            raise ValidationError(
+                _("The buyer VAT ID changed during the check. Check it again.")
+            )
+        # A plain update: the check is evidence, not an edit of the draft, so it
+        # neither moves updated_at nor goes through the draft's save().
+        models.QuerySet.update(
+            XRechnungInvoice.objects.using(using).filter(pk=current.pk),
+            buyer_vat_check=record,
+        )
+    if isinstance(invoice, XRechnungInvoice):
+        invoice.buyer_vat_check = record
+    return record
+
+
 def create_adjustment(
     source,
     *,
@@ -506,6 +574,11 @@ def finalize_invoice(invoice, *, actor=None):
         }
         if current.xml_syntax == "cii":
             evidence["drafthorse"] = version("drafthorse")
+        # The buyer VAT ID check, when there is one for the ID this invoice names:
+        # the seller's proof for a reverse-charge or intra-community supply.
+        vat_check = buyer_vat_check(current)
+        if vat_check:
+            evidence["buyer_vat_check"] = vat_check
         if hybrid:
             # Independent confirmation, in this process, that the XML inside the
             # issued PDF is the document the validator accepted. It replaces a second

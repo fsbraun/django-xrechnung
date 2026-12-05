@@ -79,15 +79,26 @@ def test_rules_only_install_leaves_out_the_validator(tmp_path, monkeypatch):
         bundle.writestr("scenarios.xml", b"<scenarios/>")
         bundle.writestr("resources/rule.xsl", b"<xsl/>")
     monkeypatch.setattr(kosit, "RULES_SHA256", kosit.digest(rules))
+    peppol = tmp_path / "peppol.zip"
+    with zipfile.ZipFile(peppol, "w") as bundle:
+        bundle.writestr("scenarios.xml", b"<scenarios/>")
+    monkeypatch.setattr(kosit, "PEPPOL_SHA256", kosit.digest(peppol))
     # No validator archive is offered, and nothing may be downloaded in its place.
     monkeypatch.setattr(
         kosit.urllib.request,
         "urlopen",
         lambda *a, **kw: pytest.fail("rules-only must not download the validator"),
     )
-    home = kosit.install(tmp_path / "rules", rules_archive=rules, rules_only=True)
+    home = kosit.install(
+        tmp_path / "rules", rules_archive=rules, rules_only=True, peppol_archive=peppol
+    )
     manifest = json.loads((home / "manifest.json").read_text())
-    assert set(manifest["files"]) == {"scenarios.xml", "resources/rule.xsl"}
+    # The Peppol rules run without Java too, so a rules-only home keeps them.
+    assert set(manifest["files"]) == {
+        "scenarios.xml",
+        "resources/rule.xsl",
+        "peppol/scenarios.xml",
+    }
     assert not (home / kosit.JAR_NAME).exists()
     # The same verification as a full installation accepts it.
     assert validator_home(configured=str(home)) == home
