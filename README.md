@@ -7,12 +7,13 @@
 [![Documentation Status](https://readthedocs.org/projects/django-xrechnung/badge/?version=stable)](https://django-xrechnung.readthedocs.io/en/stable/)
 [![Latest on Django Packages](https://img.shields.io/badge/Django%20Packages-django--xrechnung-8c3c26)](https://djangopackages.org/packages/p/django-xrechnung/)
 
-**Need XRechnung or Factur-X invoices inside an existing Django project?
+**Need XRechnung, Factur-X or Peppol invoices inside an existing Django project?
 Install this instead of implementing EN 16931 yourself.**
 
-You pass in buyer and line items. You get back an XRechnung or Factur-X XML file
-that has passed the official KoSIT validator, and a matching PDF, both stored on
-the invoice. Everything runs on your own server.
+You pass in buyer and line items. You get back an XRechnung, Factur-X or Peppol
+BIS XML file that has passed the official validation rules, and a matching PDF in
+the buyer's language, both stored on the invoice. Everything runs on your own
+server.
 
 ```bash
 pip install django-xrechnung
@@ -48,7 +49,8 @@ invoice.xml, invoice.pdf               # stored files, ready to send or download
 ```
 
 For Factur-X, add `"output_format": "facturx_cii"` to the `create_draft` values. Use
-`"facturx_hybrid"` for a PDF/A-3 file with the XML embedded.
+`"facturx_hybrid"` for a PDF/A-3 file with the XML embedded, and `"peppol_ubl"`
+for Peppol BIS Billing 3.0. `"document_locale": "fr"` writes the PDF in French.
 
 ## What comes out
 
@@ -109,13 +111,20 @@ The XML is the easy part. These are the parts that take the time:
 
 - **Validation you can trust.** Every invoice goes through the official
   [KoSIT validator](https://github.com/itplr-kosit/validator) with pinned
-  XRechnung 3.0.2 rules before it is issued. If it is rejected, nothing is stored
+  XRechnung 3.0.2 and Peppol BIS 3.0.21 rules before it is issued. If it is rejected, nothing is stored
   and no invoice number is used up. Without Java, the same pinned rules run on
   SaxonC-HE instead.
 - **VAT arithmetic that matches the rules.** Mixed rates, exemptions, reverse charge,
   intra-community supply and export, line discounts and surcharges, prepaid and
   rounding amounts, and early-payment discounts (Skonto). Totals are calculated
   with correct decimal rounding.
+- **Invoices across Europe.** Sellers and buyers in any country, VAT IDs, postcodes
+  and IBANs checked against their own country's format, VAT rates by country and
+  date, the EU place-of-supply rules as category suggestions, VATEX codes and
+  notices, a separate VAT accounting currency, and an opt-in VIES check.
+- **A PDF the buyer can read.** German, English, French, Dutch, Italian, Spanish
+  or Polish, with numbers, dates and addresses written the way the language and
+  the country write them.
 - **Immutable issued documents.** Finalized invoices cannot be edited. XML, PDF,
   validation report and SHA-256 hashes are stored together. Corrections and credit
   notes refer back to the original invoice.
@@ -124,11 +133,11 @@ The XML is the easy part. These are the parts that take the time:
 - **Optional XML signing.** Detached XAdES-BES signatures with a PKCS#12 key or
   a custom signing backend, stored alongside the issued documents. The validated
   XML stays unchanged.
-- **All the formats.** XRechnung UBL, XRechnung CII, Factur-X EN 16931, and
+- **All the formats.** XRechnung UBL, XRechnung CII, Factur-X EN 16931,
   Factur-X (ZUGFeRD) PDF/A-3b hybrids, issued without Java and optionally
-  checked with veraPDF.
-- **Incoming invoices too.** Receive XRechnung or Factur-X files, validate them
-  safely, and review the parsed data in the admin.
+  checked with veraPDF, and Peppol BIS Billing 3.0.
+- **Incoming invoices too.** Receive XRechnung, Factur-X or Peppol files, validate
+  them safely, and review the parsed data in the admin.
 - **Django-native.** Admin screens, permissions, multiple sellers, JSON endpoints,
   signals before and after issuing, customizable PDF templates, and pluggable storage.
 
@@ -179,13 +188,15 @@ for custom backends and verification.
 
 ## Scope
 
-**Beta (0.5.0)**, tested against real KoSIT acceptance and rejection.
-Outgoing invoices currently support German sellers and buyers and EUR. Electronic
-addresses can be an email address, a Leitweg-ID, a VAT ID or a GLN, and any UN/ECE
-unit code works. Payment can be by SEPA credit transfer, SEPA direct debit, or card.
+**Beta (0.7.0)**, tested against real KoSIT acceptance and rejection.
+Sellers and buyers can be in any country. Invoices are in EUR or another European
+currency, or in a currency such as USD when the seller's VAT accounting currency
+is stated beside it. Electronic addresses can use any scheme of the official
+list, and any UN/ECE unit code works. Payment can be by SEPA credit transfer, SEPA direct debit, or card.
 Peppol BIS Billing 3.0 is issued and received; sending it goes through an access
-point provider the host connects. Document-level allowances and charges and
-sending by e-mail are not supported yet. The
+point provider the host connects. National formats beyond XRechnung and Peppol,
+such as France's 2026 rules or Italy's FatturaPA, document-level allowances and
+charges, and sending by e-mail are not supported yet. The
 [supported invoice scenarios](https://django-xrechnung.readthedocs.io/en/stable/reference/supported-invoices.html)
 list the exact limits.
 
@@ -195,7 +206,10 @@ list the exact limits.
 
 - [Fill invoices from your own models](https://django-xrechnung.readthedocs.io/en/stable/how-to/line-sources.html)
 - [Choose CII or Factur-X output](https://django-xrechnung.readthedocs.io/en/stable/how-to/output-formats.html)
+- [Invoice across borders](https://django-xrechnung.readthedocs.io/en/stable/how-to/cross-border.html)
+- [Invoice through Peppol](https://django-xrechnung.readthedocs.io/en/stable/how-to/peppol.html)
 - [VAT exemptions and reverse charge](https://django-xrechnung.readthedocs.io/en/stable/how-to/vat-categories.html)
+- [PDF languages and your own template](https://django-xrechnung.readthedocs.io/en/stable/how-to/customize-pdf.html)
 - [Credit notes and corrections](https://django-xrechnung.readthedocs.io/en/stable/how-to/adjustments.html)
 - [Automatic numbering](https://django-xrechnung.readthedocs.io/en/stable/how-to/numbering.html)
 - [Early-payment discounts (Skonto)](https://django-xrechnung.readthedocs.io/en/stable/how-to/cash-discounts.html)
