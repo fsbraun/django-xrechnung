@@ -2,7 +2,7 @@
 # Install with: pip install pre-commit && pre-commit install
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.6.0
+    rev: v6.0.0
     hooks:
       # Fixtures are exempt from the whitespace and well-formedness hooks: several
       # are deliberately malformed, and tests assert their hashes, so a stray
@@ -25,7 +25,7 @@ repos:
       - id: fix-byte-order-marker
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.14.5
+    rev: v0.17.6
     hooks:
       - id: ruff-check
 
